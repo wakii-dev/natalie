@@ -1,0 +1,291 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, RotateCcw, Volume2, XCircle } from 'lucide-react';
+import { VocabItem } from '../data/flyersDecks';
+import { speakEnglish } from '../utils/speech';
+import { Direction } from './TypingQuiz';
+
+interface MultipleChoiceQuizProps {
+  items: VocabItem[];
+  allPoolItems: VocabItem[];
+  deckTitle: string;
+  currentIndex: number;
+  direction: Direction;
+  autoSpeak: boolean;
+  score: number;
+  answeredIds: Record<string, 'correct' | 'wrong'>;
+  onIndexChange: (index: number) => void;
+  onResult: (itemId: string, isCorrect: boolean) => void;
+  onRestart: () => void;
+  onRetryMissed: (missedItems: VocabItem[]) => void;
+}
+
+function buildOptions(
+  target: VocabItem,
+  pool: VocabItem[],
+  direction: Direction
+): VocabItem[] {
+  const seenPrimary = new Set<string>([
+    (direction === 'vi-to-en' ? target.en : target.vi).toLowerCase(),
+  ]);
+  const seenOther = new Set<string>([
+    (direction === 'vi-to-en' ? target.vi : target.en).toLowerCase(),
+  ]);
+  const distractors: VocabItem[] = [];
+
+  const candidates = [...pool].sort(() => Math.random() - 0.5);
+
+  for (const cand of candidates) {
+    if (cand.id === target.id) continue;
+    const primaryKey = (direction === 'vi-to-en' ? cand.en : cand.vi).toLowerCase();
+    const otherKey = (direction === 'vi-to-en' ? cand.vi : cand.en).toLowerCase();
+    if (!seenPrimary.has(primaryKey) && !seenOther.has(otherKey)) {
+      seenPrimary.add(primaryKey);
+      seenOther.add(otherKey);
+      distractors.push(cand);
+    }
+    if (distractors.length === 3) break;
+  }
+
+  return [target, ...distractors].sort(() => Math.random() - 0.5);
+}
+
+export function MultipleChoiceQuiz({
+  items,
+  allPoolItems,
+  deckTitle,
+  currentIndex,
+  direction,
+  autoSpeak,
+  score,
+  answeredIds,
+  onIndexChange,
+  onResult,
+  onRestart,
+  onRetryMissed,
+}: MultipleChoiceQuizProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  const isCompleted = currentIndex >= items.length;
+  const currentItem = !isCompleted ? items[currentIndex] : null;
+
+  const options = useMemo(() => {
+    if (!currentItem) return [];
+    const pool = allPoolItems.length >= 4 ? allPoolItems : items;
+    return buildOptions(currentItem, pool, direction);
+  }, [currentItem?.id, direction, items, allPoolItems]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    setSelectedId(null);
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (currentItem && direction === 'en-to-vi' && autoSpeak) {
+      speakEnglish(currentItem.en);
+    }
+  }, [currentIndex, currentItem?.id, direction, autoSpeak]);
+
+  const handleSelect = (option: VocabItem) => {
+    if (!currentItem || selectedId !== null) return;
+    setSelectedId(option.id);
+
+    const isCorrect = option.id === currentItem.id;
+    if (answeredIds[currentItem.id] === undefined) {
+      onResult(currentItem.id, isCorrect);
+    }
+
+    if (autoSpeak) {
+      speakEnglish(currentItem.en);
+    }
+
+    timerRef.current = window.setTimeout(() => {
+      onIndexChange(currentIndex + 1);
+    }, isCorrect ? 850 : 1400);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isCompleted || selectedId !== null) return;
+      const idx = Number(e.key) - 1;
+      if (idx >= 0 && idx < options.length) {
+        handleSelect(options[idx]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isCompleted, selectedId, options]);
+
+  if (items.length === 0) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
+        <p className="text-sm text-slate-600">Chưa có từ vựng trong bộ này.</p>
+      </div>
+    );
+  }
+
+  if (isCompleted) {
+    const missedItems = items.filter((item) => answeredIds[item.id] !== 'correct');
+    const accuracy = Math.round((score / items.length) * 100);
+
+    return (
+      <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-10">
+        <div className="max-w-lg mx-auto text-center">
+          <p className="text-sm font-medium text-[#1769AA]">{deckTitle}</p>
+          <h1 className="mt-2 text-3xl font-bold text-slate-900">Hoàn thành trắc nghiệm</h1>
+          <p className="mt-2 text-slate-600">
+            Bạn đã trả lời xong toàn bộ câu hỏi trắc nghiệm.
+          </p>
+
+          <div className="mt-8 grid grid-cols-3 gap-4 border-y border-slate-200 py-6">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Điểm số</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
+                {score}/{items.length}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs font-medium text-slate-500">Độ chính xác</p>
+              <p className="mt-1 text-2xl font-bold text-[#1769AA] tabular-nums">{accuracy}%</p>
+            </div>
+            <div>
+              <p className="text-xs font-medium text-slate-500">Cần ôn lại</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
+                {missedItems.length}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            {missedItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onRetryMissed(missedItems)}
+                className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] rounded-lg hover:bg-[#12558B] transition-colors whitespace-nowrap shrink-0"
+              >
+                Ôn lại {missedItems.length} từ chưa đúng
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onRestart}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Làm lại toàn bộ
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const promptText =
+    direction === 'vi-to-en' ? currentItem?.vi ?? '' : currentItem?.en ?? '';
+  const progressPercent = Math.round(((currentIndex + 1) / items.length) * 100);
+
+  return (
+    <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+      <div className="flex items-center justify-between gap-4">
+        <div className="text-xs sm:text-sm text-slate-500 flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-slate-700 tabular-nums">
+            Câu {currentIndex + 1}/{items.length}
+          </span>
+          {currentItem?.pos && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{currentItem.pos}</span>
+            </>
+          )}
+          <span aria-hidden="true">·</span>
+          <span>Trắc nghiệm 4 đáp án</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => currentItem && speakEnglish(currentItem.en)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+        >
+          <Volume2 className="w-4 h-4 text-[#1769AA]" />
+          Nghe phát âm
+        </button>
+      </div>
+
+      <div className="mt-3 w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+        <div
+          className="h-full bg-[#1769AA] transition-all duration-200"
+          style={{ width: `${progressPercent}%` }}
+        />
+      </div>
+
+      <div className="mt-8 mb-8 text-center">
+        <p className="text-xs font-medium text-slate-500">
+          {direction === 'vi-to-en'
+            ? 'Chọn từ tiếng Anh tương ứng'
+            : 'Chọn nghĩa tiếng Việt tương ứng'}
+        </p>
+        <h1 className="mt-2 text-2xl sm:text-4xl font-bold text-slate-900 [text-wrap:balance]">
+          {promptText}
+        </h1>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl mx-auto">
+        {options.map((opt, idx) => {
+          const isChosen = selectedId === opt.id;
+          const isCorrectOpt = opt.id === currentItem?.id;
+          const showResult = selectedId !== null;
+
+          let cardClass =
+            'bg-white border-slate-200 text-slate-900 hover:border-[#1769AA] hover:bg-slate-50';
+
+          if (showResult) {
+            if (isCorrectOpt) {
+              cardClass = 'bg-emerald-50 border-emerald-500 text-emerald-950';
+            } else if (isChosen) {
+              cardClass = 'bg-rose-50 border-rose-500 text-rose-950';
+            } else {
+              cardClass = 'bg-slate-50 border-slate-200 text-slate-400';
+            }
+          }
+
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              disabled={selectedId !== null}
+              onClick={() => handleSelect(opt)}
+              className={`flex items-center justify-between gap-3 px-4 py-4 border rounded-xl text-left transition-colors ${cardClass}`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-7 h-7 flex items-center justify-center text-xs font-mono font-semibold rounded-md bg-slate-100 text-slate-600 shrink-0 tabular-nums">
+                  {idx + 1}
+                </span>
+                <span className="font-semibold text-base truncate">
+                  {direction === 'vi-to-en' ? opt.en : opt.vi}
+                </span>
+              </div>
+
+              {showResult && isCorrectOpt && (
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+              )}
+              {showResult && isChosen && !isCorrectOpt && (
+                <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <p className="mt-6 text-center text-xs text-slate-400">
+        Nhấn phím <kbd className="font-mono px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">1</kbd>–
+        <kbd className="font-mono px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">4</kbd> để chọn nhanh
+      </p>
+    </section>
+  );
+}

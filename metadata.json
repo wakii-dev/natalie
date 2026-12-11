@@ -1,0 +1,6 @@
+{
+  "name": "Luyện từ vựng Flyers",
+  "description": "Ứng dụng luyện từ vựng tiếng Anh Cambridge Flyers với chế độ gõ từ, trắc nghiệm, thẻ ghi nhớ và phát âm chuẩn.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

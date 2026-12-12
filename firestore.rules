@@ -152,7 +152,7 @@ service cloud.firestore {
 
     function isValidClassroom(data, classId) {
       return data.keys().hasAll(['id', 'teacherId', 'teacherName', 'name', 'gradeLevel', 'description', 'joinCode', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'teacherId', 'teacherName', 'name', 'gradeLevel', 'description', 'joinCode', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'teacherId', 'teacherName', 'name', 'gradeLevel', 'description', 'joinCode', 'status', 'classroomCourseId', 'classroomCourseName', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == classId && isValidId(data.id)
         && data.teacherId is string && isValidId(data.teacherId)
         && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 100
@@ -161,7 +161,23 @@ service cloud.firestore {
         && data.description is string && data.description.size() <= 300
         && isValidJoinCode(data.joinCode)
         && data.status is string && (data.status == 'active' || data.status == 'archived')
+        && (!('classroomCourseId' in data) || (data.classroomCourseId is string && data.classroomCourseId.size() <= 128 && (data.classroomCourseId == '' || isValidId(data.classroomCourseId))))
+        && (!('classroomCourseName' in data) || (data.classroomCourseName is string && data.classroomCourseName.size() <= 160))
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClassroomCourseLink(data, courseId) {
+      return data.keys().hasAll(['courseId', 'courseName', 'classId', 'className', 'gradeLevel', 'teacherName', 'joinCode', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['courseId', 'courseName', 'classId', 'className', 'gradeLevel', 'teacherName', 'joinCode', 'status', 'updatedAt'])
+        && data.courseId is string && data.courseId == courseId && isValidId(data.courseId)
+        && data.courseName is string && data.courseName.size() >= 1 && data.courseName.size() <= 160
+        && data.classId is string && isValidId(data.classId)
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 120
+        && data.gradeLevel is string && data.gradeLevel.size() <= 60
+        && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 100
+        && isValidJoinCode(data.joinCode)
+        && data.status is string && (data.status == 'active' || data.status == 'archived')
         && data.updatedAt is timestamp;
     }
 
@@ -196,7 +212,7 @@ service cloud.firestore {
 
     function isValidClassLesson(data, classId, lessonId) {
       return data.keys().hasAll(['id', 'classId', 'teacherId', 'teacherName', 'unitLabel', 'title', 'summary', 'content', 'vocabItems', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'classId', 'teacherId', 'teacherName', 'unitLabel', 'title', 'summary', 'content', 'vocabItems', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'classId', 'teacherId', 'teacherName', 'unitLabel', 'title', 'summary', 'content', 'vocabItems', 'status', 'classroomCourseId', 'classroomTopicId', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == lessonId && isValidId(data.id)
         && data.classId is string && data.classId == classId && isValidId(data.classId)
         && data.teacherId is string && isValidId(data.teacherId)
@@ -214,13 +230,15 @@ service cloud.firestore {
           && data.vocabItems[0].en is string && data.vocabItems[0].en.size() >= 1 && data.vocabItems[0].en.size() <= 200
         ))
         && data.status is string && (data.status == 'published' || data.status == 'draft')
+        && (!('classroomCourseId' in data) || (data.classroomCourseId is string && data.classroomCourseId.size() <= 128 && (data.classroomCourseId == '' || isValidId(data.classroomCourseId))))
+        && (!('classroomTopicId' in data) || (data.classroomTopicId is string && data.classroomTopicId.size() <= 128 && (data.classroomTopicId == '' || isValidId(data.classroomTopicId))))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidClassWorksheet(data, classId, worksheetId) {
       return data.keys().hasAll(['id', 'classId', 'lessonId', 'teacherId', 'teacherName', 'title', 'instructions', 'dueDate', 'questions', 'totalPoints', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'classId', 'lessonId', 'teacherId', 'teacherName', 'title', 'instructions', 'dueDate', 'questions', 'totalPoints', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'classId', 'lessonId', 'teacherId', 'teacherName', 'title', 'instructions', 'dueDate', 'questions', 'totalPoints', 'status', 'classroomCourseId', 'classroomCourseWorkId', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == worksheetId && isValidId(data.id)
         && data.classId is string && data.classId == classId && isValidId(data.classId)
         && data.lessonId is string && data.lessonId.size() <= 128 && (data.lessonId == '' || isValidId(data.lessonId))
@@ -240,6 +258,8 @@ service cloud.firestore {
         && data.questions[0].points is int && data.questions[0].points >= 1 && data.questions[0].points <= 100
         && data.totalPoints is int && data.totalPoints >= 1 && data.totalPoints <= 5000
         && data.status is string && (data.status == 'published' || data.status == 'draft')
+        && (!('classroomCourseId' in data) || (data.classroomCourseId is string && data.classroomCourseId.size() <= 128 && (data.classroomCourseId == '' || isValidId(data.classroomCourseId))))
+        && (!('classroomCourseWorkId' in data) || (data.classroomCourseWorkId is string && data.classroomCourseWorkId.size() <= 128 && (data.classroomCourseWorkId == '' || isValidId(data.classroomCourseWorkId))))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -262,7 +282,7 @@ service cloud.firestore {
 
     function isValidAssignment(data, assignmentId) {
       return data.keys().hasAll(['id', 'teacherId', 'teacherName', 'title', 'subtitle', 'recommendedMode', 'dueDate', 'status', 'items', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'teacherId', 'teacherName', 'title', 'subtitle', 'recommendedMode', 'dueDate', 'status', 'items', 'classId', 'className', 'lessonId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'teacherId', 'teacherName', 'title', 'subtitle', 'recommendedMode', 'dueDate', 'status', 'items', 'classId', 'className', 'lessonId', 'classroomCourseId', 'classroomCourseWorkId', 'createdAt', 'updatedAt'])
         && data.id is string
         && data.id == assignmentId
         && isValidId(data.id)
@@ -271,6 +291,8 @@ service cloud.firestore {
         && (!('classId' in data) || (data.classId is string && isValidId(data.classId)))
         && (!('className' in data) || (data.className is string && data.className.size() <= 120))
         && (!('lessonId' in data) || (data.lessonId is string && data.lessonId.size() <= 128 && (data.lessonId == '' || isValidId(data.lessonId))))
+        && (!('classroomCourseId' in data) || (data.classroomCourseId is string && data.classroomCourseId.size() <= 128 && (data.classroomCourseId == '' || isValidId(data.classroomCourseId))))
+        && (!('classroomCourseWorkId' in data) || (data.classroomCourseWorkId is string && data.classroomCourseWorkId.size() <= 128 && (data.classroomCourseWorkId == '' || isValidId(data.classroomCourseWorkId))))
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
         && data.subtitle is string && data.subtitle.size() <= 300
         && data.recommendedMode is string && (data.recommendedMode == 'typing' || data.recommendedMode == 'dictation' || data.recommendedMode == 'choice' || data.recommendedMode == 'flashcards')
@@ -306,6 +328,19 @@ service cloud.firestore {
         && data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 10000
         && data.completed is bool
         && data.lastPracticedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppIntegrationSettings(data, settingId) {
+      return data.keys().hasAll(['id', 'classroomEnabled', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'classroomEnabled', 'updatedBy', 'updatedAt'])
+        && data.id is string
+        && data.id == settingId
+        && isValidId(data.id)
+        && data.classroomEnabled is bool
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && isValidId(data.updatedBy)
         && data.updatedAt is timestamp;
     }
 
@@ -456,7 +491,11 @@ service cloud.firestore {
         && incoming().teacherId == existing().teacherId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'gradeLevel', 'description', 'joinCode', 'status', 'updatedAt']);
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'gradeLevel', 'description', 'joinCode', 'status', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['classroomCourseId', 'classroomCourseName', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'gradeLevel', 'description', 'joinCode', 'status', 'classroomCourseId', 'classroomCourseName', 'updatedAt'])
+        );
       allow delete: if isTeacher() && isValidId(classId);
 
       match /lessons/{lessonId} {
@@ -482,7 +521,10 @@ service cloud.firestore {
           && incoming().teacherId == existing().teacherId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['unitLabel', 'title', 'summary', 'content', 'vocabItems', 'status', 'updatedAt']);
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['unitLabel', 'title', 'summary', 'content', 'vocabItems', 'status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['classroomCourseId', 'classroomTopicId', 'updatedAt'])
+          );
         allow delete: if isTeacher() && isValidId(classId) && isValidId(lessonId);
       }
 
@@ -509,7 +551,10 @@ service cloud.firestore {
           && incoming().teacherId == existing().teacherId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['lessonId', 'title', 'instructions', 'dueDate', 'questions', 'totalPoints', 'status', 'updatedAt']);
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lessonId', 'title', 'instructions', 'dueDate', 'questions', 'totalPoints', 'status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['classroomCourseId', 'classroomCourseWorkId', 'updatedAt'])
+          );
         allow delete: if isTeacher() && isValidId(classId) && isValidId(worksheetId);
 
         match /submissions/{studentUid} {
@@ -582,7 +627,10 @@ service cloud.firestore {
           && incoming().teacherId == existing().teacherId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'recommendedMode', 'dueDate', 'status', 'items', 'lessonId', 'className', 'updatedAt']);
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'recommendedMode', 'dueDate', 'status', 'items', 'lessonId', 'className', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['classroomCourseId', 'classroomCourseWorkId', 'updatedAt'])
+          );
         allow delete: if isTeacher() && isValidId(classId) && isValidId(assignmentId);
 
         match /submissions/{studentUid} {
@@ -637,6 +685,24 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['className', 'gradeLevel', 'teacherName', 'status', 'updatedAt']);
       allow delete: if isTeacher() && isValidId(joinCode);
+    }
+
+    match /classroomCourseLinks/{courseId} {
+      allow get: if isSignedIn() && isValidId(courseId) && (isTeacher() || (resource != null && existing().status == 'active'));
+      allow list: if isTeacher();
+      allow create: if isTeacher()
+        && isValidId(courseId)
+        && isValidClassroomCourseLink(incoming(), courseId)
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/classes/$(incoming().classId));
+      allow update: if isTeacher()
+        && isValidId(courseId)
+        && isValidClassroomCourseLink(incoming(), courseId)
+        && incoming().courseId == existing().courseId
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/classes/$(incoming().classId))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['courseName', 'classId', 'className', 'gradeLevel', 'teacherName', 'joinCode', 'status', 'updatedAt']);
+      allow delete: if isTeacher() && isValidId(courseId);
     }
 
     match /classMemberships/{membershipId} {
@@ -697,7 +763,10 @@ service cloud.firestore {
         && incoming().teacherId == existing().teacherId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'recommendedMode', 'dueDate', 'status', 'items', 'classId', 'className', 'lessonId', 'updatedAt']);
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'recommendedMode', 'dueDate', 'status', 'items', 'classId', 'className', 'lessonId', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['classroomCourseId', 'classroomCourseWorkId', 'updatedAt'])
+        );
       allow delete: if isTeacher() && isValidId(assignmentId);
 
       match /submissions/{studentUid} {
@@ -727,6 +796,24 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'masteredIds', 'masteredCount', 'totalItems', 'bestScore', 'completed', 'lastPracticedAt', 'updatedAt']);
         allow delete: if isTeacher() && isValidId(assignmentId) && isValidId(studentUid);
       }
+    }
+
+    match /appSettings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if false;
+      allow create: if isTeacher()
+        && isValidId(settingId)
+        && settingId == 'integrations'
+        && isValidAppIntegrationSettings(incoming(), settingId)
+        && incoming().updatedAt == request.time;
+      allow update: if isTeacher()
+        && isValidId(settingId)
+        && settingId == 'integrations'
+        && isValidAppIntegrationSettings(incoming(), settingId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['classroomEnabled', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
     }
   }
 }

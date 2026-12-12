@@ -1,12 +1,12 @@
 {
-  "projectId": "evabox-1569230421342",
-  "appId": "1:151404195415:web:5872fb057d82ce6b407d12",
-  "apiKey": "AIzaSyCyB5AeYRHpipvmlmWPIGeikLKBSLHfUGI",
-  "authDomain": "evabox-1569230421342.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-natalie-d4ff926e-4c93-49af-8004-2ecc8b85c76f",
-  "storageBucket": "evabox-1569230421342.firebasestorage.app",
-  "messagingSenderId": "151404195415",
+  "projectId": "gen-lang-client-0215997422",
+  "appId": "1:211049542197:web:ed8087d9108a3ca013f77c",
+  "apiKey": "AIzaSyC7_hCNPgKU5mL50euiB1cqkr6tfIsWy2Y",
+  "authDomain": "gen-lang-client-0215997422.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-natalie-e92cc4a1-c6eb-414f-97b7-d651c88cea33",
+  "storageBucket": "gen-lang-client-0215997422.firebasestorage.app",
+  "messagingSenderId": "211049542197",
   "measurementId": "",
-  "oAuthClientId": "151404195415-j6uhgf053qrrt893hhv2ss0hoq5jsn1g.apps.googleusercontent.com",
+  "oAuthClientId": "211049542197-28k950fhsc795c4m85e12pqo4djgvjcq.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

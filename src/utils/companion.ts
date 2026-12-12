@@ -467,8 +467,8 @@ export function computeLearningPathGuidance(params: {
   if (hasClassLessons && !donePart2) {
     return {
       mood: streakInfo.atRiskToday ? 'reminding' : 'happy',
-      headline: 'Chặng về đích: Vận dụng Part 2 (A–E)',
-      message: `Tổng ôn động từ V2, cặp từ trái/đồng nghĩa, điền đoạn văn và dịch câu để tặng ${name} thêm +35 XP!`,
+      headline: 'Chặng về đích: Tổng ôn vận dụng Part 2',
+      message: `Tổng ôn điền từ vào câu, trắc nghiệm và sắp xếp câu theo đúng bài học của lớp để tặng ${name} thêm +35 XP!`,
       ctaLabel: 'Làm Part 2 (+35 XP)',
       actionKind: 'review-part2',
       rewardXpHint: 35,

@@ -171,7 +171,8 @@ export function buildAdminUrl(absolute = false): string {
 export function buildReviewUrl(
   tab: 'full' | 'part1' | 'part2' | 'boards' = 'full',
   classLevel?: 'A' | 'B',
-  absolute = false
+  absolute = false,
+  classId?: string
 ): string {
   const params = new URLSearchParams();
   params.set('page', 'review');
@@ -180,6 +181,9 @@ export function buildReviewUrl(
   }
   if (classLevel) {
     params.set('level', classLevel);
+  }
+  if (classId) {
+    params.set('class', classId);
   }
   const relative = `${getBasePath()}?${params.toString()}`;
   if (!absolute || typeof window === 'undefined') {
@@ -237,11 +241,12 @@ export function readAppRoute(): AppRoute {
       rawTab === 'part1' || rawTab === 'part2' || rawTab === 'boards' ? rawTab : 'full';
     const rawLevel = params.get('level');
     const reviewLevel = rawLevel === 'A' || rawLevel === 'B' ? rawLevel : undefined;
+    const reviewClassId = params.get('class');
     return {
       view: 'review',
       deckId: null,
       assignmentId: null,
-      classId: null,
+      classId: reviewClassId,
       lessonId: null,
       worksheetId: null,
       joinCode: null,

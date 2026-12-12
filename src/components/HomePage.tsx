@@ -2,19 +2,22 @@ import { useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   BookOpen,
+  Check,
+  ExternalLink,
   Gamepad2,
   GraduationCap,
   Headphones,
   KeyRound,
   Keyboard,
   Layers,
-  LogIn,
   LogOut,
   Plus,
+  RefreshCw,
   RotateCw,
   Search,
   Shuffle,
   Volume2,
+  X,
 } from 'lucide-react';
 import { VocabDeck } from '../data/flyersDecks';
 import { speakEnglish } from '../utils/speech';
@@ -36,6 +39,8 @@ import { PracticeMode } from './Header';
 import { BrandLogo } from './BrandLogo';
 import { CompanionHabitatSection } from './CompanionHabitatSection';
 import { ClassroomQuestMap } from './ClassroomQuestMap';
+import { StudentClassroomTodoItem } from '../utils/googleClassroom';
+import { GoogleSignInButton } from './GoogleSignInButton';
 import vocabExplorerImg from '../assets/images/vocab_explorer_art_1797048597900.jpg';
 
 interface HomePageProps {
@@ -77,8 +82,19 @@ interface HomePageProps {
   onOpenAssignment: (assignment: TeacherAssignment) => void;
   onOpenLesson: (lesson: ClassLesson) => void;
   onOpenWorksheet: (worksheet: ClassWorksheet) => void;
-  onOpenReview?: (tab?: 'full' | 'part1' | 'part2' | 'boards', classLevel?: 'A' | 'B') => void;
+  onOpenReview?: (
+    tab?: 'full' | 'part1' | 'part2' | 'boards',
+    classLevel?: 'A' | 'B',
+    classId?: string
+  ) => void;
   onOpenAdmin: () => void;
+  onOpenAppUrl?: (relativeUrl: string) => void;
+  classroomTasks?: StudentClassroomTodoItem[];
+  hasClassroomSync?: boolean;
+  classroomSyncBusy?: boolean;
+  onConnectClassroomSync?: () => Promise<void>;
+  autoJoinedBanner?: string | null;
+  onDismissAutoJoinedBanner?: () => void;
 }
 
 type DeckFilter = 'all' | 'builtin' | 'custom';
@@ -140,6 +156,13 @@ export function HomePage({
   onOpenWorksheet,
   onOpenReview,
   onOpenAdmin,
+  onOpenAppUrl,
+  classroomTasks = [],
+  hasClassroomSync = false,
+  classroomSyncBusy = false,
+  onConnectClassroomSync,
+  autoJoinedBanner = null,
+  onDismissAutoJoinedBanner,
 }: HomePageProps) {
   const [filter, setFilter] = useState<DeckFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -330,10 +353,10 @@ export function HomePage({
         if (guidance.targetAssignment) onOpenAssignment(guidance.targetAssignment);
         break;
       case 'review-part1':
-        onOpenReview?.('part1');
+        onOpenReview?.('part1', undefined, activeClassInfo?.id);
         break;
       case 'review-part2':
-        onOpenReview?.('part2');
+        onOpenReview?.('part2', undefined, activeClassInfo?.id);
         break;
       case 'minigame':
         if (guidance.targetDeck) onOpenDeck(guidance.targetDeck, 'game');
@@ -453,15 +476,12 @@ export function HomePage({
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
+              <GoogleSignInButton
                 onClick={onSignIn}
                 disabled={authLoading}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>{authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}</span>
-              </button>
+                size="sm"
+                label={authLoading ? 'Đang kết nối...' : 'Sign in with Google'}
+              />
             )}
           </div>
         </div>
@@ -520,15 +540,11 @@ export function HomePage({
                 Đăng nhập Google để xác nhận tham gia lớp học
               </p>
             </div>
-            <button
-              type="button"
+            <GoogleSignInButton
               onClick={onSignIn}
               disabled={authLoading}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>Đăng nhập Google</span>
-            </button>
+              label={authLoading ? 'Đang kết nối...' : 'Sign in with Google'}
+            />
           </section>
         )}
 
@@ -538,6 +554,28 @@ export function HomePage({
             className="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl px-4 py-3 text-xs sm:text-sm"
           >
             {authError}
+          </div>
+        )}
+
+        {autoJoinedBanner && (
+          <div
+            role="status"
+            className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl px-4 py-3 text-xs sm:text-sm font-medium flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span>{autoJoinedBanner}</span>
+            </div>
+            {onDismissAutoJoinedBanner && (
+              <button
+                type="button"
+                onClick={onDismissAutoJoinedBanner}
+                aria-label="Đóng thông báo ghi danh"
+                className="text-emerald-700 hover:text-emerald-950 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         )}
 
@@ -585,7 +623,7 @@ export function HomePage({
                 {role === 'teacher' ? 'Không gian lớp học đang dạy' : 'Lộ trình lớp học của em'}
               </h2>
               <p className="text-xs sm:text-sm text-[#475569] mt-1">
-                Học theo thứ tự: 01. Đọc bài &amp; Ảnh bảng lớp → 02. Làm Worksheet &amp; Luyện từ → 03. Kiểm tra Part 1 &amp; Part 2.
+                Kết hợp học trên lớp và tự luyện ở nhà: 01. Ôn bài trên lớp (Offline) → 02. Luyện từ &amp; phát âm (Online) → 03. Làm Worksheet &amp; Kiểm tra chấm tự động.
               </p>
             </div>
 
@@ -599,28 +637,45 @@ export function HomePage({
                 <span>Quản lý lớp, bài học &amp; Worksheet</span>
               </button>
             ) : user ? (
-              <form
-                onSubmit={(e) => void handleJoinSubmit(e)}
-                className="flex items-center gap-2 self-start md:self-auto"
-              >
-                <input
-                  ref={joinInputRef}
-                  type="text"
-                  value={joinCodeInput}
-                  onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                  placeholder="Nhập mã lớp (VD: FLY-Q3VQ)"
-                  aria-label="Nhập mã tham gia lớp học"
-                  className="w-52 px-3.5 py-2.5 text-xs font-mono bg-[#FFFDF8] border border-[#D8CEB8] rounded-xl focus:border-[#1769AA] outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={joinBusy || !joinCodeInput.trim()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+              <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+                <form
+                  onSubmit={(e) => void handleJoinSubmit(e)}
+                  className="flex items-center gap-2"
                 >
-                  <KeyRound className="w-3.5 h-3.5" />
-                  <span>{joinBusy ? 'Đang vào...' : 'Vào lớp'}</span>
-                </button>
-              </form>
+                  <input
+                    ref={joinInputRef}
+                    type="text"
+                    value={joinCodeInput}
+                    onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                    placeholder="Nhập mã lớp (VD: FLY-Q3VQ)"
+                    aria-label="Nhập mã tham gia lớp học"
+                    className="w-48 sm:w-52 px-3.5 py-2.5 text-xs font-mono bg-[#FFFDF8] border border-[#D8CEB8] rounded-xl focus:border-[#1769AA] outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={joinBusy || !joinCodeInput.trim()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>{joinBusy ? 'Đang vào...' : 'Vào lớp'}</span>
+                  </button>
+                </form>
+
+                {!hasClassroomSync && onConnectClassroomSync && (
+                  <button
+                    type="button"
+                    onClick={() => void onConnectClassroomSync()}
+                    disabled={classroomSyncBusy}
+                    title="Tự động nhận lớp và bài tập từ tài khoản học tập Google"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#1769AA] bg-[#E8F3FC] hover:bg-[#D7ECFB] rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${classroomSyncBusy ? 'animate-spin' : ''}`}
+                    />
+                    <span>{classroomSyncBusy ? 'Đang đồng bộ...' : 'Đồng bộ bài tự động'}</span>
+                  </button>
+                )}
+              </div>
             ) : null}
           </div>
 
@@ -644,43 +699,130 @@ export function HomePage({
                   {companion.companionName}.
                 </p>
               </div>
-              <button
-                type="button"
+              <GoogleSignInButton
                 onClick={onSignIn}
                 disabled={authLoading}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>Đăng nhập Google</span>
-              </button>
+                label={authLoading ? 'Đang kết nối...' : 'Sign in with Google'}
+              />
             </div>
           ) : classroomTabs.length === 0 ? (
-            <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
-              <GraduationCap className="w-9 h-9 text-[#1769AA] mx-auto" />
-              <h3 className="mt-3 font-display text-lg font-bold text-[#182945]">
-                {role === 'teacher'
-                  ? 'Cô giáo chưa tạo lớp học nào'
-                  : 'Em chưa tham gia lớp học nào'}
-              </h3>
-              <p className="mt-1 text-xs sm:text-sm text-[#475569] max-w-md mx-auto leading-relaxed">
-                {role === 'teacher'
-                  ? 'Hãy mở Góc Cô giáo để tạo lớp học đầu tiên, thêm học sinh và bắt đầu soạn bài.'
-                  : 'Hãy nhập mã lớp cô giáo gửi (ví dụ FLY-Q3VQ) ở ô phía trên để mở bài học và Worksheet.'}
-              </p>
-              {pausedMemberships.length > 0 && role === 'student' && (
-                <p className="mt-3 text-xs text-amber-700 font-medium">
-                  Lớp đang tạm nghỉ: {pausedMemberships.map((m) => m.className).join(', ')} — Hãy liên hệ cô giáo để mở lại quyền học.
+            <div className="space-y-4">
+              <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
+                <GraduationCap className="w-9 h-9 text-[#1769AA] mx-auto" />
+                <h3 className="mt-3 font-display text-lg font-bold text-[#182945]">
+                  {role === 'teacher'
+                    ? 'Cô giáo chưa tạo lớp học nào'
+                    : 'Em chưa tham gia lớp học nào'}
+                </h3>
+                <p className="mt-1 text-xs sm:text-sm text-[#475569] max-w-md mx-auto leading-relaxed">
+                  {role === 'teacher'
+                    ? 'Hãy mở Góc Cô giáo để tạo lớp học đầu tiên, thêm học sinh và bắt đầu soạn bài.'
+                    : 'Hãy nhập mã lớp cô giáo gửi (ví dụ FLY-Q3VQ) ở ô phía trên để mở bài học và Worksheet.'}
                 </p>
-              )}
-              {role === 'teacher' && (
-                <button
-                  type="button"
-                  onClick={onOpenAdmin}
-                  className="mt-4 inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Tạo lớp học đầu tiên</span>
-                </button>
+                {pausedMemberships.length > 0 && role === 'student' && (
+                  <p className="mt-3 text-xs text-amber-700 font-medium">
+                    Lớp đang tạm nghỉ: {pausedMemberships.map((m) => m.className).join(', ')} — Hãy liên hệ cô giáo để mở lại quyền học.
+                  </p>
+                )}
+                {role === 'teacher' && (
+                  <button
+                    type="button"
+                    onClick={onOpenAdmin}
+                    className="mt-4 inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Tạo lớp học đầu tiên</span>
+                  </button>
+                )}
+              </div>
+
+              {role !== 'teacher' && classroomTasks.length > 0 && (
+                <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-5 sm:p-6 space-y-4">
+                  <div>
+                    <h3 className="font-display text-base sm:text-lg font-bold text-[#182945]">
+                      Nhiệm vụ học tập đang chờ
+                    </h3>
+                    <p className="text-xs text-[#64748B] mt-0.5">
+                      Các bài tập được đồng bộ tự động vào lộ trình học của em.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {classroomTasks.map((task) => {
+                      const isDone =
+                        task.submissionState === 'TURNED_IN' ||
+                        task.submissionState === 'RETURNED';
+                      return (
+                        <article
+                          key={`${task.courseId}-${task.courseWorkId}`}
+                          className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 ${
+                            isDone
+                              ? 'bg-emerald-50/50 border-emerald-200'
+                              : 'bg-[#FBF8F1] border-[#E6DEC8]'
+                          }`}
+                        >
+                          <div className="space-y-1 min-w-0">
+                            <p className="text-[11px] font-semibold text-[#1769AA] truncate">
+                              {task.courseName}
+                            </p>
+                            <h4 className="text-sm font-bold text-[#182945] line-clamp-2">
+                              {task.title}
+                            </h4>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#475569] pt-0.5">
+                              {task.dueDateLabel && (
+                                <span className="font-medium text-amber-800">
+                                  Hạn: {task.dueDateLabel}
+                                </span>
+                              )}
+                              {task.assignedGrade !== undefined && (
+                                <span className="font-semibold text-emerald-700">
+                                  · {task.assignedGrade}
+                                  {task.maxPoints ? `/${task.maxPoints}` : ''}đ
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="pt-1 flex items-center justify-between gap-2">
+                            <span
+                              className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${
+                                isDone
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-amber-100 text-amber-900'
+                              }`}
+                            >
+                              {task.submissionState === 'RETURNED'
+                                ? 'Đã chấm'
+                                : task.submissionState === 'TURNED_IN'
+                                ? 'Đã nộp'
+                                : 'Chưa nộp'}
+                            </span>
+
+                            {task.internalUrl && onOpenAppUrl ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenAppUrl(task.internalUrl!)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
+                              >
+                                <BookOpen className="w-3 h-3" />
+                                <span>Làm ngay</span>
+                              </button>
+                            ) : task.externalUrl || task.alternateLink ? (
+                              <a
+                                href={task.externalUrl || task.alternateLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-white border border-[#E6DEC8] hover:border-[#1769AA]/40 rounded-lg transition-colors whitespace-nowrap"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                <span>Mở bài</span>
+                              </a>
+                            ) : null}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
             </div>
           ) : (
@@ -732,7 +874,23 @@ export function HomePage({
                   onOpenLesson={onOpenLesson}
                   onOpenWorksheet={onOpenWorksheet}
                   onOpenAssignment={onOpenAssignment}
+                  onPracticeLessonVocab={(lesson, practiceMode) =>
+                    onOpenDeck(
+                      {
+                        id: `lesson-${lesson.id}`,
+                        title: `${lesson.unitLabel ? `${lesson.unitLabel} · ` : ''}${lesson.title}`,
+                        subtitle:
+                          lesson.summary || `Từ vựng bài học · ${lesson.vocabItems.length} từ`,
+                        isCustom: true,
+                        items: lesson.vocabItems,
+                      },
+                      practiceMode || 'typing'
+                    )
+                  }
                   onOpenReview={onOpenReview}
+                  classroomTasks={classroomTasks}
+                  isPrimaryClass={classroomTabs[0]?.id === activeClassInfo.id}
+                  onOpenAppUrl={onOpenAppUrl}
                 />
               )}
             </div>

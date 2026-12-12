@@ -354,8 +354,21 @@ export interface Classroom {
   description: string;
   joinCode: string;
   status: 'active' | 'archived';
+  classroomCourseId?: string;
+  classroomCourseName?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+export interface ClassroomCourseLink {
+  courseId: string;
+  courseName: string;
+  classId: string;
+  className: string;
+  gradeLevel: string;
+  teacherName: string;
+  joinCode: string;
+  status: 'active' | 'archived';
 }
 
 export interface ClassInvitePreview {
@@ -392,6 +405,8 @@ export interface ClassLesson {
   content: string;
   vocabItems: VocabItem[];
   status: 'published' | 'draft';
+  classroomCourseId?: string;
+  classroomTopicId?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -421,6 +436,8 @@ export interface ClassWorksheet {
   questions: WorksheetQuestion[];
   totalPoints: number;
   status: 'published' | 'draft';
+  classroomCourseId?: string;
+  classroomCourseWorkId?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -452,6 +469,8 @@ export interface TeacherAssignment {
   dueDate: string;
   status: 'open' | 'closed';
   items: VocabItem[];
+  classroomCourseId?: string;
+  classroomCourseWorkId?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -511,6 +530,10 @@ function parseClassroomDoc(id: string, data: Record<string, unknown>): Classroom
     description: typeof data.description === 'string' ? data.description : '',
     joinCode: typeof data.joinCode === 'string' ? data.joinCode : '',
     status: data.status === 'archived' ? 'archived' : 'active',
+    classroomCourseId:
+      typeof data.classroomCourseId === 'string' ? data.classroomCourseId : '',
+    classroomCourseName:
+      typeof data.classroomCourseName === 'string' ? data.classroomCourseName : '',
     createdAt: data.createdAt instanceof Timestamp ? data.createdAt : undefined,
     updatedAt: data.updatedAt instanceof Timestamp ? data.updatedAt : undefined,
   };
@@ -616,6 +639,43 @@ export async function saveClassroomToCloud(
       });
     }
 
+    if (snap.exists()) {
+      const existingData = snap.data();
+      const linkedCourseId =
+        typeof existingData.classroomCourseId === 'string' ? existingData.classroomCourseId : '';
+      const linkedCourseName =
+        typeof existingData.classroomCourseName === 'string' ? existingData.classroomCourseName : '';
+      if (linkedCourseId && isValidFirestoreId(linkedCourseId)) {
+        const linkRef = doc(db, 'classroomCourseLinks', linkedCourseId);
+        const linkSnap = await getDoc(linkRef);
+        const linkPayload = {
+          courseId: linkedCourseId,
+          courseName: clampString(linkedCourseName || cleanName, 160) || cleanName,
+          classId: payload.id,
+          className: cleanName,
+          gradeLevel: cleanGrade,
+          teacherName: cleanTeacherName,
+          joinCode: cleanJoinCode,
+          status: payload.status,
+          updatedAt: serverTimestamp(),
+        };
+        if (!linkSnap.exists()) {
+          await setDoc(linkRef, linkPayload);
+        } else {
+          await updateDoc(linkRef, {
+            courseName: linkPayload.courseName,
+            classId: linkPayload.classId,
+            className: linkPayload.className,
+            gradeLevel: linkPayload.gradeLevel,
+            teacherName: linkPayload.teacherName,
+            joinCode: linkPayload.joinCode,
+            status: linkPayload.status,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+    }
+
     if (payload.previousJoinCode && payload.previousJoinCode !== cleanJoinCode) {
       const oldCode = normalizeJoinCode(payload.previousJoinCode);
       if (isValidFirestoreId(oldCode)) {
@@ -635,9 +695,127 @@ export async function deleteClassroomFromCloud(classroom: Classroom): Promise<vo
     if (classroom.joinCode && isValidFirestoreId(classroom.joinCode)) {
       await deleteDoc(doc(db, 'classInvites', classroom.joinCode)).catch(() => undefined);
     }
+    if (classroom.classroomCourseId && isValidFirestoreId(classroom.classroomCourseId)) {
+      await deleteDoc(doc(db, 'classroomCourseLinks', classroom.classroomCourseId)).catch(
+        () => undefined
+      );
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+export async function linkClassroomCourseToAppClass(
+  classroom: Classroom,
+  courseId: string,
+  courseName: string
+): Promise<void> {
+  if (!auth.currentUser || !isValidFirestoreId(classroom.id) || !isValidFirestoreId(courseId)) {
+    throw new Error('Mã lớp hoặc Google Classroom ID không hợp lệ.');
+  }
+  const cleanCourseName = clampString(courseName, 160) || 'Google Classroom';
+  const cleanClassName = clampString(classroom.name, 120) || 'Lớp học Flyers';
+  const cleanGrade = clampString(classroom.gradeLevel, 60);
+  const cleanTeacherName = clampString(classroom.teacherName, 100) || 'Cô giáo';
+  const cleanJoinCode = normalizeJoinCode(classroom.joinCode);
+  const path = `classes/${classroom.id}`;
+
+  try {
+    await updateDoc(doc(db, 'classes', classroom.id), {
+      classroomCourseId: courseId,
+      classroomCourseName: cleanCourseName,
+      updatedAt: serverTimestamp(),
+    });
+
+    const linkRef = doc(db, 'classroomCourseLinks', courseId);
+    const linkSnap = await getDoc(linkRef);
+    if (!linkSnap.exists()) {
+      await setDoc(linkRef, {
+        courseId,
+        courseName: cleanCourseName,
+        classId: classroom.id,
+        className: cleanClassName,
+        gradeLevel: cleanGrade,
+        teacherName: cleanTeacherName,
+        joinCode: cleanJoinCode,
+        status: classroom.status,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(linkRef, {
+        courseName: cleanCourseName,
+        classId: classroom.id,
+        className: cleanClassName,
+        gradeLevel: cleanGrade,
+        teacherName: cleanTeacherName,
+        joinCode: cleanJoinCode,
+        status: classroom.status,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (
+      classroom.classroomCourseId &&
+      classroom.classroomCourseId !== courseId &&
+      isValidFirestoreId(classroom.classroomCourseId)
+    ) {
+      await deleteDoc(doc(db, 'classroomCourseLinks', classroom.classroomCourseId)).catch(
+        () => undefined
+      );
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function unlinkClassroomCourseFromAppClass(classroom: Classroom): Promise<void> {
+  if (!auth.currentUser || !isValidFirestoreId(classroom.id)) return;
+  const path = `classes/${classroom.id}`;
+  try {
+    await updateDoc(doc(db, 'classes', classroom.id), {
+      classroomCourseId: '',
+      classroomCourseName: '',
+      updatedAt: serverTimestamp(),
+    });
+    if (classroom.classroomCourseId && isValidFirestoreId(classroom.classroomCourseId)) {
+      await deleteDoc(doc(db, 'classroomCourseLinks', classroom.classroomCourseId)).catch(
+        () => undefined
+      );
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function lookupLinkedAppClassesByCourseIds(
+  courseIds: string[]
+): Promise<ClassroomCourseLink[]> {
+  if (!auth.currentUser || courseIds.length === 0) return [];
+  const validIds = Array.from(new Set(courseIds.filter(isValidFirestoreId))).slice(0, 15);
+  const results: ClassroomCourseLink[] = [];
+  await Promise.all(
+    validIds.map(async (cid) => {
+      try {
+        const snap = await getDoc(doc(db, 'classroomCourseLinks', cid));
+        if (!snap.exists()) return;
+        const data = snap.data();
+        if (data.status !== 'active' || !data.classId || !data.joinCode) return;
+        results.push({
+          courseId: cid,
+          courseName: typeof data.courseName === 'string' ? data.courseName : 'Google Classroom',
+          classId: String(data.classId),
+          className: typeof data.className === 'string' ? data.className : 'Lớp học Flyers',
+          gradeLevel: typeof data.gradeLevel === 'string' ? data.gradeLevel : '',
+          teacherName: typeof data.teacherName === 'string' ? data.teacherName : 'Cô giáo',
+          joinCode: String(data.joinCode),
+          status: data.status === 'archived' ? 'archived' : 'active',
+        });
+      } catch {
+        // Ignore archived/non-existent docs cleanly
+      }
+    })
+  );
+  return results;
 }
 
 function parseMembershipDoc(id: string, data: Record<string, unknown>): ClassMembership | null {
@@ -870,6 +1048,10 @@ function parseLessonDoc(
     content: String(data.content),
     vocabItems,
     status: data.status === 'draft' ? 'draft' : 'published',
+    classroomCourseId:
+      typeof data.classroomCourseId === 'string' ? data.classroomCourseId : '',
+    classroomTopicId:
+      typeof data.classroomTopicId === 'string' ? data.classroomTopicId : '',
     createdAt: data.createdAt instanceof Timestamp ? data.createdAt : undefined,
     updatedAt: data.updatedAt instanceof Timestamp ? data.updatedAt : undefined,
   };
@@ -989,6 +1171,33 @@ export async function deleteClassLessonFromCloud(classId: string, lessonId: stri
   }
 }
 
+export async function linkLessonToClassroomTopic(
+  classId: string,
+  lessonId: string,
+  classroomCourseId: string,
+  classroomTopicId: string
+): Promise<void> {
+  if (
+    !auth.currentUser ||
+    !isValidFirestoreId(classId) ||
+    !isValidFirestoreId(lessonId) ||
+    !isValidFirestoreId(classroomCourseId) ||
+    !isValidFirestoreId(classroomTopicId)
+  ) {
+    return;
+  }
+  const path = `classes/${classId}/lessons/${lessonId}`;
+  try {
+    await updateDoc(doc(db, 'classes', classId, 'lessons', lessonId), {
+      classroomCourseId,
+      classroomTopicId,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 function sanitizeWorksheetQuestions(questions: WorksheetQuestion[]): WorksheetQuestion[] {
   return questions
     .slice(0, 50)
@@ -1039,6 +1248,10 @@ function parseWorksheetDoc(
     questions,
     totalPoints: typeof data.totalPoints === 'number' ? data.totalPoints : computedTotal,
     status: data.status === 'draft' ? 'draft' : 'published',
+    classroomCourseId:
+      typeof data.classroomCourseId === 'string' ? data.classroomCourseId : '',
+    classroomCourseWorkId:
+      typeof data.classroomCourseWorkId === 'string' ? data.classroomCourseWorkId : '',
     createdAt: data.createdAt instanceof Timestamp ? data.createdAt : undefined,
     updatedAt: data.updatedAt instanceof Timestamp ? data.updatedAt : undefined,
   };
@@ -1170,6 +1383,33 @@ export async function deleteClassWorksheetFromCloud(
     await deleteDoc(doc(db, 'classes', classId, 'worksheets', worksheetId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function linkWorksheetToClassroomCourseWork(
+  classId: string,
+  worksheetId: string,
+  classroomCourseId: string,
+  classroomCourseWorkId: string
+): Promise<void> {
+  if (
+    !auth.currentUser ||
+    !isValidFirestoreId(classId) ||
+    !isValidFirestoreId(worksheetId) ||
+    !isValidFirestoreId(classroomCourseId) ||
+    !isValidFirestoreId(classroomCourseWorkId)
+  ) {
+    return;
+  }
+  const path = `classes/${classId}/worksheets/${worksheetId}`;
+  try {
+    await updateDoc(doc(db, 'classes', classId, 'worksheets', worksheetId), {
+      classroomCourseId,
+      classroomCourseWorkId,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -1409,6 +1649,10 @@ function parseAssignmentDoc(
     dueDate: typeof data.dueDate === 'string' ? data.dueDate : '',
     status: data.status === 'closed' ? 'closed' : 'open',
     items,
+    classroomCourseId:
+      typeof data.classroomCourseId === 'string' ? data.classroomCourseId : '',
+    classroomCourseWorkId:
+      typeof data.classroomCourseWorkId === 'string' ? data.classroomCourseWorkId : '',
     createdAt: data.createdAt instanceof Timestamp ? data.createdAt : undefined,
     updatedAt: data.updatedAt instanceof Timestamp ? data.updatedAt : undefined,
   };
@@ -1591,6 +1835,38 @@ export async function deleteAssignmentFromCloud(
     await deleteDoc(ref);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, docPath);
+  }
+}
+
+export async function linkAssignmentToClassroomCourseWork(
+  assignmentId: string,
+  classId: string,
+  classroomCourseId: string,
+  classroomCourseWorkId: string
+): Promise<void> {
+  if (
+    !auth.currentUser ||
+    !isValidFirestoreId(assignmentId) ||
+    !isValidFirestoreId(classroomCourseId) ||
+    !isValidFirestoreId(classroomCourseWorkId)
+  ) {
+    return;
+  }
+  const isClassScoped = Boolean(classId) && classId !== 'all' && isValidFirestoreId(classId);
+  const docPath = isClassScoped
+    ? `classes/${classId}/assignments/${assignmentId}`
+    : `assignments/${assignmentId}`;
+  try {
+    const ref = isClassScoped
+      ? doc(db, 'classes', classId, 'assignments', assignmentId)
+      : doc(db, 'assignments', assignmentId);
+    await updateDoc(ref, {
+      classroomCourseId,
+      classroomCourseWorkId,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, docPath);
   }
 }
 
@@ -1939,4 +2215,89 @@ export async function loadMyClassWorksheetSubmissions(
   );
   return results;
 }
+
+export interface AppIntegrationSettings {
+  classroomEnabled: boolean;
+}
+
+const CLASSROOM_ENABLED_STORAGE_KEY = 'app_classroom_enabled_v1';
+
+export function readCachedClassroomEnabled(): boolean {
+  try {
+    const raw = localStorage.getItem(CLASSROOM_ENABLED_STORAGE_KEY);
+    if (raw === 'false') return false;
+    if (raw === 'true') return true;
+  } catch {
+    // Ignore storage read errors
+  }
+  return false;
+}
+
+export function writeCachedClassroomEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(CLASSROOM_ENABLED_STORAGE_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+export async function loadAppIntegrationSettings(): Promise<AppIntegrationSettings> {
+  const fallback = readCachedClassroomEnabled();
+  if (!auth.currentUser) {
+    return { classroomEnabled: fallback };
+  }
+  const path = 'appSettings/integrations';
+  try {
+    const snap = await getDoc(doc(db, 'appSettings', 'integrations'));
+    if (!snap.exists()) {
+      return { classroomEnabled: fallback };
+    }
+    const data = snap.data() as Record<string, unknown>;
+    const classroomEnabled =
+      typeof data.classroomEnabled === 'boolean' ? data.classroomEnabled : fallback;
+    writeCachedClassroomEnabled(classroomEnabled);
+    return { classroomEnabled };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveAppIntegrationSettings(
+  teacherUser: User,
+  classroomEnabled: boolean
+): Promise<AppIntegrationSettings> {
+  writeCachedClassroomEnabled(classroomEnabled);
+  if (
+    !auth.currentUser ||
+    auth.currentUser.uid !== teacherUser.uid ||
+    !teacherUser.emailVerified ||
+    !isValidFirestoreId(teacherUser.uid)
+  ) {
+    return { classroomEnabled };
+  }
+
+  const path = 'appSettings/integrations';
+  const ref = doc(db, 'appSettings', 'integrations');
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        id: 'integrations',
+        classroomEnabled,
+        updatedBy: teacherUser.uid,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        classroomEnabled,
+        updatedBy: teacherUser.uid,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return { classroomEnabled };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 

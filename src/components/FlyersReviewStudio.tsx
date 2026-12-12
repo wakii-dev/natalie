@@ -12,15 +12,27 @@ import {
 import {
   ClassLevel,
   DICTATION_PACKS,
+  DictationItem,
+  DictationPack,
   getPart2DataForClass,
 } from '../data/flyersReviewData';
-import { CloudCompanionState } from '../utils/firestoreSync';
+import { VocabItem } from '../data/flyersDecks';
+import {
+  ClassLesson,
+  CloudCompanionState,
+  TeacherAssignment,
+} from '../utils/firestoreSync';
 import { getCompanionStage } from '../utils/companion';
 import { checkDictationAnswer, checkSimpleAnswer } from '../utils/answerMatch';
 import { CompanionMascot } from './CompanionMascot';
 import { BrandLogo } from './BrandLogo';
 import { ReviewPart1Dictation } from './ReviewPart1Dictation';
 import { ReviewPart2Practice } from './ReviewPart2Practice';
+import {
+  ClassReviewPart2Practice,
+  buildClassScopedPart2Data,
+  gradeClassScopedPart2,
+} from './ClassReviewPart2Practice';
 import { ReviewBoardGallery } from './ReviewBoardGallery';
 
 export type ReviewTabView = 'full' | 'part1' | 'part2' | 'boards';
@@ -28,6 +40,12 @@ export type ReviewTabView = 'full' | 'part1' | 'part2' | 'boards';
 interface FlyersReviewStudioProps {
   initialTab?: ReviewTabView;
   initialClassLevel?: ClassLevel;
+  activeClassId?: string;
+  activeClassName?: string;
+  activeClassSubtitle?: string;
+  classLessons?: ClassLesson[];
+  classAssignments?: TeacherAssignment[];
+  loading?: boolean;
   companion: CloudCompanionState;
   defaultStudentName?: string;
   onAwardStudyXp: (xpAmount: number, taskId: string) => void;
@@ -46,17 +64,51 @@ interface SavedReviewState {
   part2Answers: Record<string, string>;
 }
 
+function buildDictationPrefix(word: string): string {
+  const trimmed = word.trim();
+  if (trimmed.length <= 2) return trimmed.slice(0, 1);
+  return trimmed.slice(0, 2);
+}
+
 export function FlyersReviewStudio({
   initialTab = 'full',
   initialClassLevel,
+  activeClassId,
+  activeClassName,
+  activeClassSubtitle,
+  classLessons = [],
+  classAssignments = [],
+  loading = false,
   companion,
   defaultStudentName = '',
   onAwardStudyXp,
   onGoHome,
 }: FlyersReviewStudioProps) {
-  const [activeView, setActiveView] = useState<ReviewTabView>(initialTab);
+  const isLegacyBoardReviewClass = useMemo(() => {
+    if (!activeClassId && !activeClassName) {
+      return true;
+    }
+    const text = `${activeClassName || ''} ${activeClassSubtitle || ''} ${classLessons
+      .map((l) => `${l.unitLabel} ${l.title}`)
+      .join(' ')}`.toLowerCase();
+    return (
+      text.includes('prepare 3') ||
+      text.includes('lớp a') ||
+      text.includes('lớp b') ||
+      text.includes('unit 1') ||
+      text.includes('unit 2') ||
+      text.includes('unit 4')
+    );
+  }, [activeClassId, activeClassName, activeClassSubtitle, classLessons]);
+
+  const useClassScopedReview = Boolean(activeClassId && !isLegacyBoardReviewClass);
+
+  const [activeView, setActiveView] = useState<ReviewTabView>(
+    initialTab === 'boards' && useClassScopedReview ? 'full' : initialTab
+  );
   const [classLevel, setClassLevel] = useState<ClassLevel>(initialClassLevel || 'B');
   const [packId, setPackId] = useState<string>('dec6-both');
+  const [selectedLessonFilter, setSelectedLessonFilter] = useState<string>('all');
   const [printPreview, setPrintPreview] = useState(false);
   const [checked, setChecked] = useState(false);
   const [showAnswerKey, setShowAnswerKey] = useState(false);
@@ -65,13 +117,18 @@ export function FlyersReviewStudio({
 
   const [studentName, setStudentName] = useState(defaultStudentName);
   const [studentDate, setStudentDate] = useState('');
-  const [studentClass, setStudentClass] = useState('');
+  const [studentClass, setStudentClass] = useState(activeClassName || '');
   const [part1Answers, setPart1Answers] = useState<Record<string, string>>({});
   const [part2Answers, setPart2Answers] = useState<Record<string, string>>({});
 
+  const effectiveStorageKey = useMemo(
+    () => (activeClassId ? `${STORAGE_KEY}_${activeClassId}` : STORAGE_KEY),
+    [activeClassId]
+  );
+
   useEffect(() => {
-    setActiveView(initialTab);
-  }, [initialTab]);
+    setActiveView(initialTab === 'boards' && useClassScopedReview ? 'full' : initialTab);
+  }, [initialTab, useClassScopedReview]);
 
   useEffect(() => {
     if (initialClassLevel) {
@@ -80,9 +137,22 @@ export function FlyersReviewStudio({
   }, [initialClassLevel]);
 
   useEffect(() => {
+    setSelectedLessonFilter('all');
+    setChecked(false);
+    setRewardBanner(null);
+    if (activeClassName) {
+      setStudentClass(activeClassName);
+    }
+  }, [activeClassId, activeClassName]);
+
+  useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
+      const raw = localStorage.getItem(effectiveStorageKey);
+      if (!raw) {
+        setPart1Answers({});
+        setPart2Answers({});
+        return;
+      }
       const parsed = JSON.parse(raw) as Partial<SavedReviewState>;
       if (!initialClassLevel && (parsed.classLevel === 'A' || parsed.classLevel === 'B')) {
         setClassLevel(parsed.classLevel);
@@ -94,13 +164,15 @@ export function FlyersReviewStudio({
         setStudentName(parsed.studentName);
       }
       if (typeof parsed.studentDate === 'string') setStudentDate(parsed.studentDate);
-      if (typeof parsed.studentClass === 'string') setStudentClass(parsed.studentClass);
-      if (parsed.part1Answers) setPart1Answers(parsed.part1Answers);
-      if (parsed.part2Answers) setPart2Answers(parsed.part2Answers);
+      if (typeof parsed.studentClass === 'string' && parsed.studentClass) {
+        setStudentClass(parsed.studentClass);
+      }
+      setPart1Answers(parsed.part1Answers || {});
+      setPart2Answers(parsed.part2Answers || {});
     } catch {
       // Ignore invalid saved state
     }
-  }, [initialClassLevel]);
+  }, [effectiveStorageKey, initialClassLevel]);
 
   useEffect(() => {
     try {
@@ -113,15 +185,25 @@ export function FlyersReviewStudio({
         part1Answers,
         part2Answers,
       };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(stateToSave));
+      localStorage.setItem(effectiveStorageKey, JSON.stringify(stateToSave));
     } catch {
       // Ignore quota errors
     }
-  }, [classLevel, packId, studentName, studentDate, studentClass, part1Answers, part2Answers]);
+  }, [
+    effectiveStorageKey,
+    classLevel,
+    packId,
+    studentName,
+    studentDate,
+    studentClass,
+    part1Answers,
+    part2Answers,
+  ]);
 
   const companionStage = useMemo(() => getCompanionStage(companion.xp), [companion.xp]);
 
-  const availablePacks = useMemo(
+  // --- Legacy Prepare 3 Unit 1/2/4 packs ---
+  const availableLegacyPacks = useMemo(
     () =>
       classLevel === 'A'
         ? DICTATION_PACKS.filter((p) => !p.includesUnit4)
@@ -129,10 +211,94 @@ export function FlyersReviewStudio({
     [classLevel]
   );
 
-  const currentPack = useMemo(
-    () => availablePacks.find((p) => p.id === packId) ?? availablePacks[0],
-    [availablePacks, packId]
+  const currentLegacyPack = useMemo(
+    () => availableLegacyPacks.find((p) => p.id === packId) ?? availableLegacyPacks[0],
+    [availableLegacyPacks, packId]
   );
+
+  // --- Active-class dynamic lessons, vocab & Part 1/Part 2 data ---
+  const lessonsWithVocab = useMemo(
+    () => classLessons.filter((l) => l.vocabItems.length > 0),
+    [classLessons]
+  );
+
+  const scopedVocabSources = useMemo(() => {
+    const collected: Array<VocabItem & { sourceLabel: string }> = [];
+    const seenEn = new Set<string>();
+
+    const targetLessons =
+      selectedLessonFilter === 'all'
+        ? lessonsWithVocab
+        : lessonsWithVocab.filter((l) => l.id === selectedLessonFilter);
+
+    for (const lesson of targetLessons) {
+      const sourceLabel = lesson.unitLabel || lesson.title;
+      for (const item of lesson.vocabItems) {
+        const key = item.en.trim().toLowerCase();
+        if (!key || seenEn.has(key)) continue;
+        seenEn.add(key);
+        collected.push({ ...item, sourceLabel });
+      }
+    }
+
+    if (collected.length === 0 && selectedLessonFilter === 'all') {
+      for (const asg of classAssignments) {
+        for (const item of asg.items) {
+          const key = item.en.trim().toLowerCase();
+          if (!key || seenEn.has(key)) continue;
+          seenEn.add(key);
+          collected.push({ ...item, sourceLabel: asg.title });
+        }
+      }
+    }
+
+    return collected;
+  }, [lessonsWithVocab, selectedLessonFilter, classAssignments]);
+
+  const classScopedDictationPack = useMemo<DictationPack>(() => {
+    const selectedLesson =
+      selectedLessonFilter !== 'all'
+        ? lessonsWithVocab.find((l) => l.id === selectedLessonFilter)
+        : undefined;
+
+    const items: DictationItem[] = scopedVocabSources.map((item) => ({
+      id: `cls-p1-${item.id}`,
+      vi: item.vi,
+      prefix: buildDictationPrefix(item.en),
+      answer: item.en.trim(),
+      boardTag: item.sourceLabel,
+    }));
+
+    return {
+      id: `class-${activeClassId || 'current'}-${selectedLessonFilter}`,
+      title: selectedLesson
+        ? `${selectedLesson.unitLabel ? `${selectedLesson.unitLabel} — ` : ''}${selectedLesson.title}`
+        : `Tổng hợp lớp ${activeClassName || ''}`.trim(),
+      dateLabel: activeClassName ? `Lớp ${activeClassName}` : 'Lớp đang học',
+      description: selectedLesson
+        ? `Tổng hợp ${items.length} từ vựng trọng tâm từ bài "${selectedLesson.title}".`
+        : `Tổng hợp ${items.length} từ vựng từ ${lessonsWithVocab.length || 1} bài học của lớp.`,
+      worksheetHeading: selectedLesson
+        ? (selectedLesson.unitLabel || selectedLesson.title).toUpperCase()
+        : `${(activeClassName || 'CLASS').toUpperCase()} · FLYERS REVIEW`,
+      subtitle: 'VOCABULARY DICTATION & PRACTICE',
+      includesUnit4: false,
+      items,
+    };
+  }, [
+    scopedVocabSources,
+    selectedLessonFilter,
+    lessonsWithVocab,
+    activeClassId,
+    activeClassName,
+  ]);
+
+  const classScopedPart2Data = useMemo(
+    () => buildClassScopedPart2Data(scopedVocabSources),
+    [scopedVocabSources]
+  );
+
+  const activePack = useClassScopedReview ? classScopedDictationPack : currentLegacyPack;
 
   const handleClassChange = (nextClass: ClassLevel) => {
     setClassLevel(nextClass);
@@ -148,11 +314,23 @@ export function FlyersReviewStudio({
 
   const scoreSummary = useMemo(() => {
     let p1Correct = 0;
-    const p1Total = currentPack.items.length;
-    for (const item of currentPack.items) {
+    const p1Total = activePack.items.length;
+    for (const item of activePack.items) {
       if (checkDictationAnswer(item, part1Answers[item.id] ?? '')) {
         p1Correct += 1;
       }
+    }
+
+    if (useClassScopedReview) {
+      const p2 = gradeClassScopedPart2(classScopedPart2Data, part2Answers);
+      return {
+        p1Correct,
+        p1Total,
+        p2Correct: p2.correct,
+        p2Total: p2.total,
+        totalCorrect: p1Correct + p2.correct,
+        totalItems: p1Total + p2.total,
+      };
     }
 
     const { verbs, pairs, blanks, choices, translations } = getPart2DataForClass(classLevel);
@@ -218,7 +396,14 @@ export function FlyersReviewStudio({
       totalCorrect: p1Correct + p2Correct,
       totalItems: p1Total + p2Total,
     };
-  }, [classLevel, currentPack, part1Answers, part2Answers]);
+  }, [
+    activePack,
+    useClassScopedReview,
+    classScopedPart2Data,
+    classLevel,
+    part1Answers,
+    part2Answers,
+  ]);
 
   const handleToggleCheck = () => {
     const nextChecked = !checked;
@@ -231,7 +416,7 @@ export function FlyersReviewStudio({
         scoreSummary.p1Total > 0 &&
         scoreSummary.p1Correct / scoreSummary.p1Total >= 0.5
       ) {
-        onAwardStudyXp(25, `review-p1-${currentPack.id}`);
+        onAwardStudyXp(25, `review-p1-${activePack.id}`);
         earnedParts.push('+25 XP Part 1');
       }
       if (
@@ -239,7 +424,10 @@ export function FlyersReviewStudio({
         scoreSummary.p2Total > 0 &&
         scoreSummary.p2Correct / scoreSummary.p2Total >= 0.5
       ) {
-        onAwardStudyXp(35, `review-p2-${classLevel}`);
+        const part2TaskId = useClassScopedReview
+          ? `review-p2-class-${activeClassId || 'current'}`
+          : `review-p2-${classLevel}`;
+        onAwardStudyXp(35, part2TaskId);
         earnedParts.push('+35 XP Part 2');
       }
       if (earnedParts.length > 0) {
@@ -279,12 +467,20 @@ export function FlyersReviewStudio({
     setRewardBanner(null);
   };
 
-  const navItems: { id: ReviewTabView; label: string }[] = [
-    { id: 'full', label: 'Phiếu đầy đủ (Part 1 & 2)' },
-    { id: 'part1', label: 'Part 1: Chính tả' },
-    { id: 'part2', label: 'Part 2: Bài tập A–E' },
-    { id: 'boards', label: 'Ảnh bảng lớp (19)' },
-  ];
+  const navItems = useMemo<{ id: ReviewTabView; label: string }[]>(() => {
+    const items: { id: ReviewTabView; label: string }[] = [
+      { id: 'full', label: 'Phiếu đầy đủ (Part 1 & 2)' },
+      { id: 'part1', label: 'Part 1: Chính tả' },
+      {
+        id: 'part2',
+        label: useClassScopedReview ? 'Part 2: Bài tập vận dụng' : 'Part 2: Bài tập A–E',
+      },
+    ];
+    if (!useClassScopedReview) {
+      items.push({ id: 'boards', label: 'Ảnh bảng lớp (19)' });
+    }
+    return items;
+  }, [useClassScopedReview]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
@@ -310,7 +506,7 @@ export function FlyersReviewStudio({
           </div>
 
           <nav
-            aria-label="Chuyển phần ôn tập Flyers"
+            aria-label="Chuyển phần ôn tập"
             className="hidden lg:flex items-center gap-5 text-sm font-medium text-[#475569]"
           >
             {navItems.map((nav) => (
@@ -358,7 +554,7 @@ export function FlyersReviewStudio({
       </header>
 
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-        {activeView === 'boards' ? (
+        {activeView === 'boards' && !useClassScopedReview ? (
           <ReviewBoardGallery />
         ) : (
           <>
@@ -376,11 +572,14 @@ export function FlyersReviewStudio({
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-[#1769AA] inline-flex items-center gap-1">
                     <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
-                    <span>{companion.companionName} đồng hành ôn kiểm tra</span>
+                    <span>
+                      {companion.companionName} đồng hành ôn kiểm tra
+                      {activeClassName ? ` · Lớp ${activeClassName}` : ''}
+                    </span>
                   </p>
                   <p className="text-xs sm:text-sm text-[#334155] mt-0.5">
                     {rewardBanner ||
-                      'Làm xong Part 1 (2 chữ đầu) hoặc Part 2 (A–E) rồi bấm Chấm bài để cộng XP & giữ chuỗi ngày.'}
+                      'Làm xong Part 1 (2 chữ đầu) hoặc Part 2 rồi bấm Chấm bài để cộng XP & giữ chuỗi ngày.'}
                   </p>
                 </div>
               </div>
@@ -396,62 +595,104 @@ export function FlyersReviewStudio({
               className="no-print bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs"
             >
               <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-                <div className="flex flex-col sm:flex-row sm:items-end gap-4 flex-1 min-w-0">
-                  <div className="space-y-1 shrink-0">
-                    <span className="block text-xs font-semibold text-[#475569]">
-                      Phạm vi lớp học
-                    </span>
-                    <div className="flex items-center gap-1 p-1 bg-[#EFE8D8] rounded-xl">
-                      <button
-                        type="button"
-                        onClick={() => handleClassChange('A')}
-                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                          classLevel === 'A'
-                            ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
-                            : 'text-[#475569] hover:text-[#182945]'
-                        }`}
+                {useClassScopedReview ? (
+                  <div className="flex flex-col sm:flex-row sm:items-end gap-4 flex-1 min-w-0">
+                    <div className="space-y-1 shrink-0">
+                      <span className="block text-xs font-semibold text-[#475569]">
+                        Lớp đang học
+                      </span>
+                      <div className="px-3.5 py-2 rounded-xl bg-[#E8F3FC] border border-[#1769AA]/25 text-xs font-bold text-[#1769AA] whitespace-nowrap">
+                        {activeClassName}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1 flex-1 min-w-0">
+                      <label
+                        htmlFor="review-lesson-select"
+                        className="block text-xs font-semibold text-[#475569]"
                       >
-                        Lớp A · Unit 1 &amp; 2
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleClassChange('B')}
-                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                          classLevel === 'B'
-                            ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
-                            : 'text-[#475569] hover:text-[#182945]'
-                        }`}
+                        Nguồn bài học của lớp {activeClassName}
+                      </label>
+                      <select
+                        id="review-lesson-select"
+                        value={selectedLessonFilter}
+                        onChange={(e) => {
+                          setSelectedLessonFilter(e.target.value);
+                          setChecked(false);
+                          setRewardBanner(null);
+                        }}
+                        className="w-full rounded-xl border border-[#D8CEB8] bg-[#FBF8F1] px-3 py-2 text-sm font-medium text-[#182945] focus:border-[#1769AA] focus:outline-none"
                       >
-                        Lớp B · Unit 1, 2 &amp; 4
-                      </button>
+                        <option value="all">
+                          Tất cả bài học trong lớp ({lessonsWithVocab.length} bài)
+                        </option>
+                        {lessonsWithVocab.map((les) => (
+                          <option key={les.id} value={les.id}>
+                            {les.unitLabel ? `${les.unitLabel} — ` : ''}
+                            {les.title} ({les.vocabItems.length} từ)
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
+                ) : (
+                  <div className="flex flex-col sm:flex-row sm:items-end gap-4 flex-1 min-w-0">
+                    <div className="space-y-1 shrink-0">
+                      <span className="block text-xs font-semibold text-[#475569]">
+                        Phạm vi lớp học
+                      </span>
+                      <div className="flex items-center gap-1 p-1 bg-[#EFE8D8] rounded-xl">
+                        <button
+                          type="button"
+                          onClick={() => handleClassChange('A')}
+                          className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                            classLevel === 'A'
+                              ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
+                              : 'text-[#475569] hover:text-[#182945]'
+                          }`}
+                        >
+                          Lớp A · Unit 1 &amp; 2
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleClassChange('B')}
+                          className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                            classLevel === 'B'
+                              ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
+                              : 'text-[#475569] hover:text-[#182945]'
+                          }`}
+                        >
+                          Lớp B · Unit 1, 2 &amp; 4
+                        </button>
+                      </div>
+                    </div>
 
-                  <div className="space-y-1 flex-1 min-w-0">
-                    <label
-                      htmlFor="review-pack-select"
-                      className="block text-xs font-semibold text-[#475569]"
-                    >
-                      Nguồn từ Part 1 (theo bảng lớp học)
-                    </label>
-                    <select
-                      id="review-pack-select"
-                      value={currentPack.id}
-                      onChange={(e) => {
-                        setPackId(e.target.value);
-                        setChecked(false);
-                        setRewardBanner(null);
-                      }}
-                      className="w-full rounded-xl border border-[#D8CEB8] bg-[#FBF8F1] px-3 py-2 text-sm font-medium text-[#182945] focus:border-[#1769AA] focus:outline-none"
-                    >
-                      {availablePacks.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.title}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="space-y-1 flex-1 min-w-0">
+                      <label
+                        htmlFor="review-pack-select"
+                        className="block text-xs font-semibold text-[#475569]"
+                      >
+                        Nguồn từ Part 1 (theo bảng lớp học)
+                      </label>
+                      <select
+                        id="review-pack-select"
+                        value={currentLegacyPack.id}
+                        onChange={(e) => {
+                          setPackId(e.target.value);
+                          setChecked(false);
+                          setRewardBanner(null);
+                        }}
+                        className="w-full rounded-xl border border-[#D8CEB8] bg-[#FBF8F1] px-3 py-2 text-sm font-medium text-[#182945] focus:border-[#1769AA] focus:outline-none"
+                      >
+                        {availableLegacyPacks.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <div className="flex items-center gap-1 p-1 bg-[#EFE8D8] rounded-xl">
@@ -527,9 +768,9 @@ export function FlyersReviewStudio({
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#EAE2CF] text-xs text-[#64748B]">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-[#182945]">{currentPack.dateLabel}</span>
+                  <span className="font-semibold text-[#182945]">{activePack.dateLabel}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{currentPack.description}</span>
+                  <span>{activePack.description}</span>
                 </div>
 
                 <div className="flex items-center gap-4 tabular-nums">
@@ -547,152 +788,188 @@ export function FlyersReviewStudio({
                         onChange={(e) => setShowBoardTags(e.target.checked)}
                         className="rounded border-[#D8CEB8] text-[#1769AA] focus:ring-[#1769AA]"
                       />
-                      <span>Hiện nguồn bảng lớp</span>
+                      <span>
+                        {useClassScopedReview ? 'Hiện bài học nguồn' : 'Hiện nguồn bảng lớp'}
+                      </span>
                     </label>
                   )}
                 </div>
               </div>
             </section>
 
-            {/* Main Worksheet Sheet */}
-            <div
-              className={`print-sheet rounded-3xl border p-6 sm:p-10 shadow-xs transition-colors ${
-                printPreview
-                  ? 'bg-white border-slate-300'
-                  : 'bg-[#FFFDF8] border-[#E6DEC8]'
-              }`}
-            >
-              <table className="print-layout-table w-full">
-                <thead className="print-page-spacer">
-                  <tr>
-                    <th className="print-spacer-cell" aria-hidden="true" />
-                  </tr>
-                </thead>
-                <tfoot className="print-page-footer-spacer">
-                  <tr>
-                    <td className="print-spacer-cell" aria-hidden="true" />
-                  </tr>
-                </tfoot>
-                <tbody>
-                  <tr>
-                    <td className="p-0 align-top">
-                      <div className="space-y-8">
-                        <header
-                          className={`text-center space-y-1.5 border-b pb-5 ${
-                            printPreview ? 'border-slate-300' : 'border-[#E6DEC8]'
-                          }`}
-                        >
-                          <h1
-                            className={`font-worksheet text-2xl sm:text-[26px] font-bold tracking-wide uppercase ${
-                              printPreview ? 'text-blue-900' : 'text-[#1769AA]'
+            {loading && useClassScopedReview ? (
+              <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-8 text-center text-sm text-[#64748B]">
+                Đang tải học liệu của lớp {activeClassName}...
+              </div>
+            ) : useClassScopedReview && activePack.items.length === 0 ? (
+              <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-8 text-center space-y-2">
+                <h2 className="font-display text-lg font-bold text-[#182945]">
+                  Lớp {activeClassName} chưa có từ vựng trong giáo án
+                </h2>
+                <p className="text-xs sm:text-sm text-[#64748B] max-w-md mx-auto leading-relaxed">
+                  Cô giáo hãy thêm giáo án Lesson kèm danh sách từ vựng trong lớp {activeClassName}{' '}
+                  để hệ thống tự động tạo phiếu ôn Part 1 &amp; Part 2 cho đúng lớp này.
+                </p>
+              </div>
+            ) : (
+              /* Main Worksheet Sheet */
+              <div
+                className={`print-sheet rounded-3xl border p-6 sm:p-10 shadow-xs transition-colors ${
+                  printPreview
+                    ? 'bg-white border-slate-300'
+                    : 'bg-[#FFFDF8] border-[#E6DEC8]'
+                }`}
+              >
+                <table className="print-layout-table w-full">
+                  <thead className="print-page-spacer">
+                    <tr>
+                      <th className="print-spacer-cell" aria-hidden="true" />
+                    </tr>
+                  </thead>
+                  <tfoot className="print-page-footer-spacer">
+                    <tr>
+                      <td className="print-spacer-cell" aria-hidden="true" />
+                    </tr>
+                  </tfoot>
+                  <tbody>
+                    <tr>
+                      <td className="p-0 align-top">
+                        <div className="space-y-8">
+                          <header
+                            className={`text-center space-y-1.5 border-b pb-5 ${
+                              printPreview ? 'border-slate-300' : 'border-[#E6DEC8]'
                             }`}
-                            style={{ textWrap: 'balance' }}
                           >
-                            {activeView === 'part2'
-                              ? classLevel === 'A'
-                                ? 'CLASS A · UNIT 1 & UNIT 2: FLYERS REVIEW'
-                                : 'CLASS B · UNIT 1, UNIT 2 & UNIT 4: FLYERS REVIEW'
-                              : currentPack.worksheetHeading}
-                          </h1>
-                          <p className="font-worksheet text-sm sm:text-[15px] font-semibold tracking-wider text-[#D44D68] uppercase">
-                            {activeView === 'part1'
-                              ? 'VOCABULARY DICTATION'
-                              : activeView === 'part2'
-                              ? 'VOCABULARY PRACTICE EXERCISES'
-                              : currentPack.subtitle}
-                          </p>
+                            <h1
+                              className={`font-worksheet text-2xl sm:text-[26px] font-bold tracking-wide uppercase ${
+                                printPreview ? 'text-blue-900' : 'text-[#1769AA]'
+                              }`}
+                              style={{ textWrap: 'balance' }}
+                            >
+                              {useClassScopedReview
+                                ? activePack.worksheetHeading
+                                : activeView === 'part2'
+                                ? classLevel === 'A'
+                                  ? 'CLASS A · UNIT 1 & UNIT 2: FLYERS REVIEW'
+                                  : 'CLASS B · UNIT 1, UNIT 2 & UNIT 4: FLYERS REVIEW'
+                                : activePack.worksheetHeading}
+                            </h1>
+                            <p className="font-worksheet text-sm sm:text-[15px] font-semibold tracking-wider text-[#D44D68] uppercase">
+                              {activeView === 'part1'
+                                ? 'VOCABULARY DICTATION'
+                                : activeView === 'part2'
+                                ? 'VOCABULARY PRACTICE EXERCISES'
+                                : activePack.subtitle}
+                            </p>
 
-                          <div className="pt-3 flex flex-wrap items-baseline justify-center gap-x-6 gap-y-2 font-worksheet text-sm text-[#182945]">
-                            <label className="inline-flex items-baseline gap-1.5">
-                              <span className="font-semibold">NAME:</span>
-                              {printPreview ? (
-                                <span className="inline-block min-w-[160px] border-b border-slate-700 text-left px-1">
-                                  {studentName || '\u00A0'}
-                                </span>
-                              ) : (
-                                <input
-                                  type="text"
-                                  value={studentName}
-                                  onChange={(e) => setStudentName(e.target.value)}
-                                  placeholder="Họ và tên học sinh"
-                                  className="w-44 border-b border-[#94A3B8] bg-transparent px-1 py-0.5 text-sm focus:border-[#1769AA] focus:outline-none"
-                                />
-                              )}
-                            </label>
+                            <div className="pt-3 flex flex-wrap items-baseline justify-center gap-x-6 gap-y-2 font-worksheet text-sm text-[#182945]">
+                              <label className="inline-flex items-baseline gap-1.5">
+                                <span className="font-semibold">NAME:</span>
+                                {printPreview ? (
+                                  <span className="inline-block min-w-[160px] border-b border-slate-700 text-left px-1">
+                                    {studentName || '\u00A0'}
+                                  </span>
+                                ) : (
+                                  <input
+                                    type="text"
+                                    value={studentName}
+                                    onChange={(e) => setStudentName(e.target.value)}
+                                    placeholder="Họ và tên học sinh"
+                                    className="w-44 border-b border-[#94A3B8] bg-transparent px-1 py-0.5 text-sm focus:border-[#1769AA] focus:outline-none"
+                                  />
+                                )}
+                              </label>
 
-                            <label className="inline-flex items-baseline gap-1.5">
-                              <span className="font-semibold">DATE:</span>
-                              {printPreview ? (
-                                <span className="inline-block min-w-[110px] border-b border-slate-700 text-left px-1">
-                                  {studentDate || '\u00A0'}
-                                </span>
-                              ) : (
-                                <input
-                                  type="text"
-                                  value={studentDate}
-                                  onChange={(e) => setStudentDate(e.target.value)}
-                                  placeholder="DD/MM/2026"
-                                  className="w-32 border-b border-[#94A3B8] bg-transparent px-1 py-0.5 text-sm focus:border-[#1769AA] focus:outline-none"
-                                />
-                              )}
-                            </label>
+                              <label className="inline-flex items-baseline gap-1.5">
+                                <span className="font-semibold">DATE:</span>
+                                {printPreview ? (
+                                  <span className="inline-block min-w-[110px] border-b border-slate-700 text-left px-1">
+                                    {studentDate || '\u00A0'}
+                                  </span>
+                                ) : (
+                                  <input
+                                    type="text"
+                                    value={studentDate}
+                                    onChange={(e) => setStudentDate(e.target.value)}
+                                    placeholder="DD/MM/2026"
+                                    className="w-32 border-b border-[#94A3B8] bg-transparent px-1 py-0.5 text-sm focus:border-[#1769AA] focus:outline-none"
+                                  />
+                                )}
+                              </label>
 
-                            <label className="inline-flex items-baseline gap-1.5">
-                              <span className="font-semibold">CLASS:</span>
-                              {printPreview ? (
-                                <span className="inline-block min-w-[85px] border-b border-slate-700 text-left px-1">
-                                  {studentClass || `Class ${classLevel}`}
-                                </span>
-                              ) : (
-                                <input
-                                  type="text"
-                                  value={studentClass}
-                                  onChange={(e) => setStudentClass(e.target.value)}
-                                  placeholder={`Class ${classLevel}`}
-                                  className="w-24 border-b border-[#94A3B8] bg-transparent px-1 py-0.5 text-sm focus:border-[#1769AA] focus:outline-none"
-                                />
-                              )}
-                            </label>
-                          </div>
-                        </header>
+                              <label className="inline-flex items-baseline gap-1.5">
+                                <span className="font-semibold">CLASS:</span>
+                                {printPreview ? (
+                                  <span className="inline-block min-w-[85px] border-b border-slate-700 text-left px-1">
+                                    {studentClass ||
+                                      activeClassName ||
+                                      `Class ${classLevel}`}
+                                  </span>
+                                ) : (
+                                  <input
+                                    type="text"
+                                    value={studentClass}
+                                    onChange={(e) => setStudentClass(e.target.value)}
+                                    placeholder={activeClassName || `Class ${classLevel}`}
+                                    className="w-28 border-b border-[#94A3B8] bg-transparent px-1 py-0.5 text-sm focus:border-[#1769AA] focus:outline-none"
+                                  />
+                                )}
+                              </label>
+                            </div>
+                          </header>
 
-                        {(activeView === 'full' || activeView === 'part1') && (
-                          <ReviewPart1Dictation
-                            pack={currentPack}
-                            answers={part1Answers}
-                            onChangeAnswer={(id, val) =>
-                              setPart1Answers((prev) => ({ ...prev, [id]: val }))
-                            }
-                            checked={checked}
-                            showAnswerKey={showAnswerKey}
-                            printPreview={printPreview}
-                            showBoardTags={showBoardTags}
-                          />
-                        )}
+                          {(activeView === 'full' || activeView === 'part1') && (
+                            <ReviewPart1Dictation
+                              pack={activePack}
+                              answers={part1Answers}
+                              onChangeAnswer={(id, val) =>
+                                setPart1Answers((prev) => ({ ...prev, [id]: val }))
+                              }
+                              checked={checked}
+                              showAnswerKey={showAnswerKey}
+                              printPreview={printPreview}
+                              showBoardTags={showBoardTags}
+                            />
+                          )}
 
-                        {activeView === 'full' && (
-                          <div className="print-break-before border-t-2 border-dashed border-[#E6DEC8] pt-6 print:border-none print:pt-0" />
-                        )}
+                          {activeView === 'full' && (
+                            <div className="print-break-before border-t-2 border-dashed border-[#E6DEC8] pt-6 print:border-none print:pt-0" />
+                          )}
 
-                        {(activeView === 'full' || activeView === 'part2') && (
-                          <ReviewPart2Practice
-                            classLevel={classLevel}
-                            answers={part2Answers}
-                            onChangeAnswer={(id, val) =>
-                              setPart2Answers((prev) => ({ ...prev, [id]: val }))
-                            }
-                            checked={checked}
-                            showAnswerKey={showAnswerKey}
-                            printPreview={printPreview}
-                            showBoardTags={showBoardTags}
-                          />
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+                          {(activeView === 'full' || activeView === 'part2') &&
+                            (useClassScopedReview ? (
+                              <ClassReviewPart2Practice
+                                classNameLabel={activeClassName || 'đang học'}
+                                data={classScopedPart2Data}
+                                answers={part2Answers}
+                                onChangeAnswer={(id, val) =>
+                                  setPart2Answers((prev) => ({ ...prev, [id]: val }))
+                                }
+                                checked={checked}
+                                showAnswerKey={showAnswerKey}
+                                printPreview={printPreview}
+                                showSourceTags={showBoardTags}
+                              />
+                            ) : (
+                              <ReviewPart2Practice
+                                classLevel={classLevel}
+                                answers={part2Answers}
+                                onChangeAnswer={(id, val) =>
+                                  setPart2Answers((prev) => ({ ...prev, [id]: val }))
+                                }
+                                checked={checked}
+                                showAnswerKey={showAnswerKey}
+                                printPreview={printPreview}
+                                showBoardTags={showBoardTags}
+                              />
+                            ))}
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
           </>
         )}
       </main>

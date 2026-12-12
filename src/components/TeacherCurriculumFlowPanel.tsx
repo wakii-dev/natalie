@@ -10,15 +10,14 @@ import {
   Layers,
   Pencil,
   Plus,
-  Printer,
   Sparkles,
   Users,
 } from 'lucide-react';
-import { ClassLevel, DICTATION_PACKS } from '../data/flyersReviewData';
 import {
+  createDemoClassWithUnit,
+  seedDemoUnitForClass,
   seedPart1FromLessonsForClass,
-  seedPart1ReviewAssignmentForClass,
-  seedPart2ReviewWorksheetForClass,
+  seedPart2FromLessonsForClass,
   seedStarterCurriculumForClass,
 } from '../data/flyersStarterCurriculum';
 import { buildAssignmentUrl, buildJoinClassUrl, buildLessonUrl } from '../utils/deckCodec';
@@ -58,7 +57,12 @@ interface TeacherCurriculumFlowPanelProps {
   onCreateAssignmentForLesson: (lesson?: ClassLesson) => void;
   onInspectAssignment: (assignment: TeacherAssignment) => void;
   onEditAssignment: (assignment: TeacherAssignment) => void;
-  onOpenReview?: (tab?: 'full' | 'part1' | 'part2' | 'boards', classLevel?: 'A' | 'B') => void;
+  onOpenReview?: (
+    tab?: 'full' | 'part1' | 'part2' | 'boards',
+    classLevel?: 'A' | 'B',
+    classId?: string
+  ) => void;
+  onPushLessonToClassroom?: (lesson: ClassLesson) => void;
 }
 
 const TEACHING_STAGES = [
@@ -108,6 +112,7 @@ export function TeacherCurriculumFlowPanel({
   onInspectAssignment,
   onEditAssignment,
   onOpenReview,
+  onPushLessonToClassroom,
 }: TeacherCurriculumFlowPanelProps) {
   const activeClass = classes.find((c) => c.id === selectedClassId) || classes[0] || null;
   const [lessons, setLessons] = useState<ClassLesson[]>([]);
@@ -116,9 +121,10 @@ export function TeacherCurriculumFlowPanel({
   const [worksheetSubsMap, setWorksheetSubsMap] = useState<Record<string, WorksheetSubmission[]>>({});
   const [assignmentSubsMap, setAssignmentSubsMap] = useState<Record<string, AssignmentSubmission[]>>({});
   const [selectedPart1Source, setSelectedPart1Source] = useState<string>('lesson:all');
-  const [selectedPart2Level, setSelectedPart2Level] = useState<ClassLevel>('B');
+  const [selectedPart2Source, setSelectedPart2Source] = useState<string>('lesson:all');
   const [loading, setLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [seedingDemo, setSeedingDemo] = useState(false);
   const [deployingExam, setDeployingExam] = useState<'part1' | 'part2' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -187,7 +193,7 @@ export function TeacherCurriculumFlowPanel({
       setWorksheetSubsMap({});
       setAssignmentSubsMap({});
     }
-  }, [activeClass?.id, assignments.length, refreshSignal]);
+  }, [activeClass?.id, assignments, refreshSignal]);
 
   const activeStudents = useMemo(
     () => memberships.filter((m) => m.status === 'active'),
@@ -289,8 +295,10 @@ export function TeacherCurriculumFlowPanel({
   useEffect(() => {
     if (lessonsWithVocab.length > 0) {
       setSelectedPart1Source('lesson:all');
+      setSelectedPart2Source('lesson:all');
     } else {
       setSelectedPart1Source('custom');
+      setSelectedPart2Source('custom');
     }
   }, [activeClass?.id, lessonsWithVocab.length]);
 
@@ -340,6 +348,32 @@ export function TeacherCurriculumFlowPanel({
     }
   };
 
+  const handleSeedDemoUnit = async () => {
+    setSeedingDemo(true);
+    setNotice(null);
+    try {
+      if (activeClass) {
+        await seedDemoUnitForClass(user, activeClass);
+        localStorage.setItem('auto_seeded_demo_unit_v1', 'true');
+        await loadFlowData(activeClass.id, classAssignments);
+        await onRefreshTeacherData();
+        setNotice(
+          `Đã tạo Unit Demo (Wildlife Adventure: 1 Lesson có 8 từ có tranh, 1 Worksheet chấm tự động và 1 Bài luyện từ) trong lớp ${activeClass.name}.`
+        );
+      } else {
+        const createdClass = await createDemoClassWithUnit(user);
+        localStorage.setItem('auto_seeded_demo_unit_v1', 'true');
+        await onRefreshTeacherData();
+        onSelectClass(createdClass.id);
+      }
+    } catch (err) {
+      console.error(err);
+      setNotice('Không thể tạo Unit Demo lúc này. Vui lòng thử lại.');
+    } finally {
+      setSeedingDemo(false);
+    }
+  };
+
   const handleDeployPart1Exam = async () => {
     if (!activeClass) return;
     if (selectedPart1Source === 'custom') {
@@ -349,21 +383,15 @@ export function TeacherCurriculumFlowPanel({
     setDeployingExam('part1');
     setNotice(null);
     try {
-      let title = '';
-      if (selectedPart1Source.startsWith('lesson:')) {
-        const lessonTarget = selectedPart1Source.slice('lesson:'.length);
-        title = await seedPart1FromLessonsForClass(
-          user,
-          activeClass,
-          lessonsWithVocab,
-          lessonTarget
-        );
-      } else {
-        const packId = selectedPart1Source.startsWith('preset:')
-          ? selectedPart1Source.slice('preset:'.length)
-          : selectedPart1Source;
-        title = await seedPart1ReviewAssignmentForClass(user, activeClass, packId);
-      }
+      const lessonTarget = selectedPart1Source.startsWith('lesson:')
+        ? selectedPart1Source.slice('lesson:'.length)
+        : 'all';
+      const title = await seedPart1FromLessonsForClass(
+        user,
+        activeClass,
+        lessonsWithVocab,
+        lessonTarget
+      );
       await onRefreshTeacherData();
       await loadFlowData(activeClass.id, classAssignments);
       setNotice(`Đã giao "${title}" (nghe chính tả gợi ý 2 chữ đầu) vào lớp ${activeClass.name}.`);
@@ -381,20 +409,32 @@ export function TeacherCurriculumFlowPanel({
 
   const handleDeployPart2Exam = async () => {
     if (!activeClass) return;
+    if (selectedPart2Source === 'custom') {
+      onCreateWorksheetForLesson();
+      return;
+    }
     setDeployingExam('part2');
     setNotice(null);
     try {
-      const title = await seedPart2ReviewWorksheetForClass(
+      const lessonTarget = selectedPart2Source.startsWith('lesson:')
+        ? selectedPart2Source.slice('lesson:'.length)
+        : 'all';
+      const title = await seedPart2FromLessonsForClass(
         user,
         activeClass,
-        selectedPart2Level
+        lessonsWithVocab,
+        lessonTarget
       );
       await loadFlowData(activeClass.id, classAssignments);
       await onRefreshTeacherData();
-      setNotice(`Đã tạo và giao phiếu "${title}" vào lộ trình lớp ${activeClass.name}.`);
+      setNotice(`Đã tạo và giao phiếu "${title}" cho lớp ${activeClass.name}.`);
     } catch (err) {
       console.error(err);
-      setNotice('Không thể giao phiếu kiểm tra Part 2 lúc này. Vui lòng thử lại.');
+      setNotice(
+        err instanceof Error
+          ? err.message
+          : 'Không thể giao phiếu kiểm tra Part 2 lúc này. Vui lòng thử lại.'
+      );
     } finally {
       setDeployingExam(null);
     }
@@ -469,14 +509,25 @@ export function TeacherCurriculumFlowPanel({
         <p className="mt-1 text-sm text-slate-600 max-w-md mx-auto">
           Bắt đầu bằng việc tạo lớp học đầu tiên để thiết lập mã tham gia, lộ trình Lesson, Worksheet và bài tập cho học viên.
         </p>
-        <button
-          type="button"
-          onClick={onGoToClasses}
-          className="mt-5 inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Tạo lớp học đầu tiên</span>
-        </button>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={onGoToClasses}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tạo lớp học đầu tiên</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleSeedDemoUnit()}
+            disabled={seedingDemo}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{seedingDemo ? 'Đang tạo Unit Demo...' : 'Tạo lớp & Unit Demo ngay'}</span>
+          </button>
+        </div>
       </section>
     );
   }
@@ -612,7 +663,7 @@ export function TeacherCurriculumFlowPanel({
         </div>
       </section>
 
-      {/* Quick Exam Deployment — Only shown once the class actually has Lessons */}
+      {/* Quick Exam Deployment — Strictly scoped to the active class's own Lessons */}
       {lessons.length > 0 && (
         <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -621,19 +672,9 @@ export function TeacherCurriculumFlowPanel({
                 Tạo Kiểm tra Part 1 &amp; Part 2 cho lớp {activeClass.name}
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
-                Lấy chính từ vựng từ các Lesson đã soạn của lớp để tạo bài kiểm tra Part 1 (2 chữ đầu), hoặc dùng bộ mẫu tham khảo.
+                Lấy trực tiếp từ vựng và câu ví dụ từ các Lesson của lớp {activeClass.name} để tạo bài nghe chính tả (Part 1) hoặc đề tổng hợp (Part 2).
               </p>
             </div>
-            {onOpenReview && (
-              <button
-                type="button"
-                onClick={() => onOpenReview('full', selectedPart2Level)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Xem &amp; In phiếu A4</span>
-              </button>
-            )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
@@ -641,13 +682,13 @@ export function TeacherCurriculumFlowPanel({
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-slate-900">Part 1 · Nghe chính tả 2 chữ đầu</p>
                 <select
-                  aria-label="Chọn nguồn từ vựng cho Part 1"
+                  aria-label="Chọn nguồn từ vựng của lớp cho Part 1"
                   value={selectedPart1Source}
                   onChange={(e) => setSelectedPart1Source(e.target.value)}
                   className="mt-1.5 w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:border-[#1769AA] outline-none"
                 >
                   {lessonsWithVocab.length > 0 && (
-                    <optgroup label={`Từ các Lesson của lớp ${activeClass.name}`}>
+                    <optgroup label={`Giáo án của lớp ${activeClass.name}`}>
                       <option value="lesson:all">
                         Tổng hợp tất cả Lesson của lớp ({uniqueLessonVocabCount} từ)
                       </option>
@@ -660,13 +701,6 @@ export function TeacherCurriculumFlowPanel({
                     </optgroup>
                   )}
                   <option value="custom">Tự nhập danh sách từ mới (Soạn tay)...</option>
-                  <optgroup label="Kho đề ôn mẫu có sẵn (tham khảo)">
-                    {DICTATION_PACKS.map((pack) => (
-                      <option key={pack.id} value={`preset:${pack.id}`}>
-                        {pack.title} ({pack.items.length} từ)
-                      </option>
-                    ))}
-                  </optgroup>
                 </select>
               </div>
               <button
@@ -685,15 +719,29 @@ export function TeacherCurriculumFlowPanel({
 
             <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-slate-900">Part 2 · Đề tổng hợp 5 dạng (A–E)</p>
+                <p className="text-xs font-bold text-slate-900">
+                  Part 2 · Đề tổng hợp từ giáo án lớp {activeClass.name}
+                </p>
                 <select
-                  aria-label="Chọn cấp độ lớp cho Part 2"
-                  value={selectedPart2Level}
-                  onChange={(e) => setSelectedPart2Level(e.target.value as ClassLevel)}
+                  aria-label="Chọn nguồn Lesson của lớp cho Part 2"
+                  value={selectedPart2Source}
+                  onChange={(e) => setSelectedPart2Source(e.target.value)}
                   className="mt-1.5 w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:border-[#1769AA] outline-none"
                 >
-                  <option value="A">Lớp A · Trọng tâm Unit 1 &amp; 2</option>
-                  <option value="B">Lớp B · Đầy đủ Unit 1, 2 &amp; 4</option>
+                  {lessonsWithVocab.length > 0 && (
+                    <optgroup label={`Giáo án của lớp ${activeClass.name}`}>
+                      <option value="lesson:all">
+                        Tổng hợp tất cả Lesson của lớp ({uniqueLessonVocabCount} từ)
+                      </option>
+                      {lessonsWithVocab.map((les) => (
+                        <option key={les.id} value={`lesson:${les.id}`}>
+                          {les.unitLabel ? `${les.unitLabel} — ` : ''}
+                          {les.title} ({les.vocabItems.length} từ)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <option value="custom">Tự soạn phiếu Worksheet mới...</option>
                 </select>
               </div>
               <button
@@ -702,7 +750,11 @@ export function TeacherCurriculumFlowPanel({
                 disabled={deployingExam !== null}
                 className="px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
               >
-                {deployingExam === 'part2' ? 'Đang tạo...' : 'Giao Part 2 vào lớp'}
+                {selectedPart2Source === 'custom'
+                  ? 'Mở trình soạn phiếu'
+                  : deployingExam === 'part2'
+                  ? 'Đang tạo...'
+                  : 'Giao Part 2 vào lớp'}
               </button>
             </div>
           </div>
@@ -851,17 +903,28 @@ export function TeacherCurriculumFlowPanel({
               Mỗi Lesson kết nối trực tiếp với Phiếu Worksheet kiểm tra hiểu bài và Bài luyện từ vựng của buổi học đó.
             </p>
           </div>
-          {lessons.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
             <button
               type="button"
-              onClick={() => void handleSeedCurriculum()}
-              disabled={seeding}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto disabled:opacity-60"
+              onClick={() => void handleSeedDemoUnit()}
+              disabled={seedingDemo}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>{seeding ? 'Đang nạp...' : 'Đồng bộ bộ mẫu Prepare 3'}</span>
+              <span>{seedingDemo ? 'Đang tạo Demo...' : 'Tạo Unit Demo'}</span>
             </button>
-          )}
+            {lessons.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void handleSeedCurriculum()}
+                disabled={seeding}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{seeding ? 'Đang nạp...' : 'Đồng bộ bộ mẫu Prepare 3'}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {loading ? (
@@ -982,6 +1045,20 @@ export function TeacherCurriculumFlowPanel({
                           </>
                         )}
                       </button>
+                      {onPushLessonToClassroom && (
+                        <button
+                          type="button"
+                          onClick={() => onPushLessonToClassroom(lesson)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                            lesson.classroomTopicId
+                              ? 'text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100'
+                              : 'text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15'
+                          }`}
+                        >
+                          <Layers className="w-3.5 h-3.5" />
+                          <span>{lesson.classroomTopicId ? 'Đẩy lại Classroom' : 'Đẩy Classroom'}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 

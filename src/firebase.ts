@@ -3,32 +3,124 @@ import {
   GoogleAuthProvider,
   User,
   getAuth,
+  onAuthStateChanged,
   signInWithPopup,
   signOut,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseAppletConfig from '../firebase-applet-config.json';
 
+const rawAppletConfig = firebaseAppletConfig as Record<string, string | undefined>;
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseAppletConfig.apiKey,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseAppletConfig.authDomain,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseAppletConfig.projectId,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || rawAppletConfig.apiKey || '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || rawAppletConfig.authDomain || '',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || rawAppletConfig.projectId || '',
   storageBucket:
-    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || firebaseAppletConfig.storageBucket,
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || rawAppletConfig.storageBucket || '',
   messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseAppletConfig.messagingSenderId,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseAppletConfig.appId,
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || rawAppletConfig.messagingSenderId || '',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || rawAppletConfig.appId || '',
   firestoreDatabaseId:
     import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
-    firebaseAppletConfig.firestoreDatabaseId,
+    rawAppletConfig.firestoreDatabaseId ||
+    '',
 };
 
+export const SCOPES: string[] = [
+  'https://www.googleapis.com/auth/classroom.addons.student',
+  'https://www.googleapis.com/auth/classroom.addons.teacher',
+  'https://www.googleapis.com/auth/classroom.announcements',
+  'https://www.googleapis.com/auth/classroom.announcements.readonly',
+  'https://www.googleapis.com/auth/classroom.courses',
+  'https://www.googleapis.com/auth/classroom.courses.readonly',
+  'https://www.googleapis.com/auth/classroom.coursework.me',
+  'https://www.googleapis.com/auth/classroom.coursework.me.readonly',
+  'https://www.googleapis.com/auth/classroom.coursework.students',
+  'https://www.googleapis.com/auth/classroom.coursework.students.readonly',
+  'https://www.googleapis.com/auth/classroom.courseworkmaterials',
+  'https://www.googleapis.com/auth/classroom.courseworkmaterials.readonly',
+  'https://www.googleapis.com/auth/classroom.guardianlinks.me.readonly',
+  'https://www.googleapis.com/auth/classroom.guardianlinks.students',
+  'https://www.googleapis.com/auth/classroom.guardianlinks.students.readonly',
+  'https://www.googleapis.com/auth/classroom.profile.emails',
+  'https://www.googleapis.com/auth/classroom.profile.photos',
+  'https://www.googleapis.com/auth/classroom.push-notifications',
+  'https://www.googleapis.com/auth/classroom.rosters',
+  'https://www.googleapis.com/auth/classroom.rosters.readonly',
+  'https://www.googleapis.com/auth/classroom.student-submissions.me.readonly',
+  'https://www.googleapis.com/auth/classroom.student-submissions.students.readonly',
+  'https://www.googleapis.com/auth/classroom.topics',
+  'https://www.googleapis.com/auth/classroom.topics.readonly',
+];
+
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = firebaseConfig.firestoreDatabaseId
+  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+  : getFirestore(app);
 export const auth = getAuth(app);
 
+const basicGoogleProvider = new GoogleAuthProvider();
+basicGoogleProvider.setCustomParameters({ prompt: 'select_account' });
+
 const googleProvider = new GoogleAuthProvider();
+for (const scope of SCOPES) {
+  googleProvider.addScope(scope);
+}
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// In-memory OAuth access token cache (never stored in localStorage or sessionStorage).
+let isSigningIn = false;
+let cachedAccessToken: string | null = null;
+const tokenListeners = new Set<(token: string | null) => void>();
+
+function setCachedAccessToken(token: string | null) {
+  cachedAccessToken = token;
+  for (const listener of tokenListeners) {
+    listener(token);
+  }
+}
+
+onAuthStateChanged(auth, (user: User | null) => {
+  if (!user && !isSigningIn) {
+    setCachedAccessToken(null);
+  }
+});
+
+export function subscribeAccessToken(listener: (token: string | null) => void): () => void {
+  tokenListeners.add(listener);
+  listener(cachedAccessToken);
+  return () => {
+    tokenListeners.delete(listener);
+  };
+}
+
+export function initAuth(
+  onAuthSuccess?: (user: User, token: string) => void,
+  onAuthFailure?: () => void
+): () => void {
+  return onAuthStateChanged(auth, (user: User | null) => {
+    if (user) {
+      if (cachedAccessToken) {
+        onAuthSuccess?.(user, cachedAccessToken);
+      } else if (!isSigningIn) {
+        setCachedAccessToken(null);
+        onAuthFailure?.();
+      }
+    } else {
+      setCachedAccessToken(null);
+      onAuthFailure?.();
+    }
+  });
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  return cachedAccessToken;
+}
+
+export function clearAccessToken(): void {
+  setCachedAccessToken(null);
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -94,11 +186,32 @@ async function testConnection() {
 
 void testConnection();
 
+export async function googleSignIn(): Promise<{ user: User; accessToken: string }> {
+  isSigningIn = true;
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (!credential?.accessToken) {
+      throw new Error('Không lấy được OAuth access token từ Google Sign-In.');
+    }
+    setCachedAccessToken(credential.accessToken);
+    return { user: result.user, accessToken: credential.accessToken };
+  } finally {
+    isSigningIn = false;
+  }
+}
+
 export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+  isSigningIn = true;
+  try {
+    const result = await signInWithPopup(auth, basicGoogleProvider);
+    return result.user;
+  } finally {
+    isSigningIn = false;
+  }
 }
 
 export async function signOutUser(): Promise<void> {
   await signOut(auth);
+  setCachedAccessToken(null);
 }

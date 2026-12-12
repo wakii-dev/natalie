@@ -15,8 +15,12 @@ import { HomePage } from './components/HomePage';
 import { LessonViewer } from './components/LessonViewer';
 import { WorksheetRunner } from './components/WorksheetRunner';
 import { FlyersReviewStudio } from './components/FlyersReviewStudio';
-import { seedStarterCurriculumForClass } from './data/flyersStarterCurriculum';
-import { auth, signInWithGoogle, signOutUser } from './firebase';
+import {
+  createDemoClassWithUnit,
+  seedDemoUnitForClass,
+  seedStarterCurriculumForClass,
+} from './data/flyersStarterCurriculum';
+import { auth, googleSignIn, signInWithGoogle, signOutUser, subscribeAccessToken } from './firebase';
 import {
   AssignmentMode,
   ClassInvitePreview,
@@ -33,6 +37,7 @@ import {
   deleteCustomDeckFromCloud,
   ensureUserProfile,
   joinClassWithInvite,
+  loadAppIntegrationSettings,
   loadAssignmentById,
   loadAssignmentsForRole,
   loadClassLessonById,
@@ -45,7 +50,10 @@ import {
   loadTeacherClasses,
   loadUserCloudData,
   lookupClassInviteByCode,
+  lookupLinkedAppClassesByCourseIds,
+  readCachedClassroomEnabled,
   resolveUserRole,
+  saveAppIntegrationSettings,
   saveAssignmentToCloud,
   saveCustomDeckToCloud,
   syncAssignmentSubmissionToCloud,
@@ -53,6 +61,16 @@ import {
   syncDeckProgressToCloud,
   syncUserPreferencesToCloud,
 } from './utils/firestoreSync';
+import {
+  StudentClassroomTodoItem,
+  extractMaterialLinks,
+  formatClassroomDate,
+  getCourseWorkDueSortValue,
+  listClassroomCourses,
+  listCourseWork,
+  listStudentSubmissions,
+  parseInternalAppLink,
+} from './utils/googleClassroom';
 import {
   DEFAULT_COMPANION_STATE,
   applyStudyReward,
@@ -168,6 +186,16 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState<boolean>(false);
+  const [classroomAccessToken, setClassroomAccessToken] = useState<string | null>(null);
+  const [classroomEnabled, setClassroomEnabled] = useState<boolean>(() =>
+    readCachedClassroomEnabled()
+  );
+  const [classroomSyncBusy, setClassroomSyncBusy] = useState<boolean>(false);
+  const [classroomTasks, setClassroomTasks] = useState<StudentClassroomTodoItem[]>([]);
+  const [autoJoinedBanner, setAutoJoinedBanner] = useState<string | null>(null);
+  const autoEnrollRunKeyRef = useRef<string>('');
+  const latestStudentMembershipsRef = useRef<ClassMembership[]>([]);
+  latestStudentMembershipsRef.current = studentMemberships;
 
   const [sessionItems, setSessionItems] = useState<VocabItem[] | null>(null);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
@@ -208,6 +236,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    return subscribeAccessToken((token) => {
+      setClassroomAccessToken(token);
+    });
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
@@ -225,6 +259,9 @@ export default function App() {
         setLinkedLesson(null);
         setLinkedWorksheet(null);
         setPendingInvite(null);
+        setClassroomTasks([]);
+        setAutoJoinedBanner(null);
+        autoEnrollRunKeyRef.current = '';
         return;
       }
 
@@ -232,19 +269,23 @@ export default function App() {
       setAuthError(null);
       try {
         const snapshot = latestStateRef.current;
-        const [resolvedRole, profile] = await Promise.all([
+        const [resolvedRole, profile, integrationSettings] = await Promise.all([
           resolveUserRole(nextUser),
           ensureUserProfile(nextUser, {
             direction: snapshot.direction,
             autoSpeak: snapshot.autoSpeak,
             lastDeckId: snapshot.lastDeckId,
           }),
+          loadAppIntegrationSettings().catch(() => ({
+            classroomEnabled: readCachedClassroomEnabled(),
+          })),
         ]);
         setRole(resolvedRole);
+        setClassroomEnabled(integrationSettings.classroomEnabled);
 
         let scopedClassIds: string[] = [];
         if (resolvedRole === 'teacher') {
-          const classes = await loadTeacherClasses();
+          let classes = await loadTeacherClasses();
           const targetFlyClass = classes.find(
             (c) => c.joinCode.toUpperCase() === 'FLY-Q3VQ'
           );
@@ -263,6 +304,22 @@ export default function App() {
               }
             } catch (seedErr) {
               console.error('Auto-seed FLY-Q3VQ failed:', seedErr);
+            }
+          }
+
+          if (!readStorage<boolean>('auto_seeded_demo_unit_v1', false)) {
+            try {
+              localStorage.setItem('auto_seeded_demo_unit_v1', 'true');
+              const demoTarget =
+                classes.find((c) => c.status === 'active') || classes[0] || null;
+              if (demoTarget) {
+                await seedDemoUnitForClass(nextUser, demoTarget);
+              } else {
+                const createdDemoClass = await createDemoClassWithUnit(nextUser);
+                classes = [createdDemoClass];
+              }
+            } catch (demoSeedErr) {
+              console.error('Auto-seed demo unit failed:', demoSeedErr);
             }
           }
 
@@ -374,6 +431,181 @@ export default function App() {
 
     return () => unsubscribe();
   }, []);
+
+  // Feature 3 & 5: Auto-enroll into linked App classes and silently sync Classroom coursework into the learning flow
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || syncing) {
+      return;
+    }
+    if (!classroomEnabled || role !== 'student' || !classroomAccessToken) {
+      setClassroomTasks([]);
+      return;
+    }
+    const runKey = `${user.uid}:${classroomAccessToken}`;
+    if (autoEnrollRunKeyRef.current === runKey) return;
+    autoEnrollRunKeyRef.current = runKey;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const courses = await listClassroomCourses(
+          { studentId: 'me', courseStates: ['ACTIVE'] },
+          classroomAccessToken
+        );
+        if (cancelled || courses.length === 0) {
+          if (!cancelled) setClassroomTasks([]);
+          return;
+        }
+
+        const linkedClasses = await lookupLinkedAppClassesByCourseIds(courses.map((c) => c.id));
+        if (cancelled) return;
+
+        const courseIdToAppClassId = new Map(linkedClasses.map((l) => [l.courseId, l.classId]));
+
+        if (linkedClasses.length > 0) {
+          const existingIds = new Set(latestStudentMembershipsRef.current.map((m) => m.classId));
+          const toJoin = linkedClasses.filter((link) => !existingIds.has(link.classId));
+          if (toJoin.length > 0) {
+            const joinedNames: string[] = [];
+            for (const link of toJoin) {
+              try {
+                await joinClassWithInvite(user, {
+                  joinCode: link.joinCode,
+                  classId: link.classId,
+                  className: link.className,
+                  gradeLevel: link.gradeLevel,
+                  teacherName: link.teacherName,
+                  status: 'active',
+                });
+                joinedNames.push(link.className);
+              } catch {
+                // Skip failed individual joins silently
+              }
+            }
+            if (!cancelled && joinedNames.length > 0) {
+              const updatedMemberships = await loadStudentMemberships(user.uid);
+              if (!cancelled) {
+                setStudentMemberships(updatedMemberships);
+                const activeIds = updatedMemberships
+                  .filter((m) => m.status === 'active')
+                  .map((m) => m.classId);
+                const updatedAssignments = await loadAssignmentsForRole(false, activeIds);
+                if (!cancelled) {
+                  setAssignments(updatedAssignments);
+                  setSelectedClassId((prev) =>
+                    prev && activeIds.includes(prev) ? prev : toJoin[0].classId
+                  );
+                  setAutoJoinedBanner(
+                    `Đã tự động nhận diện và ghi danh lớp ${joinedNames.join(', ')}.`
+                  );
+                }
+              }
+            }
+          }
+        }
+
+        if (cancelled) return;
+
+        const activeCourses = courses.slice(0, 3);
+        const aggregated: StudentClassroomTodoItem[] = [];
+        await Promise.all(
+          activeCourses.map(async (course) => {
+            try {
+              const works = (await listCourseWork(course.id, classroomAccessToken)).filter(
+                (cw) => cw.state !== 'DELETED'
+              );
+              const subset = works.slice(0, 6);
+              const subPairs = await Promise.allSettled(
+                subset.map(async (cw) => {
+                  const list = await listStudentSubmissions(
+                    course.id,
+                    cw.id,
+                    'me',
+                    classroomAccessToken
+                  );
+                  return { cw, sub: list[0] || null };
+                })
+              );
+
+              for (const res of subPairs) {
+                if (res.status !== 'fulfilled') continue;
+                const { cw, sub } = res.value;
+                const links = extractMaterialLinks(cw.materials);
+                let internalUrl: string | undefined;
+                let internalKindLabel: string | undefined;
+                let externalUrl: string | undefined;
+                let matchedClassId = courseIdToAppClassId.get(course.id);
+                let matchedWorksheetId: string | undefined;
+                let matchedAssignmentId: string | undefined;
+                let matchedLessonId: string | undefined;
+
+                for (const lk of links) {
+                  const parsed = parseInternalAppLink(lk.url);
+                  if (parsed && !internalUrl) {
+                    internalUrl = parsed.relativeUrl;
+                    internalKindLabel = parsed.kindLabel;
+                    matchedClassId = parsed.classId || matchedClassId;
+                    matchedWorksheetId = parsed.worksheetId;
+                    matchedAssignmentId = parsed.assignmentId;
+                    matchedLessonId = parsed.lessonId;
+                  } else if (!externalUrl) {
+                    externalUrl = lk.url;
+                  }
+                }
+
+                aggregated.push({
+                  courseId: course.id,
+                  courseName: course.name,
+                  courseWorkId: cw.id,
+                  title: cw.title,
+                  dueDateLabel: formatClassroomDate(cw.dueDate),
+                  dueDateSort: getCourseWorkDueSortValue(cw),
+                  maxPoints: cw.maxPoints,
+                  submissionState: sub?.state,
+                  assignedGrade: sub?.assignedGrade,
+                  alternateLink: cw.alternateLink,
+                  internalUrl,
+                  internalKindLabel,
+                  externalUrl,
+                  matchedClassId,
+                  matchedWorksheetId,
+                  matchedAssignmentId,
+                  matchedLessonId,
+                });
+              }
+            } catch {
+              // Ignore single course fetch errors
+            }
+          })
+        );
+
+        aggregated.sort((a, b) => {
+          const aDone =
+            a.submissionState === 'TURNED_IN' || a.submissionState === 'RETURNED' ? 1 : 0;
+          const bDone =
+            b.submissionState === 'TURNED_IN' || b.submissionState === 'RETURNED' ? 1 : 0;
+          if (aDone !== bDone) return aDone - bDone;
+          return a.dueDateSort - b.dueDateSort;
+        });
+
+        if (!cancelled) {
+          setClassroomTasks(aggregated);
+        }
+      } catch {
+        // Ignore if Classroom scopes were not granted
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user, syncing, role, classroomAccessToken, classroomEnabled]);
+
+  useEffect(() => {
+    if (route.view === 'review' && route.classId && route.classId !== selectedClassId) {
+      setSelectedClassId(route.classId);
+    }
+  }, [route.view, route.classId, selectedClassId]);
 
   const canAccessSelectedClass = useMemo(() => {
     if (!user || !user.emailVerified || !selectedClassId) return false;
@@ -798,6 +1030,29 @@ export default function App() {
     }
   };
 
+  const handleConnectClassroomSync = async () => {
+    if (!classroomEnabled) return;
+    setClassroomSyncBusy(true);
+    setAuthError(null);
+    try {
+      await googleSignIn();
+    } catch (error: unknown) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/popup-blocked') {
+        setAuthError('Trình duyệt đã chặn cửa sổ kết nối. Vui lòng cho phép popup rồi thử lại.');
+      } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        setAuthError(
+          'Không thể đồng bộ Google Classroom do tài khoản chưa nằm trong danh sách kiểm thử hoặc chưa cấp quyền.'
+        );
+      }
+    } finally {
+      setClassroomSyncBusy(false);
+    }
+  };
+
   const handleSignOut = async () => {
     setAuthLoading(true);
     setAuthError(null);
@@ -1042,6 +1297,16 @@ export default function App() {
     setAssignments(updatedAssignments);
   };
 
+  const handleToggleClassroomEnabled = async (nextEnabled: boolean) => {
+    setClassroomEnabled(nextEnabled);
+    if (!nextEnabled) {
+      setClassroomTasks([]);
+    }
+    if (user && role === 'teacher') {
+      await saveAppIntegrationSettings(user, nextEnabled);
+    }
+  };
+
   const handleSeedClassCurriculum = async (classId: string) => {
     if (!user || role !== 'teacher') return;
     const targetClass = teacherClasses.find((c) => c.id === classId);
@@ -1128,6 +1393,36 @@ export default function App() {
   const returnHomeLabel = isTeacherAccount ? 'Cổng Giáo viên' : 'Trang chủ';
   const returnButtonText = isTeacherAccount ? 'Quay lại Cổng Giáo viên' : 'Về Trang chủ';
 
+  const activeReviewClassId = route.classId || selectedClassId;
+  const activeReviewClassInfo = useMemo(() => {
+    if (!activeReviewClassId) return null;
+    if (role === 'teacher') {
+      const cls = teacherClasses.find((c) => c.id === activeReviewClassId);
+      return cls
+        ? { id: cls.id, name: cls.name, subtitle: cls.gradeLevel || cls.description || '' }
+        : null;
+    }
+    const mem = studentMemberships.find(
+      (m) => m.classId === activeReviewClassId && m.status === 'active'
+    );
+    return mem ? { id: mem.classId, name: mem.className, subtitle: mem.teacherName } : null;
+  }, [activeReviewClassId, role, teacherClasses, studentMemberships]);
+
+  const visibleReviewLessons = useMemo(
+    () =>
+      role === 'teacher'
+        ? classLessons
+        : classLessons.filter((l) => l.status === 'published'),
+    [classLessons, role]
+  );
+
+  const scopedReviewAssignments = useMemo(() => {
+    if (!activeReviewClassId) return [];
+    return assignments.filter(
+      (a) => a.classId === activeReviewClassId && (role === 'teacher' || a.status === 'open')
+    );
+  }, [assignments, activeReviewClassId, role]);
+
   if (route.view === 'home' && isTeacherAccount) {
     return (
       <AdminPage
@@ -1145,7 +1440,12 @@ export default function App() {
         onOpenAssignment={openAssignment}
         onOpenLesson={openLesson}
         onOpenWorksheet={openWorksheet}
+        onOpenReview={(tab = 'full', level, classId) =>
+          navigateTo(buildReviewUrl(tab, level, false, classId || selectedClassId))
+        }
         onGoHome={() => navigateTo(buildHomeUrl(false))}
+        classroomEnabled={classroomEnabled}
+        onToggleClassroomEnabled={handleToggleClassroomEnabled}
       />
     );
   }
@@ -1197,8 +1497,17 @@ export default function App() {
         onOpenAssignment={openAssignment}
         onOpenLesson={openLesson}
         onOpenWorksheet={openWorksheet}
-        onOpenReview={(tab = 'full', level) => navigateTo(buildReviewUrl(tab, level, false))}
+        onOpenReview={(tab = 'full', level, classId) =>
+          navigateTo(buildReviewUrl(tab, level, false, classId || selectedClassId))
+        }
         onOpenAdmin={() => navigateTo(buildAdminUrl(false))}
+        onOpenAppUrl={(relativeUrl) => navigateTo(relativeUrl)}
+        classroomTasks={classroomEnabled ? classroomTasks : []}
+        hasClassroomSync={classroomEnabled && Boolean(classroomAccessToken)}
+        classroomSyncBusy={classroomSyncBusy}
+        onConnectClassroomSync={classroomEnabled ? handleConnectClassroomSync : undefined}
+        autoJoinedBanner={autoJoinedBanner}
+        onDismissAutoJoinedBanner={() => setAutoJoinedBanner(null)}
       />
     );
   }
@@ -1208,6 +1517,12 @@ export default function App() {
       <FlyersReviewStudio
         initialTab={route.reviewTab || 'full'}
         initialClassLevel={route.reviewLevel}
+        activeClassId={activeReviewClassInfo?.id || activeReviewClassId || undefined}
+        activeClassName={activeReviewClassInfo?.name}
+        activeClassSubtitle={activeReviewClassInfo?.subtitle}
+        classLessons={visibleReviewLessons}
+        classAssignments={scopedReviewAssignments}
+        loading={classContentLoading}
         companion={companion}
         defaultStudentName={user?.displayName || ''}
         onAwardStudyXp={(xpAmount, taskId) =>
@@ -1217,7 +1532,7 @@ export default function App() {
             countAsDailyTask: true,
           })
         }
-        onGoHome={() => navigateTo(buildHomeUrl(false))}
+        onGoHome={() => navigateTo(returnHomeUrl)}
       />
     );
   }
@@ -1239,8 +1554,12 @@ export default function App() {
         onOpenAssignment={openAssignment}
         onOpenLesson={openLesson}
         onOpenWorksheet={openWorksheet}
-        onOpenReview={(tab = 'full', level) => navigateTo(buildReviewUrl(tab, level, false))}
+        onOpenReview={(tab = 'full', level, classId) =>
+          navigateTo(buildReviewUrl(tab, level, false, classId || selectedClassId))
+        }
         onGoHome={() => navigateTo(buildHomeUrl(false))}
+        classroomEnabled={classroomEnabled}
+        onToggleClassroomEnabled={handleToggleClassroomEnabled}
       />
     );
   }
@@ -1372,7 +1691,9 @@ export default function App() {
         onPracticeVocab={(deck) => openDeck(deck, 'typing')}
         onOpenWorksheet={openWorksheet}
         onOpenAssignment={openAssignment}
-        onOpenReview={(tab = 'full', level) => navigateTo(buildReviewUrl(tab, level, false))}
+        onOpenReview={(tab = 'full', level, classId) =>
+          navigateTo(buildReviewUrl(tab, level, false, classId || linkedLesson.classId))
+        }
         onGoHome={() => navigateTo(returnHomeUrl)}
       />
     );

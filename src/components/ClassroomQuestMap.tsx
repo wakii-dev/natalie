@@ -1,18 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
+  ExternalLink,
   FileText,
+  GraduationCap,
   Headphones,
   Images,
   Keyboard,
+  Layers,
   List,
-  Map as MapIcon,
   Plus,
   Sparkles,
-  Star,
+  Volume2,
 } from 'lucide-react';
 import {
   AssignmentMode,
@@ -23,11 +25,10 @@ import {
   UserRole,
   WorksheetSubmission,
 } from '../utils/firestoreSync';
-import { CompanionGuidance, getCompanionStage } from '../utils/companion';
-import { CompanionMascot } from './CompanionMascot';
-import lessonCoverImg from '../assets/images/lesson_storybook_cover_1797048596344.jpg';
-import worksheetQuestImg from '../assets/images/worksheet_quest_art_1797048598652.jpg';
-import vocabExplorerImg from '../assets/images/vocab_explorer_art_1797048597900.jpg';
+import { StudentClassroomTodoItem } from '../utils/googleClassroom';
+import { CompanionGuidance } from '../utils/companion';
+import { PracticeMode } from './Header';
+import { speakEnglish } from '../utils/speech';
 
 interface ClassroomQuestMapProps {
   classInfo: {
@@ -50,29 +51,53 @@ interface ClassroomQuestMapProps {
   onOpenLesson: (lesson: ClassLesson) => void;
   onOpenWorksheet: (worksheet: ClassWorksheet) => void;
   onOpenAssignment: (assignment: TeacherAssignment) => void;
-  onOpenReview?: (tab?: 'full' | 'part1' | 'part2' | 'boards', classLevel?: 'A' | 'B') => void;
+  onPracticeLessonVocab?: (lesson: ClassLesson, mode?: PracticeMode) => void;
+  onOpenReview?: (
+    tab?: 'full' | 'part1' | 'part2' | 'boards',
+    classLevel?: 'A' | 'B',
+    classId?: string
+  ) => void;
+  classroomTasks?: StudentClassroomTodoItem[];
+  isPrimaryClass?: boolean;
+  onOpenAppUrl?: (relativeUrl: string) => void;
 }
 
-type MapViewMode = 'map' | 'list';
-type QuestKind = 'lesson' | 'worksheet' | 'assignment' | 'review-p1' | 'review-p2';
+type HybridViewMode = 'flow' | 'list';
+type FlowPhase = 'offline' | 'practice' | 'test';
 
-interface QuestNode {
+interface FlatActivityItem {
   key: string;
-  kind: QuestKind;
+  phase: FlowPhase;
+  phaseLabel: string;
+  kindLabel: string;
   title: string;
   subtitle: string;
   meta: string;
   completed: boolean;
   progressPercent: number;
   xpReward: number;
-  isDraft: boolean;
+  ctaLabel: string;
   lesson?: ClassLesson;
   worksheet?: ClassWorksheet;
   submission?: WorksheetSubmission;
   assignment?: TeacherAssignment;
+  classroomTask?: StudentClassroomTodoItem;
+  reviewTab?: 'part1' | 'part2';
   masteredCount?: number;
   totalCount?: number;
   bestScore?: number;
+}
+
+interface UnitTrack {
+  lesson: ClassLesson;
+  lessonDone: boolean;
+  practiceAssignments: TeacherAssignment[];
+  testAssignments: TeacherAssignment[];
+  unitWorksheets: ClassWorksheet[];
+  vocabTotal: number;
+  vocabMastered: number;
+  unitDoneCount: number;
+  unitTotalSteps: number;
 }
 
 const MODE_LABELS: Record<AssignmentMode, string> = {
@@ -82,76 +107,14 @@ const MODE_LABELS: Record<AssignmentMode, string> = {
   flashcards: 'Thẻ ghi nhớ',
 };
 
-const KIND_STYLE: Record<
-  QuestKind,
-  {
-    label: string;
-    accentHex: string;
-    bgClass: string;
-    softBgClass: string;
-    textClass: string;
-    borderClass: string;
-    artwork: string;
-  }
-> = {
-  lesson: {
-    label: 'Bài học',
-    accentHex: '#1769AA',
-    bgClass: 'bg-[#1769AA]',
-    softBgClass: 'bg-[#E8F3FC]',
-    textClass: 'text-[#1769AA]',
-    borderClass: 'border-[#1769AA]/35',
-    artwork: lessonCoverImg,
-  },
-  worksheet: {
-    label: 'Worksheet',
-    accentHex: '#D97706',
-    bgClass: 'bg-[#D97706]',
-    softBgClass: 'bg-[#FEF3DE]',
-    textClass: 'text-[#B45309]',
-    borderClass: 'border-[#D97706]/35',
-    artwork: worksheetQuestImg,
-  },
-  assignment: {
-    label: 'Luyện từ',
-    accentHex: '#158D64',
-    bgClass: 'bg-[#158D64]',
-    softBgClass: 'bg-[#E7F7EF]',
-    textClass: 'text-[#158D64]',
-    borderClass: 'border-[#158D64]/35',
-    artwork: vocabExplorerImg,
-  },
-  'review-p1': {
-    label: 'Part 1 · Chính tả',
-    accentHex: '#6D28D9',
-    bgClass: 'bg-[#6D28D9]',
-    softBgClass: 'bg-[#F3EEFF]',
-    textClass: 'text-[#6D28D9]',
-    borderClass: 'border-[#6D28D9]/35',
-    artwork: vocabExplorerImg,
-  },
-  'review-p2': {
-    label: 'Part 2 · Vận dụng',
-    accentHex: '#0F766E',
-    bgClass: 'bg-[#0F766E]',
-    softBgClass: 'bg-[#E6F6F4]',
-    textClass: 'text-[#0F766E]',
-    borderClass: 'border-[#0F766E]/35',
-    artwork: worksheetQuestImg,
-  },
-};
-
-const WINDING_X_PCT = [24, 52, 76, 52];
-const SVG_WIDTH = 560;
-const ROW_HEIGHT = 124;
-const TOP_OFFSET = 58;
-
-function getKindIcon(kind: QuestKind, className = 'w-5 h-5') {
-  if (kind === 'lesson') return <BookOpen className={className} />;
-  if (kind === 'worksheet') return <FileText className={className} />;
-  if (kind === 'review-p1') return <Keyboard className={className} />;
-  if (kind === 'review-p2') return <Headphones className={className} />;
-  return <ClipboardCheck className={className} />;
+function isTestAssignment(assignment: TeacherAssignment): boolean {
+  const lower = assignment.title.toLowerCase();
+  return (
+    lower.includes('part 1') ||
+    lower.includes('part 2') ||
+    lower.includes('kiểm tra') ||
+    lower.includes('đề tổng hợp')
+  );
 }
 
 export function ClassroomQuestMap({
@@ -171,265 +134,527 @@ export function ClassroomQuestMap({
   onOpenLesson,
   onOpenWorksheet,
   onOpenAssignment,
+  onPracticeLessonVocab,
   onOpenReview,
+  classroomTasks = [],
+  isPrimaryClass = true,
+  onOpenAppUrl,
 }: ClassroomQuestMapProps) {
-  const [viewMode, setViewMode] = useState<MapViewMode>('map');
-  const [selectedNodeKey, setSelectedNodeKey] = useState<string>('');
+  const [viewMode, setViewMode] = useState<HybridViewMode>('flow');
+  const [speakingWordId, setSpeakingWordId] = useState<string | null>(null);
 
   const inferredClassLevel = useMemo<'A' | 'B'>(() => {
-    const text = `${classInfo.name} ${classInfo.subtitle} ${lessons.map((l) => l.title).join(' ')}`.toLowerCase();
+    const text = `${classInfo.name} ${classInfo.subtitle} ${lessons
+      .map((l) => l.title)
+      .join(' ')}`.toLowerCase();
     return text.includes('unit 4') || text.includes('lớp b') ? 'B' : 'A';
   }, [classInfo.name, classInfo.subtitle, lessons]);
 
-  const companionStage = useMemo(() => getCompanionStage(companion.xp), [companion.xp]);
+  const isFlyersUnitReviewClass = useMemo(() => {
+    const text = `${classInfo.name} ${classInfo.subtitle} ${lessons
+      .map((l) => `${l.unitLabel} ${l.title}`)
+      .join(' ')}`.toLowerCase();
+    return (
+      text.includes('prepare 3') ||
+      text.includes('lớp a') ||
+      text.includes('lớp b') ||
+      text.includes('unit 1') ||
+      text.includes('unit 2') ||
+      text.includes('unit 4')
+    );
+  }, [classInfo.name, classInfo.subtitle, lessons]);
 
-  const questNodes = useMemo<QuestNode[]>(() => {
-    const nodes: QuestNode[] = [];
+  const {
+    unitTracks,
+    standalonePracticeAssignments,
+    standaloneTests,
+    standaloneWorksheets,
+    unmatchedClassroomTasks,
+    showFallbackReviewPart1,
+    showFallbackReviewPart2,
+    phaseStats,
+    allActivities,
+  } = useMemo(() => {
     const placedWorksheetIds = new Set<string>();
     const placedAssignmentIds = new Set<string>();
+    const consumedTaskKeys = new Set<string>();
 
-    const makeLessonNode = (lesson: ClassLesson): QuestNode => {
-      const completed = companion.readLessonIds.includes(lesson.id);
+    const taskKey = (t: StudentClassroomTodoItem) => `${t.courseId}:${t.courseWorkId}`;
+
+    for (const lesson of lessons) {
+      const m = classroomTasks.find((t) => t.matchedLessonId === lesson.id);
+      if (m) consumedTaskKeys.add(taskKey(m));
+    }
+    for (const ws of worksheets) {
+      const m = classroomTasks.find(
+        (t) =>
+          (ws.classroomCourseWorkId && t.courseWorkId === ws.classroomCourseWorkId) ||
+          t.matchedWorksheetId === ws.id
+      );
+      if (m) consumedTaskKeys.add(taskKey(m));
+    }
+    for (const asg of assignments) {
+      const m = classroomTasks.find(
+        (t) =>
+          (asg.classroomCourseWorkId && t.courseWorkId === asg.classroomCourseWorkId) ||
+          t.matchedAssignmentId === asg.id
+      );
+      if (m) consumedTaskKeys.add(taskKey(m));
+    }
+
+    const tracks: UnitTrack[] = lessons.map((lesson) => {
+      const unitWorksheets = worksheets.filter((ws) => {
+        if (ws.lessonId === lesson.id && !placedWorksheetIds.has(ws.id)) {
+          placedWorksheetIds.add(ws.id);
+          return true;
+        }
+        return false;
+      });
+
+      const linkedAsgs = assignments.filter((asg) => {
+        if (asg.lessonId === lesson.id && !placedAssignmentIds.has(asg.id)) {
+          placedAssignmentIds.add(asg.id);
+          return true;
+        }
+        return false;
+      });
+
+      const practiceAsgs = linkedAsgs.filter((a) => !isTestAssignment(a));
+      const testAsgs = linkedAsgs.filter((a) => isTestAssignment(a));
+
+      const lessonDone = companion.readLessonIds.includes(lesson.id);
+
+      const vocabPool =
+        lesson.vocabItems.length > 0
+          ? lesson.vocabItems
+          : practiceAsgs.flatMap((a) => a.items);
+      const uniqueVocabIds = Array.from(new Set(vocabPool.map((v) => v.id)));
+      const vocabMastered = uniqueVocabIds.filter((id) => masteryMap[id]).length;
+      const vocabTotal = uniqueVocabIds.length;
+
+      const practiceDone =
+        practiceAsgs.length > 0
+          ? practiceAsgs.every(
+              (a) =>
+                a.items.length > 0 && a.items.every((item) => Boolean(masteryMap[item.id]))
+            )
+          : vocabTotal > 0 && vocabMastered === vocabTotal;
+
+      const checksCount = unitWorksheets.length + testAsgs.length;
+      const checksDoneCount =
+        unitWorksheets.filter((ws) => Boolean(worksheetSubmissions[ws.id])).length +
+        testAsgs.filter(
+          (a) => a.items.length > 0 && a.items.every((item) => Boolean(masteryMap[item.id]))
+        ).length;
+
+      const unitTotalSteps =
+        1 + (vocabTotal > 0 || practiceAsgs.length > 0 ? 1 : 0) + checksCount;
+      const unitDoneCount =
+        (lessonDone ? 1 : 0) +
+        ((vocabTotal > 0 || practiceAsgs.length > 0) && practiceDone ? 1 : 0) +
+        checksDoneCount;
+
       return {
-        key: `lesson-${lesson.id}`,
-        kind: 'lesson',
-        title: lesson.title,
-        subtitle: lesson.summary || 'Đọc bài giảng và làm quen từ vựng trước khi làm bài.',
-        meta: `${lesson.unitLabel || 'Bài học'} · ${lesson.vocabItems.length} từ${
-          lesson.status === 'draft' ? ' · Bản nháp' : ''
-        }`,
-        completed,
-        progressPercent: completed ? 100 : 0,
-        xpReward: 20,
-        isDraft: lesson.status === 'draft',
         lesson,
+        lessonDone,
+        practiceAssignments: practiceAsgs,
+        testAssignments: testAsgs,
+        unitWorksheets,
+        vocabTotal,
+        vocabMastered,
+        unitDoneCount,
+        unitTotalSteps,
       };
-    };
+    });
 
-    const makeWorksheetNode = (ws: ClassWorksheet): QuestNode => {
-      const sub = worksheetSubmissions[ws.id];
-      const completed = Boolean(sub);
-      return {
-        key: `worksheet-${ws.id}`,
-        kind: 'worksheet',
-        title: ws.title,
-        subtitle: ws.instructions || 'Hoàn thành các câu hỏi thực hành để nhận điểm từ cô giáo.',
-        meta: `${ws.questions.length} câu · ${ws.totalPoints} điểm${
-          ws.dueDate ? ` · Hạn ${ws.dueDate}` : ''
-        }${ws.status === 'draft' ? ' · Bản nháp' : ''}`,
-        completed,
-        progressPercent: completed ? 100 : 0,
-        xpReward: 35,
-        isDraft: ws.status === 'draft',
-        worksheet: ws,
-        submission: sub,
-      };
-    };
+    const restWorksheets = worksheets.filter((ws) => !placedWorksheetIds.has(ws.id));
+    const restAssignments = assignments.filter((a) => !placedAssignmentIds.has(a.id));
+    const restPractice = restAssignments.filter((a) => !isTestAssignment(a));
+    const restTests = restAssignments.filter((a) => isTestAssignment(a));
 
-    const makeAssignmentNode = (asg: TeacherAssignment): QuestNode => {
+    const extraTasks = classroomTasks.filter((task) => {
+      if (consumedTaskKeys.has(taskKey(task))) return false;
+      return task.matchedClassId === classInfo.id || (!task.matchedClassId && isPrimaryClass);
+    });
+
+    const hasDeployedPart1 = assignments.some((a) => a.title.toLowerCase().includes('part 1'));
+    const hasDeployedPart2 = worksheets.some((w) => w.title.toLowerCase().includes('part 2'));
+
+    const fallbackP1 = Boolean(
+      onOpenReview && lessons.length > 0 && isFlyersUnitReviewClass && !hasDeployedPart1
+    );
+    const fallbackP2 = Boolean(
+      onOpenReview && lessons.length > 0 && isFlyersUnitReviewClass && !hasDeployedPart2
+    );
+
+    // Phase stats across the entire class
+    const offlineTotal = lessons.length;
+    const offlineDone = lessons.filter((l) => companion.readLessonIds.includes(l.id)).length;
+
+    const allClassVocabIds = new Set<string>();
+    for (const l of lessons) {
+      for (const v of l.vocabItems) allClassVocabIds.add(v.id);
+    }
+    for (const a of assignments) {
+      if (!isTestAssignment(a)) {
+        for (const v of a.items) allClassVocabIds.add(v.id);
+      }
+    }
+    const vocabTotalCount = allClassVocabIds.size;
+    const vocabMasteredCount = Array.from(allClassVocabIds).filter((id) => masteryMap[id]).length;
+
+    const donePart1Fallback = companion.rewardedTaskIds.some((id) =>
+      id.startsWith('review-p1-')
+    );
+    const donePart2Fallback = companion.rewardedTaskIds.some((id) =>
+      id.startsWith('review-p2-')
+    );
+
+    const testAsgsAll = assignments.filter((a) => isTestAssignment(a));
+    const testsTotal =
+      worksheets.length +
+      testAsgsAll.length +
+      (fallbackP1 ? 1 : 0) +
+      (fallbackP2 ? 1 : 0);
+    const testsDone =
+      worksheets.filter((ws) => Boolean(worksheetSubmissions[ws.id])).length +
+      testAsgsAll.filter(
+        (a) => a.items.length > 0 && a.items.every((item) => Boolean(masteryMap[item.id]))
+      ).length +
+      (fallbackP1 && donePart1Fallback ? 1 : 0) +
+      (fallbackP2 && donePart2Fallback ? 1 : 0);
+
+    // Build flat activity list for List mode & overall %
+    const flat: FlatActivityItem[] = [];
+
+    for (const track of tracks) {
+      flat.push({
+        key: `lesson-${track.lesson.id}`,
+        phase: 'offline',
+        phaseLabel: '01 · Trên lớp (Offline)',
+        kindLabel: 'Bài học',
+        title: track.lesson.title,
+        subtitle:
+          track.lesson.summary ||
+          'Đọc lại ghi chú trên lớp, ngữ pháp và nghe phát âm từ vựng trọng tâm.',
+        meta: `${track.lesson.unitLabel || 'Buổi học'} · ${track.lesson.vocabItems.length} từ`,
+        completed: track.lessonDone,
+        progressPercent: track.lessonDone ? 100 : 0,
+        xpReward: 20,
+        ctaLabel: track.lessonDone ? 'Xem lại bài học' : 'Mở bài học (+20 XP)',
+        lesson: track.lesson,
+      });
+
+      for (const asg of track.practiceAssignments) {
+        const total = asg.items.length;
+        const mastered = asg.items.filter((i) => masteryMap[i.id]).length;
+        const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
+        const done = total > 0 && mastered === total;
+        flat.push({
+          key: `asg-${asg.id}`,
+          phase: 'practice',
+          phaseLabel: '02 · Ôn luyện (Online)',
+          kindLabel: MODE_LABELS[asg.recommendedMode],
+          title: asg.title,
+          subtitle: asg.subtitle || 'Nghe phát âm, lật thẻ và gõ chính tả theo bộ từ bài học.',
+          meta: `${MODE_LABELS[asg.recommendedMode]} · ${total} từ${
+            asg.dueDate ? ` · Hạn ${asg.dueDate}` : ''
+          }`,
+          completed: done,
+          progressPercent: pct,
+          xpReward: 30,
+          ctaLabel: done ? 'Ôn lại từ vựng' : 'Luyện từ ngay (+30 XP)',
+          assignment: asg,
+          masteredCount: mastered,
+          totalCount: total,
+          bestScore: bestScores[asg.id] || 0,
+        });
+      }
+
+      for (const ws of track.unitWorksheets) {
+        const sub = worksheetSubmissions[ws.id];
+        const done = Boolean(sub);
+        flat.push({
+          key: `ws-${ws.id}`,
+          phase: 'test',
+          phaseLabel: '03 · Kiểm tra (Online)',
+          kindLabel: 'Worksheet',
+          title: ws.title,
+          subtitle:
+            ws.instructions || 'Trả lời câu hỏi và bấm Nộp bài để nhận điểm tự động.',
+          meta: `${ws.questions.length} câu · ${ws.totalPoints} điểm${
+            ws.dueDate ? ` · Hạn ${ws.dueDate}` : ''
+          }`,
+          completed: done,
+          progressPercent: done ? 100 : 0,
+          xpReward: 35,
+          ctaLabel: done ? 'Xem điểm / Làm lại' : 'Làm Worksheet (+35 XP)',
+          worksheet: ws,
+          submission: sub,
+        });
+      }
+
+      for (const asg of track.testAssignments) {
+        const total = asg.items.length;
+        const mastered = asg.items.filter((i) => masteryMap[i.id]).length;
+        const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
+        const done = total > 0 && mastered === total;
+        flat.push({
+          key: `asg-test-${asg.id}`,
+          phase: 'test',
+          phaseLabel: '03 · Kiểm tra (Online)',
+          kindLabel: 'Kiểm tra chính tả',
+          title: asg.title,
+          subtitle: asg.subtitle || 'Nghe và gõ chính tả theo gợi ý 2 chữ cái đầu.',
+          meta: `${MODE_LABELS[asg.recommendedMode]} · ${total} từ${
+            asg.dueDate ? ` · Hạn ${asg.dueDate}` : ''
+          }`,
+          completed: done,
+          progressPercent: pct,
+          xpReward: 30,
+          ctaLabel: done ? 'Xem lại / Thi lại' : 'Làm bài kiểm tra (+30 XP)',
+          assignment: asg,
+          masteredCount: mastered,
+          totalCount: total,
+          bestScore: bestScores[asg.id] || 0,
+        });
+      }
+    }
+
+    for (const asg of restPractice) {
       const total = asg.items.length;
-      const mastered = asg.items.filter((item) => masteryMap[item.id]).length;
+      const mastered = asg.items.filter((i) => masteryMap[i.id]).length;
       const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
-      const completed = total > 0 && mastered === total;
-      return {
-        key: `assignment-${asg.id}`,
-        kind: 'assignment',
+      const done = total > 0 && mastered === total;
+      flat.push({
+        key: `asg-${asg.id}`,
+        phase: 'practice',
+        phaseLabel: '02 · Ôn luyện (Online)',
+        kindLabel: MODE_LABELS[asg.recommendedMode],
         title: asg.title,
-        subtitle: asg.subtitle || 'Luyện tập gõ từ, nghe chính tả và thẻ ghi nhớ.',
+        subtitle: asg.subtitle || 'Ôn tập từ vựng mở rộng của lớp.',
         meta: `${MODE_LABELS[asg.recommendedMode]} · ${total} từ${
           asg.dueDate ? ` · Hạn ${asg.dueDate}` : ''
-        }${asg.status === 'closed' ? ' · Đã đóng' : ''}`,
-        completed,
+        }`,
+        completed: done,
         progressPercent: pct,
         xpReward: 30,
-        isDraft: false,
+        ctaLabel: done ? 'Ôn lại từ vựng' : 'Luyện từ ngay (+30 XP)',
         assignment: asg,
         masteredCount: mastered,
         totalCount: total,
         bestScore: bestScores[asg.id] || 0,
-      };
+      });
+    }
+
+    for (const ws of restWorksheets) {
+      const sub = worksheetSubmissions[ws.id];
+      const done = Boolean(sub);
+      flat.push({
+        key: `ws-${ws.id}`,
+        phase: 'test',
+        phaseLabel: '03 · Kiểm tra (Online)',
+        kindLabel: 'Worksheet',
+        title: ws.title,
+        subtitle: ws.instructions || 'Bài kiểm tra tổng hợp kiến thức của lớp.',
+        meta: `${ws.questions.length} câu · ${ws.totalPoints} điểm${
+          ws.dueDate ? ` · Hạn ${ws.dueDate}` : ''
+        }`,
+        completed: done,
+        progressPercent: done ? 100 : 0,
+        xpReward: 35,
+        ctaLabel: done ? 'Xem điểm / Làm lại' : 'Làm bài kiểm tra (+35 XP)',
+        worksheet: ws,
+        submission: sub,
+      });
+    }
+
+    for (const asg of restTests) {
+      const total = asg.items.length;
+      const mastered = asg.items.filter((i) => masteryMap[i.id]).length;
+      const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
+      const done = total > 0 && mastered === total;
+      flat.push({
+        key: `asg-test-${asg.id}`,
+        phase: 'test',
+        phaseLabel: '03 · Kiểm tra (Online)',
+        kindLabel: 'Kiểm tra chính tả',
+        title: asg.title,
+        subtitle: asg.subtitle || 'Nghe và gõ chính tả tổng hợp từ các bài đã học của lớp.',
+        meta: `${MODE_LABELS[asg.recommendedMode]} · ${total} từ${
+          asg.dueDate ? ` · Hạn ${asg.dueDate}` : ''
+        }`,
+        completed: done,
+        progressPercent: pct,
+        xpReward: 30,
+        ctaLabel: done ? 'Làm lại bài kiểm tra' : 'Vào kiểm tra ngay (+30 XP)',
+        assignment: asg,
+        masteredCount: mastered,
+        totalCount: total,
+        bestScore: bestScores[asg.id] || 0,
+      });
+    }
+
+    if (fallbackP1) {
+      flat.push({
+        key: 'review-part1',
+        phase: 'test',
+        phaseLabel: '03 · Kiểm tra (Online)',
+        kindLabel: 'Part 1 · Chính tả',
+        title: 'Part 1 · Chính tả 2 chữ đầu',
+        subtitle:
+          'Nghe phát âm và điền từ vựng theo gợi ý 2 chữ cái đầu chuẩn cấu trúc kiểm tra trên lớp.',
+        meta: `Phiếu Lớp ${inferredClassLevel} · Đạt ≥ 50% nhận XP`,
+        completed: donePart1Fallback,
+        progressPercent: donePart1Fallback ? 100 : 0,
+        xpReward: 25,
+        ctaLabel: donePart1Fallback ? 'Ôn lại Part 1' : 'Làm Part 1 (+25 XP)',
+        reviewTab: 'part1',
+      });
+    }
+
+    if (fallbackP2) {
+      flat.push({
+        key: 'review-part2',
+        phase: 'test',
+        phaseLabel: '03 · Kiểm tra (Online)',
+        kindLabel: 'Part 2 · Vận dụng',
+        title: 'Part 2 · Vận dụng tổng hợp (A–E)',
+        subtitle:
+          'Ôn động từ V2, cặp từ đồng/trái nghĩa, điền đoạn văn, trắc nghiệm & dịch câu.',
+        meta: `Phiếu Lớp ${inferredClassLevel} · 5 dạng bài A–E · Có bản in A4`,
+        completed: donePart2Fallback,
+        progressPercent: donePart2Fallback ? 100 : 0,
+        xpReward: 35,
+        ctaLabel: donePart2Fallback ? 'Ôn lại Part 2' : 'Làm Part 2 (+35 XP)',
+        reviewTab: 'part2',
+      });
+    }
+
+    for (const task of extraTasks) {
+      const done =
+        task.submissionState === 'TURNED_IN' || task.submissionState === 'RETURNED';
+      flat.push({
+        key: `classroom-${task.courseId}-${task.courseWorkId}`,
+        phase: 'test',
+        phaseLabel: '03 · Kiểm tra (Online)',
+        kindLabel: 'Nhiệm vụ lớp',
+        title: task.title,
+        subtitle: task.internalKindLabel
+          ? `${task.courseName} · ${task.internalKindLabel}`
+          : `Bài tập từ lớp ${task.courseName}`,
+        meta: [
+          task.submissionState === 'RETURNED'
+            ? 'Đã chấm'
+            : task.submissionState === 'TURNED_IN'
+            ? 'Đã nộp'
+            : 'Chưa nộp',
+          task.dueDateLabel ? `Hạn ${task.dueDateLabel}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        completed: done,
+        progressPercent: done ? 100 : 0,
+        xpReward: 25,
+        ctaLabel: done ? 'Xem lại bài tập' : 'Mở bài tập ngay',
+        classroomTask: task,
+      });
+    }
+
+    return {
+      unitTracks: tracks,
+      standalonePracticeAssignments: restPractice,
+      standaloneTests: restTests,
+      standaloneWorksheets: restWorksheets,
+      unmatchedClassroomTasks: extraTasks,
+      showFallbackReviewPart1: fallbackP1,
+      showFallbackReviewPart2: fallbackP2,
+      phaseStats: {
+        offlineDone,
+        offlineTotal,
+        vocabMasteredCount,
+        vocabTotalCount,
+        testsDone,
+        testsTotal,
+      },
+      allActivities: flat,
     };
-
-    for (const lesson of lessons) {
-      nodes.push(makeLessonNode(lesson));
-
-      for (const ws of worksheets) {
-        if (ws.lessonId === lesson.id && !placedWorksheetIds.has(ws.id)) {
-          placedWorksheetIds.add(ws.id);
-          nodes.push(makeWorksheetNode(ws));
-        }
-      }
-
-      for (const asg of assignments) {
-        if (asg.lessonId === lesson.id && !placedAssignmentIds.has(asg.id)) {
-          placedAssignmentIds.add(asg.id);
-          nodes.push(makeAssignmentNode(asg));
-        }
-      }
-    }
-
-    for (const ws of worksheets) {
-      if (!placedWorksheetIds.has(ws.id)) {
-        placedWorksheetIds.add(ws.id);
-        nodes.push(makeWorksheetNode(ws));
-      }
-    }
-
-    for (const asg of assignments) {
-      if (!placedAssignmentIds.has(asg.id)) {
-        placedAssignmentIds.add(asg.id);
-        nodes.push(makeAssignmentNode(asg));
-      }
-    }
-
-    if (onOpenReview && lessons.length > 0) {
-      const hasDeployedPart1 = assignments.some((a) =>
-        a.title.toLowerCase().includes('part 1')
-      );
-      const hasDeployedPart2 = worksheets.some((w) =>
-        w.title.toLowerCase().includes('part 2')
-      );
-      const donePart1 = companion.rewardedTaskIds.some((id) => id.startsWith('review-p1-'));
-      const donePart2 = companion.rewardedTaskIds.some((id) => id.startsWith('review-p2-'));
-
-      if (!hasDeployedPart1) {
-        nodes.push({
-          key: 'review-part1',
-          kind: 'review-p1',
-          title: 'Part 1 · Chính tả 2 chữ đầu',
-          subtitle:
-            'Nghe phát âm và điền từ vựng theo gợi ý 2 chữ cái đầu chuẩn cấu trúc kiểm tra trên lớp.',
-          meta: `Phiếu Lớp ${inferredClassLevel} · Gợi ý 2 chữ đầu · Đạt ≥ 50% nhận XP`,
-          completed: donePart1,
-          progressPercent: donePart1 ? 100 : 0,
-          xpReward: 25,
-          isDraft: false,
-        });
-      }
-
-      if (!hasDeployedPart2) {
-        nodes.push({
-          key: 'review-part2',
-          kind: 'review-p2',
-          title: 'Part 2 · Vận dụng tổng hợp (A–E)',
-          subtitle:
-            'Ôn động từ V2 bất quy tắc, cặp từ đồng/trái nghĩa, điền đoạn văn có Word Bank, trắc nghiệm & dịch câu.',
-          meta: `Phiếu Lớp ${inferredClassLevel} · 5 dạng bài A–E · Có bản in A4`,
-          completed: donePart2,
-          progressPercent: donePart2 ? 100 : 0,
-          xpReward: 35,
-          isDraft: false,
-        });
-      }
-    }
-
-    return nodes;
   }, [
     lessons,
     worksheets,
     assignments,
+    classroomTasks,
+    classInfo.id,
+    isPrimaryClass,
     companion.readLessonIds,
     companion.rewardedTaskIds,
-    worksheetSubmissions,
     masteryMap,
     bestScores,
+    worksheetSubmissions,
     onOpenReview,
     inferredClassLevel,
+    isFlyersUnitReviewClass,
   ]);
 
-  const recommendedNodeKey = useMemo(() => {
-    if (guidance.targetLesson) {
-      const match = questNodes.find((n) => n.lesson?.id === guidance.targetLesson?.id);
-      if (match) return match.key;
-    }
-    if (guidance.targetWorksheet) {
-      const match = questNodes.find((n) => n.worksheet?.id === guidance.targetWorksheet?.id);
-      if (match) return match.key;
-    }
-    if (guidance.targetAssignment) {
-      const match = questNodes.find((n) => n.assignment?.id === guidance.targetAssignment?.id);
-      if (match) return match.key;
-    }
-    if (guidance.actionKind === 'review-part1') {
-      return 'review-part1';
-    }
-    if (guidance.actionKind === 'review-part2') {
-      return 'review-part2';
-    }
-    const firstPending = questNodes.find((n) => !n.completed);
-    return firstPending?.key || questNodes[0]?.key || '';
-  }, [guidance, questNodes]);
-
-  useEffect(() => {
-    setSelectedNodeKey((prev) => {
-      if (prev && questNodes.some((n) => n.key === prev)) {
-        return prev;
-      }
-      return recommendedNodeKey;
-    });
-  }, [questNodes, recommendedNodeKey]);
-
-  const activeNode = useMemo(
-    () => questNodes.find((n) => n.key === selectedNodeKey) || questNodes[0] || null,
-    [questNodes, selectedNodeKey]
-  );
-
-  const completedStationsCount = useMemo(
-    () => questNodes.filter((n) => n.completed).length,
-    [questNodes]
+  const completedActivitiesCount = useMemo(
+    () => allActivities.filter((item) => item.completed).length,
+    [allActivities]
   );
 
   const overallPercent =
-    questNodes.length > 0 ? Math.round((completedStationsCount / questNodes.length) * 100) : 0;
+    allActivities.length > 0
+      ? Math.round((completedActivitiesCount / allActivities.length) * 100)
+      : 0;
 
-  const launchNode = (node: QuestNode) => {
-    if (node.kind === 'lesson' && node.lesson) {
-      onOpenLesson(node.lesson);
-    } else if (node.kind === 'worksheet' && node.worksheet) {
-      onOpenWorksheet(node.worksheet);
-    } else if (node.kind === 'assignment' && node.assignment) {
-      onOpenAssignment(node.assignment);
-    } else if (node.kind === 'review-p1' && onOpenReview) {
-      onOpenReview('part1', inferredClassLevel);
-    } else if (node.kind === 'review-p2' && onOpenReview) {
-      onOpenReview('part2', inferredClassLevel);
+  const nextActionItem = useMemo(() => {
+    if (guidance.targetLesson) {
+      return allActivities.find((a) => a.lesson?.id === guidance.targetLesson?.id) || null;
+    }
+    if (guidance.targetWorksheet) {
+      return (
+        allActivities.find((a) => a.worksheet?.id === guidance.targetWorksheet?.id) || null
+      );
+    }
+    if (guidance.targetAssignment) {
+      return (
+        allActivities.find((a) => a.assignment?.id === guidance.targetAssignment?.id) || null
+      );
+    }
+    return allActivities.find((a) => !a.completed) || allActivities[0] || null;
+  }, [guidance, allActivities]);
+
+  const launchActivity = (item: FlatActivityItem) => {
+    if (item.lesson) {
+      onOpenLesson(item.lesson);
+    } else if (item.worksheet) {
+      onOpenWorksheet(item.worksheet);
+    } else if (item.assignment) {
+      onOpenAssignment(item.assignment);
+    } else if (item.reviewTab && onOpenReview) {
+      onOpenReview(item.reviewTab, inferredClassLevel, classInfo.id);
+    } else if (item.classroomTask?.internalUrl && onOpenAppUrl) {
+      onOpenAppUrl(item.classroomTask.internalUrl);
     }
   };
 
-  const getCtaLabel = (node: QuestNode) => {
-    if (node.kind === 'lesson') {
-      return node.completed ? 'Đọc lại bài học' : `Mở bài học (+${node.xpReward} XP)`;
-    }
-    if (node.kind === 'worksheet') {
-      return node.completed ? 'Xem điểm / Làm lại' : `Làm Worksheet (+${node.xpReward} XP)`;
-    }
-    if (node.kind === 'review-p1') {
-      return node.completed ? 'Ôn lại Part 1' : `Làm Part 1 (+${node.xpReward} XP)`;
-    }
-    if (node.kind === 'review-p2') {
-      return node.completed ? 'Ôn lại Part 2' : `Làm Part 2 (+${node.xpReward} XP)`;
-    }
-    return node.completed ? 'Ôn lại bài tập' : `Luyện từ ngay (+${node.xpReward} XP)`;
+  const handleSpeakPreviewWord = (wordId: string, wordEn: string) => {
+    setSpeakingWordId(wordId);
+    speakEnglish(wordEn);
   };
 
-  const mapHeight = Math.max(220, questNodes.length * ROW_HEIGHT + 28);
-  const trailPoints = questNodes.map((_, idx) => {
-    const xPct = WINDING_X_PCT[idx % WINDING_X_PCT.length];
-    const xSvg = (xPct / 100) * SVG_WIDTH;
-    const yPx = TOP_OFFSET + idx * ROW_HEIGHT;
-    return { xPct, xSvg, yPx };
-  });
-
-  const activeIndex = activeNode
-    ? questNodes.findIndex((n) => n.key === activeNode.key)
-    : -1;
+  const hasClassWideTests =
+    standalonePracticeAssignments.length > 0 ||
+    standaloneWorksheets.length > 0 ||
+    standaloneTests.length > 0 ||
+    showFallbackReviewPart1 ||
+    showFallbackReviewPart2 ||
+    unmatchedClassroomTasks.length > 0;
 
   return (
     <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-5 sm:p-6 space-y-6 shadow-xs">
-      {/* Header Bar */}
+      {/* Top Class Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#EAE2CF]">
         <div className="flex items-start sm:items-center gap-3.5">
-          {/* Small Circular Overall Ring */}
           <div className="relative w-12 h-12 shrink-0">
             <svg viewBox="0 0 48 48" className="w-full h-full -rotate-90" aria-hidden="true">
               <circle cx="24" cy="24" r="19" fill="none" stroke="#EFE8D8" strokeWidth="5" />
@@ -452,21 +677,19 @@ export function ClassroomQuestMap({
           </div>
 
           <div>
-            <h3 className="font-display text-xl font-bold text-[#182945]">
-              {classInfo.name}
-            </h3>
+            <h3 className="font-display text-xl font-bold text-[#182945]">{classInfo.name}</h3>
             <p className="text-xs sm:text-sm text-[#64748B] mt-0.5 tabular-nums">
-              {classInfo.subtitle} · Đã chinh phục {completedStationsCount}/{questNodes.length} chặng
+              {classInfo.subtitle} · Hoàn thành {completedActivitiesCount}/{allActivities.length}{' '}
+              hoạt động
             </p>
           </div>
         </div>
 
-        {/* Map / List Switcher & Board Reference */}
         <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto shrink-0">
-          {onOpenReview && questNodes.length > 0 && (
+          {onOpenReview && isFlyersUnitReviewClass && allActivities.length > 0 && (
             <button
               type="button"
-              onClick={() => onOpenReview('boards', inferredClassLevel)}
+              onClick={() => onOpenReview('boards', inferredClassLevel, classInfo.id)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap"
             >
               <Images className="w-3.5 h-3.5 text-[#158D64]" />
@@ -477,19 +700,19 @@ export function ClassroomQuestMap({
           <div
             role="group"
             aria-label="Chế độ xem lộ trình lớp"
-            className="inline-flex items-center gap-1 p-1.5 bg-[#F3EDE0] rounded-2xl shrink-0"
+            className="inline-flex items-center gap-1 p-1 bg-[#F3EDE0] rounded-2xl shrink-0"
           >
             <button
               type="button"
-              onClick={() => setViewMode('map')}
+              onClick={() => setViewMode('flow')}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
-                viewMode === 'map'
+                viewMode === 'flow'
                   ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
                   : 'text-[#475569] hover:text-[#182945]'
               }`}
             >
-              <MapIcon className="w-3.5 h-3.5" />
-              <span>Bản đồ hành trình</span>
+              <Layers className="w-3.5 h-3.5" />
+              <span>Luồng Học – Ôn – Thi</span>
             </button>
 
             <button
@@ -502,15 +725,15 @@ export function ClassroomQuestMap({
               }`}
             >
               <List className="w-3.5 h-3.5" />
-              <span>Danh sách ({questNodes.length})</span>
+              <span>Danh sách ({allActivities.length})</span>
             </button>
           </div>
         </div>
       </div>
 
       {classContentLoading ? (
-        <p className="text-sm text-[#64748B] py-6">Đang mở bản đồ lộ trình lớp học...</p>
-      ) : questNodes.length === 0 ? (
+        <p className="text-sm text-[#64748B] py-6">Đang tải lộ trình học của lớp...</p>
+      ) : allActivities.length === 0 ? (
         <div className="py-6 space-y-3">
           <p className="text-xs sm:text-sm text-[#64748B]">
             Chưa có bài học, Worksheet hay bài tập nào được đăng trong lớp này.
@@ -531,483 +754,749 @@ export function ClassroomQuestMap({
             </button>
           )}
         </div>
-      ) : viewMode === 'map' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Winding SVG Adventure Trail (Desktop) + Vertical Trail (Mobile) */}
-          <div className="lg:col-span-7 bg-[#FBF8F1] border border-[#E6DEC8] rounded-3xl p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-2 border-b border-[#EAE2CF]">
-              <p className="text-xs font-semibold text-[#475569] inline-flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
-                <span>Chạm vào từng chặng để xem chi tiết và bắt đầu</span>
-              </p>
-              <p className="text-[11px] font-medium text-[#64748B]">
-                Bài học → Worksheet → Luyện từ → Part 1–2
-              </p>
+      ) : viewMode === 'flow' ? (
+        <div className="space-y-6">
+          {/* 3-Phase Hybrid Cycle Overview Strip (Offline -> Online Practice -> Online Testing) */}
+          <div className="rounded-2xl border border-[#E6DEC8] bg-[#FBF8F1] overflow-hidden">
+            <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E6DEC8]">
+              <div className="p-4 flex items-start gap-3">
+                <span className="w-8 h-8 rounded-xl bg-[#E8F3FC] text-[#1769AA] font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                  01
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <GraduationCap className="w-3.5 h-3.5 text-[#1769AA] shrink-0" />
+                    <p className="text-xs font-bold text-[#182945]">Học trên lớp (Offline)</p>
+                  </div>
+                  <p className="mt-1 text-xs text-[#475569] leading-relaxed">
+                    Đọc lại ghi chú bài giảng, ngữ pháp &amp; từ trọng tâm cô dạy trên lớp.
+                  </p>
+                  <p className="mt-1.5 text-[11px] font-semibold text-[#1769AA] tabular-nums">
+                    Đã ôn {phaseStats.offlineDone}/{phaseStats.offlineTotal} buổi học
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-4 flex items-start gap-3">
+                <span className="w-8 h-8 rounded-xl bg-[#E7F7EF] text-[#158D64] font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                  02
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <Headphones className="w-3.5 h-3.5 text-[#158D64] shrink-0" />
+                    <p className="text-xs font-bold text-[#182945]">Ôn luyện ở nhà (Online)</p>
+                  </div>
+                  <p className="mt-1 text-xs text-[#475569] leading-relaxed">
+                    Nghe phát âm chuẩn, lật thẻ nhớ, gõ từ &amp; nghe chính tả mỗi ngày.
+                  </p>
+                  <p className="mt-1.5 text-[11px] font-semibold text-[#158D64] tabular-nums">
+                    Thuộc {phaseStats.vocabMasteredCount}/{phaseStats.vocabTotalCount} từ trọng tâm
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-4 flex items-start gap-3">
+                <span className="w-8 h-8 rounded-xl bg-[#FEF3DE] text-[#B45309] font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                  03
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <ClipboardCheck className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                    <p className="text-xs font-bold text-[#182945]">Kiểm tra &amp; Chấm bài (Online)</p>
+                  </div>
+                  <p className="mt-1 text-xs text-[#475569] leading-relaxed">
+                    Làm Worksheet, Part 1–2 chấm tự động và xem nhận xét của cô.
+                  </p>
+                  <p className="mt-1.5 text-[11px] font-semibold text-[#B45309] tabular-nums">
+                    Hoàn thành {phaseStats.testsDone}/{phaseStats.testsTotal} bài kiểm tra
+                  </p>
+                </div>
+              </div>
             </div>
 
-            {/* Mobile Vertical Quest Trail (< 640px) */}
-            <div className="sm:hidden relative pl-10 space-y-4 py-2">
-              <div
-                aria-hidden="true"
-                className="absolute left-5 top-6 bottom-6 w-1 bg-[#E6DEC8] rounded-full"
-              />
-              {questNodes.map((node, idx) => {
-                const style = KIND_STYLE[node.kind];
-                const isSelected = activeNode?.key === node.key;
-                const isRecommended = node.key === recommendedNodeKey;
-                return (
+            {nextActionItem && (
+              <div className="px-4 py-3 bg-[#EEF6FD] border-t border-[#D3E5F7] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0 flex items-center gap-2.5">
+                  <Sparkles className="w-4 h-4 text-[#1769AA] shrink-0" />
+                  <p className="text-xs sm:text-sm text-[#182945] truncate">
+                    <span className="font-semibold text-[#1769AA]">Bước tiếp theo: </span>
+                    <span className="font-bold">{nextActionItem.title}</span>
+                  </p>
+                </div>
+                {nextActionItem.classroomTask &&
+                !(nextActionItem.classroomTask.internalUrl && onOpenAppUrl) ? (
+                  <a
+                    href={
+                      nextActionItem.classroomTask.externalUrl ||
+                      nextActionItem.classroomTask.alternateLink ||
+                      '#'
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <span>{nextActionItem.ctaLabel}</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : (
                   <button
-                    key={node.key}
                     type="button"
-                    onClick={() => setSelectedNodeKey(node.key)}
-                    className={`relative w-full text-left p-3.5 rounded-2xl border transition-colors ${
-                      isSelected
-                        ? 'bg-[#FFFDF8] border-[#1769AA] shadow-xs'
-                        : 'bg-[#FFFDF8]/85 border-[#E6DEC8]'
-                    }`}
+                    onClick={() => launchActivity(nextActionItem)}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0"
                   >
-                    <span
-                      className={`absolute -left-8 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center text-white shadow-xs ${
-                        node.completed ? 'bg-[#158D64]' : style.bgClass
-                      }`}
-                    >
-                      {node.completed ? (
-                        <CheckCircle2 className="w-4 h-4" />
-                      ) : (
-                        getKindIcon(node.kind, 'w-3.5 h-3.5')
-                      )}
-                    </span>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-[11px] font-bold ${style.textClass}`}>
-                        Chặng {idx + 1} · {style.label}
-                        {isRecommended && !node.completed ? ' · Gợi ý tiếp' : ''}
-                      </span>
-                      <span className="text-[11px] font-semibold text-[#64748B] tabular-nums">
-                        +{node.xpReward} XP
-                      </span>
-                    </div>
-                    <p className="mt-1 font-display text-sm font-bold text-[#182945] leading-snug">
-                      {node.title}
-                    </p>
+                    <span>{nextActionItem.ctaLabel}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
-                );
-              })}
-            </div>
+                )}
+              </div>
+            )}
+          </div>
 
-            {/* Desktop/Tablet Winding S-Curve Quest Map (>= 640px) */}
-            <div
-              className="hidden sm:block relative w-full overflow-hidden"
-              style={{ height: `${mapHeight}px` }}
-            >
-              <svg
-                viewBox={`0 0 ${SVG_WIDTH} ${mapHeight}`}
-                preserveAspectRatio="none"
-                aria-hidden="true"
-                className="absolute inset-0 w-full h-full pointer-events-none"
-              >
-                {/* Soft Trail Bed */}
-                {trailPoints.map((pt, idx) => {
-                  if (idx === trailPoints.length - 1) return null;
-                  const next = trailPoints[idx + 1];
-                  const midY = (pt.yPx + next.yPx) / 2;
-                  const d = `M ${pt.xSvg} ${pt.yPx} C ${pt.xSvg} ${midY}, ${next.xSvg} ${midY}, ${next.xSvg} ${next.yPx}`;
-                  const isPathLit = questNodes[idx].completed;
-                  return (
-                    <g key={`seg-${idx}`}>
-                      <path
-                        d={d}
-                        fill="none"
-                        stroke="#EFE8D8"
-                        strokeWidth="16"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d={d}
-                        fill="none"
-                        stroke={isPathLit ? '#158D64' : '#CBBFA4'}
-                        strokeWidth={isPathLit ? '4.5' : '3.5'}
-                        strokeLinecap="round"
-                        strokeDasharray={isPathLit ? undefined : '8 8'}
-                        className={isPathLit ? undefined : 'atelier-trail-march'}
-                      />
-                    </g>
-                  );
-                })}
-              </svg>
-
-              {questNodes.map((node, idx) => {
-                const pt = trailPoints[idx];
-                const style = KIND_STYLE[node.kind];
-                const isSelected = activeNode?.key === node.key;
-                const isRecommended = node.key === recommendedNodeKey;
-
-                const ringR = 30;
-                const ringC = 2 * Math.PI * ringR;
-                const ringOffset = ringC * (1 - node.progressPercent / 100);
+          {/* Unit-by-Unit Tracks: Offline Class -> Online Vocab Practice -> Online Worksheet/Test */}
+          {unitTracks.length > 0 && (
+            <div className="space-y-5">
+              {unitTracks.map((track, unitIdx) => {
+                const { lesson } = track;
+                const unitPercent =
+                  track.unitTotalSteps > 0
+                    ? Math.round((track.unitDoneCount / track.unitTotalSteps) * 100)
+                    : 0;
 
                 return (
-                  <div
-                    key={node.key}
-                    style={{
-                      left: `${pt.xPct}%`,
-                      top: `${pt.yPx}px`,
-                    }}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
+                  <section
+                    key={lesson.id}
+                    aria-label={lesson.title}
+                    className="rounded-2xl border border-[#E6DEC8] bg-[#FBF8F1] overflow-hidden"
                   >
-                    {/* Companion Mascot Marker beside next recommended station */}
-                    {isRecommended && (
-                      <div
-                        className={`hidden md:flex items-center gap-1 absolute top-1/2 -translate-y-1/2 pointer-events-none z-20 ${
-                          pt.xPct > 60 ? 'right-full mr-3 flex-row-reverse' : 'left-full ml-3'
-                        }`}
-                      >
-                        <div className="scale-75 origin-center drop-shadow-xs atelier-float">
-                          <CompanionMascot
-                            type={companion.companionType}
-                            level={companionStage.stage.level}
-                            mood={guidance.mood}
-                            size="sm"
+                    {/* Unit Header */}
+                    <div className="px-4 sm:px-5 py-3.5 bg-[#F6EFE0]/85 border-b border-[#E6DEC8] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold text-[#1769AA]">
+                          Chủ đề {unitIdx + 1} · {lesson.unitLabel || 'Buổi học trên lớp'}
+                          {lesson.status === 'draft' ? ' · Bản nháp' : ''}
+                        </p>
+                        <h4 className="mt-0.5 font-display text-base sm:text-lg font-bold text-[#182945] leading-snug">
+                          {lesson.title}
+                        </h4>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0">
+                        <div className="text-right tabular-nums">
+                          <p className="text-xs font-bold text-[#182945]">
+                            {track.unitDoneCount}/{track.unitTotalSteps} bước
+                          </p>
+                          <p className="text-[11px] text-[#64748B]">Tiến độ {unitPercent}%</p>
+                        </div>
+                        <div className="w-20 h-2 bg-[#E6DEC8] rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-[width] duration-300 ${
+                              unitPercent === 100 ? 'bg-[#158D64]' : 'bg-[#1769AA]'
+                            }`}
+                            style={{ width: `${unitPercent}%` }}
                           />
                         </div>
                       </div>
-                    )}
+                    </div>
 
-                    {/* Station Medallion Button */}
-                    <button
-                      type="button"
-                      onClick={() => setSelectedNodeKey(node.key)}
-                      onDoubleClick={() => launchNode(node)}
-                      aria-label={`Chặng ${idx + 1}: ${node.title}`}
-                      aria-pressed={isSelected}
-                      className={`group relative w-16 h-16 rounded-full flex items-center justify-center transition-transform duration-200 focus-visible:outline-none active:scale-95 ${
-                        isSelected
-                          ? 'scale-110 ring-4 ring-[#1769AA]/25'
-                          : 'hover:scale-110'
-                      }`}
-                    >
-                      {isRecommended && !node.completed && (
-                        <span
-                          aria-hidden="true"
-                          className="atelier-aura-pulse absolute inset-0 rounded-full border-2 border-[#1769AA]/60 pointer-events-none"
-                        />
-                      )}
-                      {/* Outer Progress SVG Ring */}
-                      <svg
-                        viewBox="0 0 68 68"
-                        className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none"
-                        aria-hidden="true"
-                      >
-                        <circle
-                          cx="34"
-                          cy="34"
-                          r={ringR}
-                          fill="#FFFDF8"
-                          stroke="#E6DEC8"
-                          strokeWidth="4"
-                        />
-                        {node.progressPercent > 0 && (
-                          <circle
-                            cx="34"
-                            cy="34"
-                            r={ringR}
-                            fill="none"
-                            stroke={node.completed ? '#158D64' : style.accentHex}
-                            strokeWidth="4"
-                            strokeLinecap="round"
-                            strokeDasharray={ringC}
-                            strokeDashoffset={ringOffset}
-                          />
-                        )}
-                      </svg>
+                    {/* 3-Step Hybrid Grid inside the Unit */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-[#E6DEC8]">
+                      {/* STEP 1: OFFLINE LESSON & VOCAB PREVIEW */}
+                      <div className="p-4 sm:p-5 flex flex-col justify-between gap-4 bg-[#FFFDF8]">
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1769AA]">
+                              <BookOpen className="w-4 h-4 shrink-0" />
+                              <span>1. Bài trên lớp (Offline)</span>
+                            </span>
+                            {track.lessonDone ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#158D64]">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Đã ôn (+20 XP)</span>
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-semibold text-[#64748B]">
+                                Chưa đọc
+                              </span>
+                            )}
+                          </div>
 
-                      {/* Medallion Core */}
-                      <span
-                        className={`relative z-10 w-11 h-11 rounded-full flex items-center justify-center text-white shadow-xs transition-colors ${
-                          node.completed ? 'bg-[#158D64]' : style.bgClass
-                        }`}
-                      >
-                        {node.completed ? (
-                          <CheckCircle2 className="w-5 h-5" />
-                        ) : (
-                          getKindIcon(node.kind, 'w-5 h-5')
-                        )}
-                      </span>
+                          <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                            {lesson.summary ||
+                              'Đọc lại tóm tắt kiến thức ngữ pháp và nghe phát âm từ mới cô đã dạy trên lớp.'}
+                          </p>
 
-                      {/* Star Seal or Station Number */}
-                      <span
-                        className={`absolute -top-1 -right-1 z-20 w-6 h-6 rounded-full border-2 border-[#FFFDF8] flex items-center justify-center text-[10px] font-extrabold tabular-nums ${
-                          node.completed
-                            ? 'bg-[#F59E0B] text-white'
-                            : 'bg-[#182945] text-white'
-                        }`}
-                      >
-                        {node.completed ? <Star className="w-3 h-3 fill-white" /> : idx + 1}
-                      </span>
-                    </button>
+                          {lesson.vocabItems.length > 0 && (
+                            <div className="pt-1 space-y-1.5">
+                              <p className="text-[11px] font-semibold text-[#64748B]">
+                                Nghe nhanh từ vựng ({lesson.vocabItems.length} từ):
+                              </p>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {lesson.vocabItems.slice(0, 4).map((word) => {
+                                  const isSpeaking = speakingWordId === word.id;
+                                  return (
+                                    <button
+                                      key={word.id}
+                                      type="button"
+                                      onClick={() => handleSpeakPreviewWord(word.id, word.en)}
+                                      className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border text-left transition-colors ${
+                                        isSpeaking
+                                          ? 'bg-[#E8F3FC] border-[#1769AA]/45 text-[#1769AA]'
+                                          : 'bg-[#FBF8F1] border-[#EAE2CF] hover:border-[#1769AA]/40 text-[#182945]'
+                                      }`}
+                                    >
+                                      <span className="min-w-0">
+                                        <span className="block text-xs font-bold truncate">
+                                          {word.en}
+                                        </span>
+                                        <span className="block text-[10px] text-[#64748B] truncate">
+                                          {word.vi}
+                                        </span>
+                                      </span>
+                                      <Volume2 className="w-3.5 h-3.5 shrink-0 text-[#1769AA]" />
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                        </div>
 
-                    {/* Station Label Plate */}
-                    <button
-                      type="button"
-                      onClick={() => setSelectedNodeKey(node.key)}
-                      className={`mt-1.5 px-2.5 py-1 rounded-xl border text-center max-w-[164px] transition-colors ${
-                        isSelected
-                          ? 'bg-[#FFFDF8] border-[#1769AA] shadow-xs'
-                          : 'bg-[#FFFDF8]/92 border-[#E6DEC8] hover:border-[#1769AA]/45'
-                      }`}
-                    >
-                      <p className="text-[11px] font-bold text-[#182945] truncate">
-                        {node.title}
-                      </p>
-                      <p className={`text-[10px] font-semibold truncate ${style.textClass}`}>
-                        {style.label} · +{node.xpReward} XP
-                      </p>
-                    </button>
-                  </div>
+                        <button
+                          type="button"
+                          onClick={() => onOpenLesson(lesson)}
+                          className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                            track.lessonDone
+                              ? 'bg-[#F3EDE0] hover:bg-[#EAE1CE] text-[#182945]'
+                              : 'bg-[#1769AA] hover:bg-[#12558B] text-white'
+                          }`}
+                        >
+                          <span>
+                            {track.lessonDone ? 'Đọc lại bài học' : 'Mở bài học (+20 XP)'}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {/* STEP 2: ONLINE VOCAB PRACTICE */}
+                      <div className="p-4 sm:p-5 flex flex-col justify-between gap-4 bg-[#FFFDF8]">
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#158D64]">
+                              <Keyboard className="w-4 h-4 shrink-0" />
+                              <span>2. Ôn luyện ở nhà (Online)</span>
+                            </span>
+                            {track.vocabTotal > 0 && (
+                              <span className="text-[11px] font-bold text-[#158D64] tabular-nums">
+                                {track.vocabMastered}/{track.vocabTotal} từ
+                              </span>
+                            )}
+                          </div>
+
+                          {track.practiceAssignments.length > 0 ? (
+                            <div className="space-y-3">
+                              {track.practiceAssignments.map((asg) => {
+                                const total = asg.items.length;
+                                const mastered = asg.items.filter((i) => masteryMap[i.id]).length;
+                                const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
+                                const done = total > 0 && mastered === total;
+                                const best = bestScores[asg.id] || 0;
+
+                                return (
+                                  <div
+                                    key={asg.id}
+                                    className="space-y-2 pb-3 border-b border-[#EAE2CF] last:border-b-0 last:pb-0"
+                                  >
+                                    <p className="text-xs sm:text-sm font-bold text-[#182945] leading-snug">
+                                      {asg.title}
+                                    </p>
+                                    <p className="text-xs text-[#64748B] tabular-nums">
+                                      {MODE_LABELS[asg.recommendedMode]} · Thuộc {mastered}/{total} ·
+                                      Cao nhất {best}
+                                    </p>
+                                    <div className="h-1.5 w-full bg-[#EFE8D8] rounded-full overflow-hidden">
+                                      <div
+                                        className="h-full rounded-full bg-[#158D64] transition-[width] duration-200"
+                                        style={{ width: `${pct}%` }}
+                                      />
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenAssignment(asg)}
+                                      className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                                        done
+                                          ? 'bg-[#F3EDE0] hover:bg-[#EAE1CE] text-[#182945]'
+                                          : 'bg-[#158D64] hover:bg-[#0F7652] text-white'
+                                      }`}
+                                    >
+                                      <span>
+                                        {done ? 'Ôn lại bài từ vựng' : 'Luyện từ ngay (+30 XP)'}
+                                      </span>
+                                      <ArrowRight className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : lesson.vocabItems.length > 0 && onPracticeLessonVocab ? (
+                            <div className="space-y-3">
+                              <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                                Luyện thuộc mặt chữ và nghe chính tả {lesson.vocabItems.length} từ
+                                vựng của bài học này trước khi làm bài kiểm tra.
+                              </p>
+                              <div className="h-1.5 w-full bg-[#EFE8D8] rounded-full overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-[#158D64] transition-[width] duration-200"
+                                  style={{
+                                    width: `${
+                                      track.vocabTotal > 0
+                                        ? Math.round((track.vocabMastered / track.vocabTotal) * 100)
+                                        : 0
+                                    }%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="text-xs text-[#64748B] leading-relaxed">
+                              Mở bài giảng để xem chi tiết nội dung ghi chú buổi học trên lớp.
+                            </p>
+                          )}
+                        </div>
+
+                        {track.practiceAssignments.length === 0 &&
+                          lesson.vocabItems.length > 0 &&
+                          onPracticeLessonVocab && (
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                type="button"
+                                onClick={() => onPracticeLessonVocab(lesson, 'typing')}
+                                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-white bg-[#158D64] hover:bg-[#0F7652] rounded-xl transition-colors whitespace-nowrap"
+                              >
+                                <Keyboard className="w-3.5 h-3.5 shrink-0" />
+                                <span>Luyện gõ từ</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onPracticeLessonVocab(lesson, 'dictation')}
+                                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap"
+                              >
+                                <Headphones className="w-3.5 h-3.5 text-[#1769AA] shrink-0" />
+                                <span>Nghe chép</span>
+                              </button>
+                            </div>
+                          )}
+                      </div>
+
+                      {/* STEP 3: ONLINE TESTING & GRADING */}
+                      <div className="p-4 sm:p-5 flex flex-col justify-between gap-4 bg-[#FFFDF8]">
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B45309]">
+                              <FileText className="w-4 h-4 shrink-0" />
+                              <span>3. Kiểm tra &amp; Nộp bài (Online)</span>
+                            </span>
+                          </div>
+
+                          {track.unitWorksheets.length === 0 && track.testAssignments.length === 0 ? (
+                            <p className="text-xs text-[#64748B] leading-relaxed">
+                              Chưa có Worksheet riêng gắn vào bài này. Xem mục Kiểm tra tổng hợp bên
+                              dưới nếu cô đã giao bài.
+                            </p>
+                          ) : (
+                            <div className="space-y-3.5">
+                              {track.unitWorksheets.map((ws) => {
+                                const sub = worksheetSubmissions[ws.id];
+                                const done = Boolean(sub);
+                                return (
+                                  <div
+                                    key={ws.id}
+                                    className="space-y-2 pb-3 border-b border-[#EAE2CF] last:border-b-0 last:pb-0"
+                                  >
+                                    <p className="text-xs sm:text-sm font-bold text-[#182945] leading-snug">
+                                      {ws.title}
+                                    </p>
+                                    <p className="text-xs text-[#64748B] tabular-nums">
+                                      {ws.questions.length} câu · {ws.totalPoints} điểm
+                                      {ws.dueDate ? ` · Hạn ${ws.dueDate}` : ''}
+                                    </p>
+
+                                    {sub && (
+                                      <div className="rounded-xl bg-[#E7F7EF] border border-[#158D64]/30 px-3 py-2 space-y-0.5">
+                                        <p className="text-xs font-bold text-[#0F694A] tabular-nums">
+                                          {sub.status === 'reviewed'
+                                            ? `Cô đã chấm: ${sub.score}/${sub.maxScore} điểm`
+                                            : `Đã nộp: ${sub.score}/${sub.maxScore} điểm`}
+                                        </p>
+                                        {sub.teacherFeedback && (
+                                          <p className="text-[11px] text-[#182945] leading-snug">
+                                            Nhận xét: {sub.teacherFeedback}
+                                          </p>
+                                        )}
+                                      </div>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenWorksheet(ws)}
+                                      className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                                        done
+                                          ? 'bg-[#F3EDE0] hover:bg-[#EAE1CE] text-[#182945]'
+                                          : 'bg-[#D97706] hover:bg-[#B45309] text-white'
+                                      }`}
+                                    >
+                                      <span>
+                                        {done ? 'Xem điểm / Làm lại' : 'Làm Worksheet (+35 XP)'}
+                                      </span>
+                                      <ArrowRight className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                );
+                              })}
+
+                              {track.testAssignments.map((asg) => {
+                                const total = asg.items.length;
+                                const mastered = asg.items.filter((i) => masteryMap[i.id]).length;
+                                const done = total > 0 && mastered === total;
+                                const best = bestScores[asg.id] || 0;
+                                return (
+                                  <div
+                                    key={asg.id}
+                                    className="space-y-2 pb-3 border-b border-[#EAE2CF] last:border-b-0 last:pb-0"
+                                  >
+                                    <p className="text-xs sm:text-sm font-bold text-[#182945] leading-snug">
+                                      {asg.title}
+                                    </p>
+                                    <p className="text-xs text-[#64748B] tabular-nums">
+                                      Chính tả · {mastered}/{total} từ · Cao nhất {best}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenAssignment(asg)}
+                                      className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                                        done
+                                          ? 'bg-[#F3EDE0] hover:bg-[#EAE1CE] text-[#182945]'
+                                          : 'bg-[#D97706] hover:bg-[#B45309] text-white'
+                                      }`}
+                                    >
+                                      <span>
+                                        {done ? 'Làm lại bài kiểm tra' : 'Vào kiểm tra (+30 XP)'}
+                                      </span>
+                                      <ArrowRight className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </section>
                 );
               })}
             </div>
-          </div>
+          )}
 
-          {/* Right: Sticky Active Station Preview & Launch Card */}
-          {activeNode && (
-            <div
-              key={activeNode.key}
-              className="atelier-card-enter lg:col-span-5 lg:sticky lg:top-6 bg-[#FBF8F1] border border-[#E6DEC8] rounded-3xl overflow-hidden flex flex-col justify-between shadow-xs"
-            >
-              {/* Illustrated Station Cover */}
-              <div className="relative h-40 overflow-hidden bg-[#EFE8D8]">
-                <img
-                  src={KIND_STYLE[activeNode.kind].artwork}
-                  alt={KIND_STYLE[activeNode.kind].label}
-                  className="w-full h-full object-cover object-center"
-                />
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-[#182945]/75 via-[#182945]/25 to-transparent"
-                />
-                <div className="absolute inset-x-0 bottom-0 p-4 text-white flex items-end justify-between gap-2">
-                  <div>
-                    <p className="text-[11px] font-semibold text-white/90 tabular-nums">
-                      Chặng {activeIndex + 1} / {questNodes.length} ·{' '}
-                      {KIND_STYLE[activeNode.kind].label}
-                    </p>
-                    <h4 className="font-display text-lg font-extrabold leading-snug text-white">
-                      {activeNode.title}
-                    </h4>
-                  </div>
-                  <span
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white ${
-                      activeNode.completed
-                        ? 'bg-[#158D64]'
-                        : KIND_STYLE[activeNode.kind].bgClass
-                    }`}
-                  >
-                    {activeNode.completed ? (
-                      <CheckCircle2 className="w-5 h-5" />
-                    ) : (
-                      getKindIcon(activeNode.kind, 'w-5 h-5')
-                    )}
-                  </span>
-                </div>
+          {/* Class-wide Comprehensive Tests & Standalone Practice */}
+          {hasClassWideTests && (
+            <section className="space-y-3 pt-2 border-t border-[#EAE2CF]">
+              <div>
+                <p className="text-xs font-bold text-[#6D28D9]">
+                  Chặng Tổng ôn &amp; Kiểm tra toàn lớp
+                </p>
+                <p className="text-xs text-[#64748B] mt-0.5">
+                  Các bài kiểm tra tổng hợp từ nhiều buổi học trong lớp (Part 1 chính tả, Part 2 vận
+                  dụng và bài tập mở rộng).
+                </p>
               </div>
 
-              {/* Preview Body */}
-              <div className="p-5 space-y-4">
-                <p className="text-xs font-medium text-[#64748B] tabular-nums">
-                  {activeNode.meta}
-                </p>
-
-                <p className="text-sm text-[#334155] leading-relaxed">
-                  {activeNode.subtitle}
-                </p>
-
-                {/* Preview Vocab Words (for Lesson / Assignment) */}
-                {activeNode.lesson && activeNode.lesson.vocabItems.length > 0 && (
-                  <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-3.5">
-                    <p className="text-[11px] font-bold text-[#475569] mb-2">
-                      Từ vựng trọng tâm trong bài:
-                    </p>
-                    <div className="grid grid-cols-2 gap-2">
-                      {activeNode.lesson.vocabItems.slice(0, 4).map((word) => (
-                        <div
-                          key={word.id}
-                          className="bg-[#FBF8F1] border border-[#EAE2CF] rounded-xl px-2.5 py-1.5"
-                        >
-                          <p className="text-xs font-bold text-[#182945] truncate">{word.en}</p>
-                          <p className="text-[11px] text-[#64748B] truncate">{word.vi}</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {standalonePracticeAssignments.map((asg) => {
+                  const total = asg.items.length;
+                  const mastered = asg.items.filter((i) => masteryMap[i.id]).length;
+                  const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
+                  const done = total > 0 && mastered === total;
+                  return (
+                    <article
+                      key={asg.id}
+                      className="rounded-2xl border border-[#E6DEC8] bg-[#FBF8F1] p-4 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold text-[#158D64]">
+                          Ôn luyện Online · {MODE_LABELS[asg.recommendedMode]} · {total} từ
+                        </p>
+                        <h5 className="font-display text-sm sm:text-base font-bold text-[#182945] leading-snug">
+                          {asg.title}
+                        </h5>
+                        <p className="text-xs text-[#475569] line-clamp-2">{asg.subtitle}</p>
+                        <div className="pt-1">
+                          <div className="h-1.5 w-full bg-[#EFE8D8] rounded-full overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#158D64]"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {activeNode.assignment && activeNode.assignment.items.length > 0 && (
-                  <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-3.5 space-y-2.5">
-                    <div className="flex items-center justify-between text-xs tabular-nums">
-                      <span className="font-semibold text-[#475569]">
-                        Thuộc {activeNode.masteredCount}/{activeNode.totalCount} từ · Cao nhất{' '}
-                        {activeNode.bestScore}
-                      </span>
-                      <span className="font-bold text-[#158D64]">
-                        {activeNode.progressPercent}%
-                      </span>
-                    </div>
-                    <div className="h-2 w-full bg-[#EFE8D8] rounded-full overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-[#158D64] transition-[width] duration-200"
-                        style={{ width: `${activeNode.progressPercent}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {activeNode.submission && (
-                  <div className="bg-[#E7F7EF] border border-[#158D64]/30 rounded-2xl p-3.5 space-y-1">
-                    <p className="text-xs font-bold text-[#0F694A] tabular-nums">
-                      {activeNode.submission.status === 'reviewed'
-                        ? `Cô giáo đã chấm: ${activeNode.submission.score}/${activeNode.submission.maxScore} điểm`
-                        : `Đã nộp bài: ${activeNode.submission.score}/${activeNode.submission.maxScore} điểm`}
-                    </p>
-                    {activeNode.submission.teacherFeedback && (
-                      <p className="text-xs text-[#182945] leading-relaxed">
-                        Nhận xét của cô: {activeNode.submission.teacherFeedback}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {(activeNode.kind === 'review-p1' || activeNode.kind === 'review-p2') &&
-                  onOpenReview && (
-                    <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-3.5 flex items-center justify-between gap-3">
-                      <p className="text-xs text-[#475569]">
-                        Cần xem lại ghi chú của cô trước khi làm?
-                      </p>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => onOpenReview('boards', inferredClassLevel)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1769AA] hover:underline whitespace-nowrap shrink-0"
+                        onClick={() => onOpenAssignment(asg)}
+                        className={`w-full px-4 py-2.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                          done
+                            ? 'bg-[#FFFDF8] border border-[#D8CEB8] text-[#182945]'
+                            : 'bg-[#158D64] hover:bg-[#0F7652] text-white'
+                        }`}
                       >
-                        <Images className="w-3.5 h-3.5" />
-                        <span>Mở 19 ảnh bảng</span>
+                        {done ? 'Ôn lại bài tập' : 'Luyện từ ngay (+30 XP)'}
                       </button>
-                    </div>
-                  )}
+                    </article>
+                  );
+                })}
 
-                <div className="pt-1 flex items-center justify-between gap-3">
-                  <p className="text-xs font-semibold text-[#D97706] tabular-nums">
-                    Thưởng chặng: +{activeNode.xpReward} XP
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => launchNode(activeNode)}
-                    className={`flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 text-xs sm:text-sm font-semibold text-white rounded-xl transition-colors whitespace-nowrap ${
-                      activeNode.completed
-                        ? 'bg-[#158D64] hover:bg-[#0F7652]'
-                        : `${KIND_STYLE[activeNode.kind].bgClass} hover:opacity-95`
-                    }`}
-                  >
-                    <span>{getCtaLabel(activeNode)}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
+                {standaloneTests.map((asg) => {
+                  const total = asg.items.length;
+                  const mastered = asg.items.filter((i) => masteryMap[i.id]).length;
+                  const done = total > 0 && mastered === total;
+                  const best = bestScores[asg.id] || 0;
+                  return (
+                    <article
+                      key={asg.id}
+                      className="rounded-2xl border border-[#E6DEC8] bg-[#FBF8F1] p-4 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold text-[#6D28D9] tabular-nums">
+                          Kiểm tra Online · {total} từ · Cao nhất {best}
+                        </p>
+                        <h5 className="font-display text-sm sm:text-base font-bold text-[#182945] leading-snug">
+                          {asg.title}
+                        </h5>
+                        <p className="text-xs text-[#475569] line-clamp-2">
+                          {asg.subtitle || 'Nghe và gõ chính tả theo gợi ý 2 chữ cái đầu.'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onOpenAssignment(asg)}
+                        className={`w-full px-4 py-2.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                          done
+                            ? 'bg-[#FFFDF8] border border-[#D8CEB8] text-[#182945]'
+                            : 'bg-[#6D28D9] hover:bg-[#5B21B6] text-white'
+                        }`}
+                      >
+                        {done ? 'Làm lại bài kiểm tra' : 'Vào kiểm tra ngay (+30 XP)'}
+                      </button>
+                    </article>
+                  );
+                })}
+
+                {standaloneWorksheets.map((ws) => {
+                  const sub = worksheetSubmissions[ws.id];
+                  const done = Boolean(sub);
+                  return (
+                    <article
+                      key={ws.id}
+                      className="rounded-2xl border border-[#E6DEC8] bg-[#FBF8F1] p-4 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold text-[#B45309] tabular-nums">
+                          Kiểm tra Online · {ws.questions.length} câu · {ws.totalPoints} điểm
+                        </p>
+                        <h5 className="font-display text-sm sm:text-base font-bold text-[#182945] leading-snug">
+                          {ws.title}
+                        </h5>
+                        <p className="text-xs text-[#475569] line-clamp-2">
+                          {ws.instructions || 'Hoàn thành các câu hỏi rồi bấm Nộp bài để nhận điểm.'}
+                        </p>
+                        {sub && (
+                          <p className="text-xs font-bold text-[#0F694A] tabular-nums">
+                            Đã nộp: {sub.score}/{sub.maxScore} điểm
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onOpenWorksheet(ws)}
+                        className={`w-full px-4 py-2.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                          done
+                            ? 'bg-[#FFFDF8] border border-[#D8CEB8] text-[#182945]'
+                            : 'bg-[#D97706] hover:bg-[#B45309] text-white'
+                        }`}
+                      >
+                        {done ? 'Xem điểm / Làm lại' : 'Làm bài kiểm tra (+35 XP)'}
+                      </button>
+                    </article>
+                  );
+                })}
+
+                {showFallbackReviewPart1 && onOpenReview && (
+                  <article className="rounded-2xl border border-[#E6DEC8] bg-[#FBF8F1] p-4 flex flex-col justify-between gap-3">
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-bold text-[#6D28D9]">
+                        Kiểm tra Online · Phiếu Lớp {inferredClassLevel}
+                      </p>
+                      <h5 className="font-display text-sm sm:text-base font-bold text-[#182945] leading-snug">
+                        Part 1 · Chính tả 2 chữ đầu
+                      </h5>
+                      <p className="text-xs text-[#475569] line-clamp-2">
+                        Nghe phát âm và điền từ vựng theo gợi ý 2 chữ cái đầu chuẩn cấu trúc kiểm
+                        tra trên lớp.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpenReview('part1', inferredClassLevel, classInfo.id)}
+                      className="w-full px-4 py-2.5 text-xs font-semibold text-white bg-[#6D28D9] hover:bg-[#5B21B6] rounded-xl transition-colors whitespace-nowrap"
+                    >
+                      Làm Part 1 (+25 XP)
+                    </button>
+                  </article>
+                )}
+
+                {showFallbackReviewPart2 && onOpenReview && (
+                  <article className="rounded-2xl border border-[#E6DEC8] bg-[#FBF8F1] p-4 flex flex-col justify-between gap-3">
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-bold text-[#0F766E]">
+                        Kiểm tra Online · Có bản in A4
+                      </p>
+                      <h5 className="font-display text-sm sm:text-base font-bold text-[#182945] leading-snug">
+                        Part 2 · Vận dụng tổng hợp (A–E)
+                      </h5>
+                      <p className="text-xs text-[#475569] line-clamp-2">
+                        Ôn động từ V2, cặp từ đồng/trái nghĩa, điền đoạn văn, trắc nghiệm &amp; dịch
+                        câu.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpenReview('part2', inferredClassLevel, classInfo.id)}
+                      className="w-full px-4 py-2.5 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-xl transition-colors whitespace-nowrap"
+                    >
+                      Làm Part 2 (+35 XP)
+                    </button>
+                  </article>
+                )}
+
+                {unmatchedClassroomTasks.map((task) => {
+                  const done =
+                    task.submissionState === 'TURNED_IN' || task.submissionState === 'RETURNED';
+                  return (
+                    <article
+                      key={`${task.courseId}-${task.courseWorkId}`}
+                      className="rounded-2xl border border-[#E6DEC8] bg-[#FBF8F1] p-4 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold text-[#1769AA]">{task.courseName}</p>
+                        <h5 className="font-display text-sm sm:text-base font-bold text-[#182945] leading-snug">
+                          {task.title}
+                        </h5>
+                        <p className="text-xs text-[#475569]">
+                          {done ? 'Đã hoàn thành' : 'Chưa nộp'}
+                          {task.dueDateLabel ? ` · Hạn ${task.dueDateLabel}` : ''}
+                        </p>
+                      </div>
+                      {task.internalUrl && onOpenAppUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenAppUrl(task.internalUrl!)}
+                          className="w-full px-4 py-2.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap"
+                        >
+                          {done ? 'Xem lại bài tập' : 'Mở bài tập ngay'}
+                        </button>
+                      ) : (
+                        <a
+                          href={task.externalUrl || task.alternateLink || '#'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap"
+                        >
+                          <span>{done ? 'Xem lại bài tập' : 'Mở bài tập ngay'}</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
-            </div>
+            </section>
           )}
         </div>
       ) : (
-        /* Detailed List Mode (all stations scannable as visual illustrated cards) */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {questNodes.map((node, idx) => {
-            const style = KIND_STYLE[node.kind];
-            return (
-              <article
-                key={node.key}
-                className="bg-[#FBF8F1] border border-[#E6DEC8] rounded-2xl overflow-hidden flex flex-col justify-between transition-[transform,border-color] duration-150 hover:-translate-y-0.5 hover:border-[#1769AA]/45"
-              >
-                <div className="relative h-24 overflow-hidden bg-[#EFE8D8]">
-                  <img
-                    src={style.artwork}
-                    alt={style.label}
-                    className="w-full h-full object-cover object-center"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-t from-[#182945]/70 via-transparent to-transparent"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 px-4 py-2 flex items-center justify-between text-white">
-                    <span className="text-[11px] font-bold tabular-nums">
-                      Chặng {idx + 1} · {style.label}
-                    </span>
-                    <span className="text-[11px] font-bold tabular-nums">
-                      +{node.xpReward} XP
-                    </span>
-                  </div>
+        /* Compact Scannable List Mode */
+        <div className="divide-y divide-[#EAE2CF] border border-[#E6DEC8] rounded-2xl overflow-hidden bg-[#FBF8F1]">
+          {allActivities.map((item) => (
+            <div
+              key={item.key}
+              className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FFFDF8] hover:bg-[#FBF8F1] transition-colors"
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                  <span
+                    className={
+                      item.phase === 'offline'
+                        ? 'text-[#1769AA]'
+                        : item.phase === 'practice'
+                        ? 'text-[#158D64]'
+                        : 'text-[#B45309]'
+                    }
+                  >
+                    {item.phaseLabel}
+                  </span>
+                  <span className="text-[#94A3B8]">·</span>
+                  <span className="text-[#64748B] tabular-nums">{item.meta}</span>
                 </div>
+                <h4 className="font-display text-sm sm:text-base font-bold text-[#182945]">
+                  {item.title}
+                </h4>
+                <p className="text-xs text-[#475569]">{item.subtitle}</p>
+                {item.submission && (
+                  <p className="text-xs font-bold text-[#0F694A] tabular-nums">
+                    Điểm: {item.submission.score}/{item.submission.maxScore}
+                    {item.submission.teacherFeedback
+                      ? ` · Nhận xét: ${item.submission.teacherFeedback}`
+                      : ''}
+                  </p>
+                )}
+              </div>
 
-                <div className="p-4 flex-1 flex flex-col justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-medium text-[#64748B] tabular-nums">{node.meta}</p>
-                    <h4 className="mt-1 font-display text-base font-bold text-[#182945] leading-snug">
-                      {node.title}
-                    </h4>
-                    <p className="mt-1 text-xs text-[#475569] line-clamp-2 leading-relaxed">
-                      {node.subtitle}
-                    </p>
-                  </div>
-
-                  <div className="space-y-3">
-                    {node.kind === 'assignment' ? (
-                      <div>
-                        <div className="flex items-center justify-between text-xs tabular-nums text-[#64748B]">
-                          <span>
-                            Thuộc {node.masteredCount}/{node.totalCount} từ
-                          </span>
-                          <span className="font-bold text-[#158D64]">{node.progressPercent}%</span>
-                        </div>
-                        <div className="mt-1.5 h-2 w-full bg-[#EFE8D8] rounded-full overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[#158D64]"
-                            style={{ width: `${node.progressPercent}%` }}
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <p
-                        className={`text-xs font-semibold inline-flex items-center gap-1.5 ${
-                          node.completed ? 'text-[#158D64]' : style.textClass
-                        }`}
-                      >
-                        {node.completed ? (
-                          <>
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                            <span>
-                              {node.submission
-                                ? `Đã nộp · ${node.submission.score}/${node.submission.maxScore} điểm`
-                                : 'Đã hoàn thành'}
-                            </span>
-                          </>
-                        ) : (
-                          <span>Chưa hoàn thành</span>
-                        )}
-                      </p>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => launchNode(node)}
-                      className={`w-full px-4 py-2.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
-                        node.completed
-                          ? 'bg-[#FFFDF8] text-[#182945] border border-[#D8CEB8] hover:border-[#1769AA]/45'
-                          : `${style.bgClass} text-white hover:opacity-95`
-                      }`}
-                    >
-                      {getCtaLabel(node)}
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+              <div className="flex items-center gap-3 shrink-0 self-start sm:self-center">
+                {item.completed && (
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-[#158D64] whitespace-nowrap">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Xong</span>
+                  </span>
+                )}
+                {item.classroomTask && !(item.classroomTask.internalUrl && onOpenAppUrl) ? (
+                  <a
+                    href={
+                      item.classroomTask.externalUrl || item.classroomTask.alternateLink || '#'
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap"
+                  >
+                    <span>{item.ctaLabel}</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => launchActivity(item)}
+                    className={`px-4 py-2 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                      item.completed
+                        ? 'bg-[#F3EDE0] hover:bg-[#EAE1CE] text-[#182945]'
+                        : item.phase === 'offline'
+                        ? 'bg-[#1769AA] hover:bg-[#12558B] text-white'
+                        : item.phase === 'practice'
+                        ? 'bg-[#158D64] hover:bg-[#0F7652] text-white'
+                        : 'bg-[#D97706] hover:bg-[#B45309] text-white'
+                    }`}
+                  >
+                    {item.ctaLabel}
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

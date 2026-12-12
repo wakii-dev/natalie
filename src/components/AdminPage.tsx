@@ -6,15 +6,16 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  GraduationCap,
   Images,
   Layers,
   LayoutGrid,
   Lock,
-  LogIn,
   LogOut,
   Pencil,
   Plus,
   Printer,
+  Settings,
   ShieldCheck,
   Trash2,
   Users,
@@ -42,8 +43,18 @@ import { TeacherClassesPanel } from './TeacherClassesPanel';
 import { TeacherCurriculumFlowPanel } from './TeacherCurriculumFlowPanel';
 import { LessonPanelAction, TeacherLessonsPanel } from './TeacherLessonsPanel';
 import { TeacherWorksheetsPanel, WorksheetPanelAction } from './TeacherWorksheetsPanel';
+import { GoogleClassroomHub } from './GoogleClassroomHub';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
-type AdminTab = 'overview' | 'classes' | 'lessons' | 'worksheets' | 'assignments' | 'roles';
+type AdminTab =
+  | 'overview'
+  | 'classes'
+  | 'classroom'
+  | 'lessons'
+  | 'worksheets'
+  | 'assignments'
+  | 'roles'
+  | 'settings';
 
 interface AdminPageProps {
   builtInDecks: VocabDeck[];
@@ -71,8 +82,14 @@ interface AdminPageProps {
   onOpenAssignment: (assignment: TeacherAssignment) => void;
   onOpenLesson: (lesson: ClassLesson) => void;
   onOpenWorksheet: (worksheet: ClassWorksheet) => void;
-  onOpenReview?: (tab?: 'full' | 'part1' | 'part2' | 'boards', classLevel?: 'A' | 'B') => void;
+  onOpenReview?: (
+    tab?: 'full' | 'part1' | 'part2' | 'boards',
+    classLevel?: 'A' | 'B',
+    classId?: string
+  ) => void;
   onGoHome: () => void;
+  classroomEnabled?: boolean;
+  onToggleClassroomEnabled?: (enabled: boolean) => Promise<void>;
 }
 
 const SAMPLE_PAIRS = `Phòng khách | living room | n | /ˈlɪvɪŋ ruːm/ | My family watches TV in the living room. | Gia đình tôi xem TV trong phòng khách.
@@ -97,6 +114,11 @@ const TAB_META: Record<AdminTab, { label: string; title: string; subtitle: strin
     title: 'Quản lý Lớp học & Sĩ số Học viên',
     subtitle: 'Mở lớp mới, cấp mã mời học viên và theo dõi trạng thái ghi danh từng lớp.',
   },
+  classroom: {
+    label: 'Google Classroom',
+    title: 'Đồng bộ & Quản lý Google Classroom',
+    subtitle: 'Quản lý lớp Google Classroom, giao bài tập từ vựng kèm link luyện tập, đăng thông báo và chấm bài.',
+  },
   lessons: {
     label: 'Giáo án Lesson',
     title: 'Thư viện Giáo án Lesson theo lớp',
@@ -116,6 +138,11 @@ const TAB_META: Record<AdminTab, { label: string; title: string; subtitle: strin
     label: 'Phân quyền Trợ giảng',
     title: 'Phân quyền Giáo viên & Trợ giảng',
     subtitle: 'Cấp quyền quản lý lớp học cho giáo viên phụ trách hoặc trợ giảng trung tâm.',
+  },
+  settings: {
+    label: 'Cài đặt',
+    title: 'Cài đặt & Tích hợp hệ thống',
+    subtitle: 'Bật hoặc tắt kết nối Google Classroom trên toàn Cổng Giáo viên và Cổng Học viên.',
   },
 };
 
@@ -191,6 +218,8 @@ export function AdminPage({
   onOpenWorksheet,
   onOpenReview,
   onGoHome,
+  classroomEnabled = false,
+  onToggleClassroomEnabled,
 }: AdminPageProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [classes, setClasses] = useState<Classroom[]>([]);
@@ -200,6 +229,12 @@ export function AdminPage({
   const [lessonPanelAction, setLessonPanelAction] = useState<LessonPanelAction | null>(null);
   const [worksheetPanelAction, setWorksheetPanelAction] =
     useState<WorksheetPanelAction | null>(null);
+  const [prefillClassroomAssignment, setPrefillClassroomAssignment] =
+    useState<TeacherAssignment | null>(null);
+  const [prefillClassroomBundle, setPrefillClassroomBundle] = useState<{
+    classId: string;
+    lessonId: string;
+  } | null>(null);
 
   const [assignmentView, setAssignmentView] = useState<'list' | 'editor'>('list');
   const [assignmentClassFilter, setAssignmentClassFilter] = useState<string>('selected');
@@ -232,8 +267,22 @@ export function AdminPage({
   const [coTeacherName, setCoTeacherName] = useState('');
   const [roleFeedback, setRoleFeedback] = useState<string | null>(null);
   const [roleBusy, setRoleBusy] = useState(false);
+  const [togglingClassroom, setTogglingClassroom] = useState(false);
+  const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
 
   const activeClass = classes.find((c) => c.id === selectedClassId) || classes[0] || null;
+  const isLegacyBoardReviewClass = useMemo(() => {
+    if (!activeClass) return true;
+    const text = `${activeClass.name} ${activeClass.gradeLevel || ''} ${activeClass.description || ''}`.toLowerCase();
+    return (
+      text.includes('prepare 3') ||
+      text.includes('lớp a') ||
+      text.includes('lớp b') ||
+      text.includes('unit 1') ||
+      text.includes('unit 2') ||
+      text.includes('unit 4')
+    );
+  }, [activeClass]);
 
   const refreshClasses = async () => {
     try {
@@ -270,6 +319,12 @@ export function AdminPage({
         .catch((err) => console.error(err));
     }
   }, [user, role, activeTab]);
+
+  useEffect(() => {
+    if (!classroomEnabled && activeTab === 'classroom') {
+      setActiveTab('overview');
+    }
+  }, [classroomEnabled, activeTab]);
 
   useEffect(() => {
     if (
@@ -570,15 +625,11 @@ export function AdminPage({
               Vui lòng đăng nhập bằng tài khoản Google của giáo viên hoặc trợ giảng trung tâm để quản lý lớp học, giáo án Lesson, phiếu Worksheet và chấm bài.
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
+              <GoogleSignInButton
                 onClick={onSignIn}
                 disabled={authLoading}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-60"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>{authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}</span>
-              </button>
+                label={authLoading ? 'Đang kết nối...' : 'Sign in with Google'}
+              />
               <button
                 type="button"
                 onClick={onGoHome}
@@ -652,10 +703,14 @@ export function AdminPage({
   const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutGrid }> = [
     { id: 'overview', label: 'Lộ trình Giảng dạy', icon: LayoutGrid },
     { id: 'classes', label: 'Lớp học & Học viên', icon: Users },
+    ...(classroomEnabled
+      ? [{ id: 'classroom' as const, label: 'Google Classroom', icon: GraduationCap }]
+      : []),
     { id: 'lessons', label: 'Giáo án Lesson', icon: BookOpen },
     { id: 'worksheets', label: 'Phiếu Worksheet', icon: FileText },
     { id: 'assignments', label: 'Bài tập Từ vựng', icon: Layers },
     { id: 'roles', label: 'Phân quyền Trợ giảng', icon: ShieldCheck },
+    { id: 'settings', label: 'Cài đặt', icon: Settings },
   ];
 
   const handleSelectTab = (tab: AdminTab) => {
@@ -768,24 +823,26 @@ export function AdminPage({
           {onOpenReview && (
             <div className="pt-3 border-t border-slate-200 space-y-1.5">
               <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Học liệu Flyers Part 1–2
+                Học liệu {activeClass ? activeClass.name : 'Part 1–2'}
               </p>
               <button
                 type="button"
-                onClick={() => onOpenReview('full')}
+                onClick={() => onOpenReview('full', undefined, activeClass?.id)}
                 className="w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 rounded-lg transition-colors whitespace-nowrap text-left"
               >
                 <Printer className="w-4 h-4 shrink-0 text-[#1769AA]" />
                 <span>Phiếu Part 1–2 &amp; In A4</span>
               </button>
-              <button
-                type="button"
-                onClick={() => onOpenReview('boards')}
-                className="w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 rounded-lg transition-colors whitespace-nowrap text-left"
-              >
-                <Images className="w-4 h-4 shrink-0 text-emerald-700" />
-                <span>Ảnh bảng lớp (19)</span>
-              </button>
+              {isLegacyBoardReviewClass && (
+                <button
+                  type="button"
+                  onClick={() => onOpenReview('boards', undefined, activeClass?.id)}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 rounded-lg transition-colors whitespace-nowrap text-left"
+                >
+                  <Images className="w-4 h-4 shrink-0 text-emerald-700" />
+                  <span>Ảnh bảng lớp (19)</span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -870,20 +927,22 @@ export function AdminPage({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => onOpenReview('full')}
+                  onClick={() => onOpenReview('full', undefined, activeClass?.id)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Phiếu Part 1–2 &amp; In A4</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenReview('boards')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Images className="w-3.5 h-3.5" />
-                  <span>Ảnh bảng lớp (19)</span>
-                </button>
+                {isLegacyBoardReviewClass && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenReview('boards', undefined, activeClass?.id)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Images className="w-3.5 h-3.5" />
+                    <span>Ảnh bảng lớp (19)</span>
+                  </button>
+                )}
               </div>
             )}
             <div className="text-right">
@@ -912,7 +971,14 @@ export function AdminPage({
               assignments={assignments}
               refreshSignal={flowRefreshSignal}
               onSelectClass={setSelectedClassId}
-              onRefreshTeacherData={onRefreshTeacherData}
+              onRefreshTeacherData={async (classesOverride) => {
+                if (classesOverride) {
+                  setClasses(classesOverride);
+                  await onRefreshTeacherData(classesOverride);
+                } else {
+                  await refreshClasses();
+                }
+              }}
               onGoToClasses={() => setActiveTab('classes')}
               onCreateLesson={() => {
                 setLessonPanelAction({ type: 'create' });
@@ -944,6 +1010,15 @@ export function AdminPage({
               }}
               onEditAssignment={startEditAssignment}
               onOpenReview={onOpenReview}
+              onPushLessonToClassroom={
+                classroomEnabled
+                  ? (lesson) => {
+                      setSelectedClassId(lesson.classId);
+                      setPrefillClassroomBundle({ classId: lesson.classId, lessonId: lesson.id });
+                      setActiveTab('classroom');
+                    }
+                  : undefined
+              }
             />
           )}
 
@@ -961,6 +1036,22 @@ export function AdminPage({
                 }
                 setActiveTab(tab);
               }}
+            />
+          )}
+
+          {activeTab === 'classroom' && classroomEnabled && (
+            <GoogleClassroomHub
+              variant="teacher"
+              user={user}
+              builtInDecks={builtInDecks}
+              appAssignments={assignments}
+              appClasses={classes}
+              selectedAppClassId={selectedClassId}
+              onRefreshAppClasses={refreshClasses}
+              prefillAssignment={prefillClassroomAssignment}
+              onConsumePrefillAssignment={() => setPrefillClassroomAssignment(null)}
+              prefillLessonBundle={prefillClassroomBundle}
+              onConsumePrefillLessonBundle={() => setPrefillClassroomBundle(null)}
             />
           )}
 
@@ -1192,6 +1283,21 @@ export function AdminPage({
                                       </>
                                     )}
                                   </button>
+
+                                  {classroomEnabled && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setPrefillClassroomAssignment(assignment);
+                                        setActiveTab('classroom');
+                                      }}
+                                      title="Đăng bài tập này lên Google Classroom"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                                    >
+                                      <GraduationCap className="w-3.5 h-3.5" />
+                                      Classroom
+                                    </button>
+                                  )}
 
                                   <button
                                     type="button"
@@ -1751,6 +1857,100 @@ export function AdminPage({
                       ))}
                     </ul>
                   )}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {activeTab === 'settings' && (
+            <section className="max-w-3xl space-y-6">
+              <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
+                <div>
+                  <h1 className="text-xl font-bold text-slate-900">
+                    Cài đặt Tích hợp Hệ thống
+                  </h1>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Bật hoặc tắt các kênh đồng bộ bên ngoài để phù hợp với quy trình giảng dạy của lớp.
+                  </p>
+                </div>
+
+                <div className="border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/70">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-2.5">
+                      <GraduationCap className="w-5 h-5 text-[#1769AA] shrink-0" />
+                      <h2 className="text-base font-bold text-slate-900">
+                        Tích hợp Google Classroom
+                      </h2>
+                      <span
+                        className={`px-2 py-0.5 text-[11px] font-semibold rounded-md ${
+                          classroomEnabled
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {classroomEnabled ? 'Đang bật' : 'Đang tắt'}
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                      {classroomEnabled
+                        ? 'Hiển thị tab Google Classroom, nút đẩy bài tập từ Lesson và nút đồng bộ bài tự động ở trang học viên.'
+                        : 'Ẩn toàn bộ phần Google Classroom khỏi Cổng Giáo viên và Cổng Học viên. Lớp học hoạt động độc lập hoàn toàn trong ứng dụng.'}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={classroomEnabled}
+                    aria-label="Bật hoặc tắt tích hợp Google Classroom"
+                    disabled={togglingClassroom || !onToggleClassroomEnabled}
+                    onClick={() => {
+                      if (!onToggleClassroomEnabled) return;
+                      const nextValue = !classroomEnabled;
+                      setTogglingClassroom(true);
+                      setSettingsNotice(null);
+                      void onToggleClassroomEnabled(nextValue)
+                        .then(() => {
+                          setSettingsNotice(
+                            nextValue
+                              ? 'Đã bật tích hợp Google Classroom trên toàn hệ thống.'
+                              : 'Đã tắt tích hợp Google Classroom. Toàn bộ tính năng Classroom đã được ẩn.'
+                          );
+                        })
+                        .catch((err) => {
+                          console.error(err);
+                          setSettingsNotice('Không thể lưu cài đặt lúc này. Vui lòng thử lại.');
+                        })
+                        .finally(() => setTogglingClassroom(false));
+                    }}
+                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#1769AA] focus:ring-offset-2 disabled:opacity-60 ${
+                      classroomEnabled ? 'bg-[#1769AA]' : 'bg-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                        classroomEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {settingsNotice && (
+                  <p
+                    role="status"
+                    className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg px-4 py-3 text-xs sm:text-sm font-medium"
+                  >
+                    {settingsNotice}
+                  </p>
+                )}
+
+                <div className="border-t border-slate-100 pt-4 text-xs text-slate-500 leading-relaxed space-y-1">
+                  <p>
+                    • Khi tắt Google Classroom, các lớp học, giáo án Lesson, phiếu Worksheet và dữ liệu đã liên kết trước đó vẫn được giữ nguyên.
+                  </p>
+                  <p>
+                    • Có thể bật lại bất cứ lúc nào khi tài khoản Google Classroom sẵn sàng sử dụng.
+                  </p>
                 </div>
               </div>
             </section>

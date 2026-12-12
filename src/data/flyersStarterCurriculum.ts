@@ -12,6 +12,7 @@ import {
   DICTATION_PACKS,
   getPart2DataForClass,
 } from './flyersReviewData';
+import { LOOK1_IMAGES } from './look1Images';
 import {
   AssignmentMode,
   ClassLesson,
@@ -20,6 +21,7 @@ import {
   saveAssignmentToCloud,
   saveClassLessonToCloud,
   saveClassWorksheetToCloud,
+  saveClassroomToCloud,
 } from '../utils/firestoreSync';
 
 export interface StarterLessonTemplate {
@@ -613,6 +615,424 @@ export async function seedPart1FromLessonsForClass(
 
   return title;
 }
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function maskWordInExample(example: string, word: string): string | null {
+  const cleanExample = example.trim();
+  const cleanWord = word.trim();
+  if (!cleanExample || !cleanWord) return null;
+  const wordRegex = new RegExp(`\\b${escapeRegExp(cleanWord)}\\b`, 'i');
+  if (wordRegex.test(cleanExample)) {
+    return cleanExample.replace(wordRegex, '____');
+  }
+  const lowerIdx = cleanExample.toLowerCase().indexOf(cleanWord.toLowerCase());
+  if (lowerIdx >= 0) {
+    return `${cleanExample.slice(0, lowerIdx)}____${cleanExample.slice(lowerIdx + cleanWord.length)}`;
+  }
+  return null;
+}
+
+function scrambleSentenceTokens(sentence: string): string {
+  const clean = sentence.trim().replace(/\s+/g, ' ');
+  const tokens = clean.split(' ').filter(Boolean);
+  if (tokens.length < 2) return clean;
+  const half = Math.floor(tokens.length / 2);
+  const rotated = [...tokens.slice(half), ...tokens.slice(0, half)];
+  if (rotated.join(' ') === tokens.join(' ')) {
+    const swapped = [...tokens];
+    const tmp = swapped[0];
+    swapped[0] = swapped[swapped.length - 1];
+    swapped[swapped.length - 1] = tmp;
+    return swapped.join(' / ');
+  }
+  return rotated.join(' / ');
+}
+
+export async function seedPart2FromLessonsForClass(
+  teacherUser: User,
+  classroom: Classroom,
+  lessons: ClassLesson[],
+  targetLessonId = 'all'
+): Promise<string> {
+  const sourceLessons =
+    targetLessonId === 'all'
+      ? lessons
+      : lessons.filter((l) => l.id === targetLessonId);
+
+  const seenWords = new Set<string>();
+  const combinedItems: VocabItem[] = [];
+
+  for (const les of sourceLessons) {
+    for (const item of les.vocabItems) {
+      const en = item.en.trim();
+      const vi = item.vi.trim();
+      const normalized = en.toLowerCase();
+      if (!en || !vi || seenWords.has(normalized)) continue;
+      seenWords.add(normalized);
+      combinedItems.push({
+        id: item.id || `${les.id}-${combinedItems.length + 1}`,
+        en,
+        vi,
+        pos: item.pos,
+        ipa: item.ipa,
+        example: item.example?.trim(),
+        exampleVi: item.exampleVi?.trim(),
+        image: item.image,
+      });
+    }
+  }
+
+  if (combinedItems.length === 0) {
+    throw new Error('Các Lesson đã chọn của lớp chưa có từ vựng nào.');
+  }
+
+  const questions: WorksheetQuestion[] = [];
+
+  // Section A: 2-letter prefix spelling from class vocabulary (up to 4)
+  combinedItems.slice(0, 4).forEach((item, idx) => {
+    const prefixLen = item.en.length >= 2 ? 2 : 1;
+    questions.push({
+      id: `p2-a-${idx + 1}`,
+      type: 'fill',
+      prompt: `[A · Chính tả 2 chữ đầu] Viết từ tiếng Anh có nghĩa "${item.vi}"${item.pos ? ` (${item.pos})` : ''}:`.slice(0, 500),
+      correctAnswer: item.en.slice(0, 300),
+      hint: `${prefixLen} chữ cái đầu: ${item.en.slice(0, prefixLen)}...`,
+      explanation: `${item.en} = ${item.vi}${item.ipa ? ` (${item.ipa})` : ''}`,
+      points: 5,
+    });
+  });
+
+  // Section B: Contextual fill-in-the-blank from class lesson examples (up to 4)
+  const orderedForBlanks =
+    combinedItems.length > 4
+      ? [...combinedItems.slice(4), ...combinedItems.slice(0, 4)]
+      : combinedItems;
+  let blankCount = 0;
+  for (const item of orderedForBlanks) {
+    if (blankCount >= 4) break;
+    if (!item.example) continue;
+    const masked = maskWordInExample(item.example, item.en);
+    if (!masked) continue;
+    blankCount += 1;
+    questions.push({
+      id: `p2-b-${blankCount}`,
+      type: 'fill',
+      prompt: `[B · Điền từ vào câu] ${masked}${item.exampleVi ? ` (${item.exampleVi})` : ` (${item.vi})`}`.slice(0, 500),
+      correctAnswer: item.en.slice(0, 300),
+      hint: `Nghĩa: ${item.vi} · Bắt đầu bằng "${item.en.slice(0, 2)}..."`,
+      explanation: `Câu đầy đủ: ${item.example}`,
+      points: 5,
+    });
+  }
+
+  // Section C: Multiple choice meaning/word check strictly from class vocabulary (up to 4)
+  if (combinedItems.length >= 4) {
+    const orderedForMcq =
+      combinedItems.length >= 8
+        ? [...combinedItems.slice(2, 6), ...combinedItems.slice(0, 2)]
+        : combinedItems;
+    orderedForMcq.slice(0, 4).forEach((item, idx) => {
+      const distractors = combinedItems
+        .filter((other) => other.en.toLowerCase() !== item.en.toLowerCase())
+        .slice(0, 3)
+        .map((other) => other.en);
+      if (distractors.length < 3) return;
+      const baseOptions = [item.en, ...distractors];
+      const shift = idx % baseOptions.length;
+      const rotatedOptions = [...baseOptions.slice(shift), ...baseOptions.slice(0, shift)];
+      questions.push({
+        id: `p2-c-${idx + 1}`,
+        type: 'mcq',
+        prompt: `[C · Trắc nghiệm] Chọn từ tiếng Anh đúng nghĩa với "${item.vi}":`.slice(0, 500),
+        options: rotatedOptions,
+        correctAnswer: item.en.slice(0, 300),
+        explanation: `"${item.en}" nghĩa là "${item.vi}".${item.example ? ` VD: ${item.example}` : ''}`,
+        points: 5,
+      });
+    });
+  }
+
+  // Section D: Sentence ordering from class lesson examples (up to 2)
+  let sentenceCount = 0;
+  for (const item of combinedItems) {
+    if (sentenceCount >= 2) break;
+    if (!item.example || item.example.length > 140) continue;
+    const tokens = item.example.trim().split(/\s+/).filter(Boolean);
+    if (tokens.length < 4 || tokens.length > 12) continue;
+    sentenceCount += 1;
+    const scrambled = scrambleSentenceTokens(item.example);
+    questions.push({
+      id: `p2-d-${sentenceCount}`,
+      type: 'sentence',
+      prompt: `[D · Sắp xếp câu] Sắp xếp các từ sau thành câu đúng${item.exampleVi ? ` (${item.exampleVi})` : ''}: ${scrambled}`.slice(0, 500),
+      correctAnswer: item.example.trim().slice(0, 300),
+      hint: `Mở đầu bằng: "${tokens.slice(0, 2).join(' ')}..."`,
+      explanation: `Câu chuẩn: ${item.example.trim()}`,
+      points: 10,
+    });
+  }
+
+  const singleLesson = targetLessonId !== 'all' ? sourceLessons[0] : undefined;
+  const safeSuffix = singleLesson
+    ? `les-${singleLesson.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 36)}`
+    : `all-${classroom.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 28)}`;
+  const worksheetId = `ws-part2-${safeSuffix}`.slice(0, 60);
+
+  const title = singleLesson
+    ? `Part 2 · Đề tổng hợp: ${singleLesson.unitLabel || singleLesson.title}`.slice(0, 120)
+    : `Part 2 · Đề tổng hợp lớp ${classroom.name}`.slice(0, 120);
+
+  await saveClassWorksheetToCloud(teacherUser, {
+    id: worksheetId,
+    classId: classroom.id,
+    lessonId: singleLesson ? singleLesson.id : '',
+    title,
+    instructions:
+      `Bài kiểm tra tổng hợp được tạo từ giáo án của lớp ${classroom.name} (${combinedItems.length} từ vựng). Hoàn thành các phần rồi bấm Nộp bài để nhận chấm điểm tự động.`,
+    dueDate: 'Tuần này',
+    questions,
+    status: 'published',
+  });
+
+  return title;
+}
+
+export const DEMO_UNIT_VOCAB: VocabItem[] = [
+  {
+    id: 'demo-wild-1',
+    vi: 'con sư tử',
+    en: 'lion',
+    pos: 'n',
+    ipa: '/ˈlaɪən/',
+    example: 'The lion rested under a tall tree in the wildlife park.',
+    exampleVi: 'Con sư tử nằm nghỉ dưới một cái cây cao trong công viên hoang dã.',
+    image: LOOK1_IMAGES.lion,
+  },
+  {
+    id: 'demo-wild-2',
+    vi: 'con nhím',
+    en: 'hedgehog',
+    pos: 'n',
+    ipa: '/ˈhedʒhɒɡ/',
+    example: 'A small hedgehog walked quietly across the garden at night.',
+    exampleVi: 'Một chú nhím nhỏ đi nhẹ nhàng qua khu vườn vào ban đêm.',
+    image: LOOK1_IMAGES.hedgehog,
+  },
+  {
+    id: 'demo-wild-3',
+    vi: 'con sứa',
+    en: 'jellyfish',
+    pos: 'n',
+    ipa: '/ˈdʒelifɪʃ/',
+    example: 'We saw a glowing jellyfish swimming near the glass wall.',
+    exampleVi: 'Chúng tôi thấy một con sứa phát sáng đang bơi gần vách kính.',
+    image: LOOK1_IMAGES.jellyfish,
+  },
+  {
+    id: 'demo-wild-4',
+    vi: 'con bạch tuộc',
+    en: 'octopus',
+    pos: 'n',
+    ipa: '/ˈɒktəpəs/',
+    example: 'An octopus has eight long arms and lives in the ocean.',
+    exampleVi: 'Con bạch tuộc có tám xúc tu dài và sống dưới đại dương.',
+    image: LOOK1_IMAGES.octopus,
+  },
+  {
+    id: 'demo-wild-5',
+    vi: 'côn trùng',
+    en: 'insect',
+    pos: 'n',
+    ipa: '/ˈɪnsekt/',
+    example: 'Every insect has six legs and a small body.',
+    exampleVi: 'Mỗi loài côn trùng đều có sáu chân và cơ thể nhỏ bé.',
+    image: LOOK1_IMAGES.insect,
+  },
+  {
+    id: 'demo-wild-6',
+    vi: 'cánh diều',
+    en: 'kite',
+    pos: 'n',
+    ipa: '/kaɪt/',
+    example: 'The children flew a colourful kite on the windy hill.',
+    exampleVi: 'Các bạn nhỏ thả một cánh diều nhiều màu sắc trên ngọn đồi lộng gió.',
+    image: LOOK1_IMAGES.kite,
+  },
+  {
+    id: 'demo-wild-7',
+    vi: 'ngủ',
+    en: 'sleep',
+    pos: 'v',
+    ipa: '/sliːp/',
+    example: 'Some wild animals sleep during the day and wake up at night.',
+    exampleVi: 'Một số loài động vật hoang dã ngủ vào ban ngày và thức dậy vào ban đêm.',
+    image: LOOK1_IMAGES.sleep,
+  },
+  {
+    id: 'demo-wild-8',
+    vi: 'người bạn',
+    en: 'friend',
+    pos: 'n',
+    ipa: '/frend/',
+    example: 'I visited the aquarium with my best friend last Saturday.',
+    exampleVi: 'Tôi đã đi thủy cung cùng người bạn thân vào thứ Bảy tuần trước.',
+    image: LOOK1_IMAGES.friend,
+  },
+];
+
+export const DEMO_UNIT_LESSON: StarterLessonTemplate = {
+  id: 'demo-unit-wildlife',
+  unitLabel: 'Unit Demo · Wildlife & Nature',
+  title: 'Wildlife Adventure: Động vật & Thiên nhiên quanh ta (Demo)',
+  summary:
+    'Bài học mẫu kết hợp trọn vẹn 3 bước: Ôn kiến thức & từ vựng trên lớp (Offline) → Nghe phát âm & Luyện từ (Online) → Làm Worksheet & Kiểm tra chấm điểm tự động.',
+  content: `# Mục tiêu Unit Demo
+- Nhận diện và viết đúng chính tả 8 từ vựng chủ đề Động vật & Hoạt động ngoài trời (lion, hedgehog, jellyfish, octopus, insect, kite, sleep, friend).
+- Ôn tập cách dùng thì Quá khứ đơn (V2) để kể về chuyến đi tham quan sở thú hoặc thủy cung (visited, saw, flew, slept).
+- Trải nghiệm trọn luồng học kết hợp: Đọc lại ghi chú bài học trên lớp → Nghe phát âm & luyện gõ từ online → Làm Worksheet chấm điểm tự động.
+
+# Ghi chú ngữ pháp trọng tâm
+## 1. Động từ Quá khứ đơn thường gặp khi kể chuyện
+- see → saw (nhìn thấy): We saw a jellyfish and an octopus at the aquarium.
+- fly → flew (thả diều / bay): The children flew a kite on the hill.
+- sleep → slept (ngủ): The lion slept under a tall tree.
+
+## 2. Phân biệt mạo từ "a" và "an" trước tên động vật
+- Dùng "a" trước phụ âm: a lion, a hedgehog, a jellyfish, a kite.
+- Dùng "an" trước nguyên âm (u, e, o, a, i): an octopus, an insect.
+
+# Gợi ý tự học hiệu quả
+- Trên lớp (Offline): Nghe cô giảng, ghi chú mẫu câu vào vở và đọc to từ vựng theo cặp.
+- Ở nhà (Online): Bấm nghe phát âm từng từ bên dưới, đánh dấu đã học xong (+20 XP), sau đó luyện gõ từ và hoàn thành Worksheet để kiểm tra mức độ ghi nhớ.`,
+  vocabItems: DEMO_UNIT_VOCAB,
+};
+
+export const DEMO_UNIT_WORKSHEET: StarterWorksheetTemplate = {
+  id: 'ws-demo-unit-wildlife',
+  lessonId: 'demo-unit-wildlife',
+  title: 'Worksheet Demo: Wildlife Adventure & Past Simple',
+  instructions:
+    'Hoàn thành 5 câu hỏi bên dưới rồi bấm Nộp bài. Hệ thống sẽ chấm điểm tự động và cô giáo có thể đồng bộ điểm này về Google Classroom.',
+  dueDate: 'Tuần này',
+  questions: [
+    {
+      id: 'demo-q1',
+      type: 'mcq',
+      prompt: 'Which sea animal has eight long arms and lives in the ocean?',
+      options: ['octopus', 'hedgehog', 'lion', 'kite'],
+      correctAnswer: 'octopus',
+      explanation: 'Octopus là con bạch tuộc có 8 xúc tu sống dưới đại dương.',
+      points: 2,
+    },
+    {
+      id: 'demo-q2',
+      type: 'mcq',
+      prompt: 'We use "____" before words starting with a vowel sound like "insect" or "octopus".',
+      options: ['an', 'a', 'two', 'many'],
+      correctAnswer: 'an',
+      explanation: 'Dùng mạo từ "an" trước danh từ số ít bắt đầu bằng nguyên âm (an insect, an octopus).',
+      points: 2,
+    },
+    {
+      id: 'demo-q3',
+      type: 'fill',
+      prompt: 'A small ____ walked quietly across the garden at night. (con nhím)',
+      correctAnswer: 'hedgehog',
+      hint: 'Từ bắt đầu bằng chữ h...',
+      explanation: 'Hedgehog nghĩa là con nhím.',
+      points: 2,
+    },
+    {
+      id: 'demo-q4',
+      type: 'fill',
+      prompt: 'Last Saturday, we ____ a bright jellyfish at the aquarium. (quá khứ của see)',
+      correctAnswer: 'saw',
+      hint: 'Dạng quá khứ V2 của động từ see.',
+      explanation: 'See → saw (đã nhìn thấy).',
+      points: 2,
+    },
+    {
+      id: 'demo-q5',
+      type: 'sentence',
+      prompt: 'Sắp xếp thành câu đúng: flew / a / The / kite / children / hill / the / on / .',
+      correctAnswer: 'The children flew a kite on the hill.',
+      hint: 'Bắt đầu bằng The children...',
+      explanation: 'The children flew a kite on the hill.',
+      points: 2,
+    },
+  ],
+};
+
+export const DEMO_UNIT_ASSIGNMENT: StarterAssignmentTemplate = {
+  id: 'asg-demo-unit-wildlife',
+  lessonId: 'demo-unit-wildlife',
+  title: 'Luyện từ vựng Demo: Wildlife & Nature (8 từ có tranh)',
+  subtitle: 'Gõ từ, nghe phát âm và lật thẻ 8 từ vựng minh họa thuộc Unit Demo.',
+  recommendedMode: 'typing',
+  dueDate: 'Tuần này',
+  items: DEMO_UNIT_VOCAB,
+};
+
+export async function seedDemoUnitForClass(
+  teacherUser: User,
+  classroom: Classroom
+): Promise<void> {
+  await saveClassLessonToCloud(teacherUser, {
+    id: DEMO_UNIT_LESSON.id,
+    classId: classroom.id,
+    unitLabel: DEMO_UNIT_LESSON.unitLabel,
+    title: DEMO_UNIT_LESSON.title,
+    summary: DEMO_UNIT_LESSON.summary,
+    content: DEMO_UNIT_LESSON.content,
+    vocabItems: DEMO_UNIT_LESSON.vocabItems,
+    status: 'published',
+  });
+
+  await saveClassWorksheetToCloud(teacherUser, {
+    id: DEMO_UNIT_WORKSHEET.id,
+    classId: classroom.id,
+    lessonId: DEMO_UNIT_WORKSHEET.lessonId,
+    title: DEMO_UNIT_WORKSHEET.title,
+    instructions: DEMO_UNIT_WORKSHEET.instructions,
+    dueDate: DEMO_UNIT_WORKSHEET.dueDate,
+    questions: DEMO_UNIT_WORKSHEET.questions,
+    status: 'published',
+  });
+
+  await saveAssignmentToCloud(teacherUser, {
+    id: DEMO_UNIT_ASSIGNMENT.id,
+    classId: classroom.id,
+    className: classroom.name,
+    lessonId: DEMO_UNIT_ASSIGNMENT.lessonId,
+    title: DEMO_UNIT_ASSIGNMENT.title,
+    subtitle: DEMO_UNIT_ASSIGNMENT.subtitle,
+    recommendedMode: DEMO_UNIT_ASSIGNMENT.recommendedMode,
+    dueDate: DEMO_UNIT_ASSIGNMENT.dueDate,
+    status: 'open',
+    items: DEMO_UNIT_ASSIGNMENT.items,
+  });
+}
+
+export async function createDemoClassWithUnit(teacherUser: User): Promise<Classroom> {
+  const demoClass: Classroom = {
+    id: 'class-flyers-demo',
+    teacherId: teacherUser.uid,
+    teacherName: teacherUser.displayName || 'Ms.Như',
+    name: 'Flyers Demo (Ms.Như)',
+    gradeLevel: 'Cambridge A2 Flyers · Demo',
+    description: 'Lớp mẫu dùng để xem và thử nghiệm trọn luồng bài học, Worksheet và Google Classroom.',
+    joinCode: 'DEMO-101',
+    status: 'active',
+  };
+
+  await saveClassroomToCloud(teacherUser, demoClass);
+  await seedDemoUnitForClass(teacherUser, demoClass);
+  return demoClass;
+}
+
 
 
 

@@ -344,6 +344,18 @@
           "enum": ["active", "archived"],
           "description": "Classroom lifecycle status."
         },
+        "classroomCourseId": {
+          "type": "string",
+          "description": "Optional linked Google Classroom course ID.",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "classroomCourseName": {
+          "type": "string",
+          "description": "Optional linked Google Classroom course display name.",
+          "minLength": 0,
+          "maxLength": 160
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -365,6 +377,79 @@
         "joinCode",
         "status",
         "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClassroomCourseLink": {
+      "title": "ClassroomCourseLink",
+      "description": "Mapping between a Google Classroom course ID and an internal Flyers classroom so students can auto-join.",
+      "type": "object",
+      "properties": {
+        "courseId": {
+          "type": "string",
+          "description": "Google Classroom course ID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courseName": {
+          "type": "string",
+          "description": "Google Classroom course title.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "classId": {
+          "type": "string",
+          "description": "Linked internal classroom ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "className": {
+          "type": "string",
+          "description": "Internal classroom display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "gradeLevel": {
+          "type": "string",
+          "description": "Level or schedule tag.",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "teacherName": {
+          "type": "string",
+          "description": "Teacher display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "joinCode": {
+          "type": "string",
+          "description": "Join code of the linked internal classroom.",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "archived"],
+          "description": "Link lifecycle status matching the internal classroom."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when link was updated."
+        }
+      },
+      "required": [
+        "courseId",
+        "courseName",
+        "classId",
+        "className",
+        "gradeLevel",
+        "teacherName",
+        "joinCode",
+        "status",
         "updatedAt"
       ]
     },
@@ -577,6 +662,18 @@
           "enum": ["published", "draft"],
           "description": "Whether enrolled students can view the lesson."
         },
+        "classroomCourseId": {
+          "type": "string",
+          "description": "Optional linked Google Classroom course ID.",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "classroomTopicId": {
+          "type": "string",
+          "description": "Optional linked Google Classroom topic ID.",
+          "minLength": 0,
+          "maxLength": 128
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -671,6 +768,18 @@
           "type": "string",
           "enum": ["published", "draft"],
           "description": "Whether enrolled students can view and submit."
+        },
+        "classroomCourseId": {
+          "type": "string",
+          "description": "Optional linked Google Classroom course ID.",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "classroomCourseWorkId": {
+          "type": "string",
+          "description": "Optional linked Google Classroom courseWork ID for grade sync.",
+          "minLength": 0,
+          "maxLength": 128
         },
         "createdAt": {
           "type": "string",
@@ -855,6 +964,18 @@
           "type": "array",
           "description": "Bounded list of vocabulary items (1 to 300 items)."
         },
+        "classroomCourseId": {
+          "type": "string",
+          "description": "Optional linked Google Classroom course ID.",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "classroomCourseWorkId": {
+          "type": "string",
+          "description": "Optional linked Google Classroom courseWork ID for grade sync.",
+          "minLength": 0,
+          "maxLength": 128
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -948,6 +1069,37 @@
         "lastPracticedAt",
         "updatedAt"
       ]
+    },
+    "AppIntegrationSettings": {
+      "title": "AppIntegrationSettings",
+      "description": "Global integration feature flags controlled by teachers, such as enabling or disabling Google Classroom.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Settings document identifier (integrations).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "classroomEnabled": {
+          "type": "boolean",
+          "description": "Whether Google Classroom integration is enabled across teacher and student flows."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Teacher Firebase Auth UID who updated the setting.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were last updated."
+        }
+      },
+      "required": ["id", "classroomEnabled", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -978,6 +1130,10 @@
     "/classInvites/{joinCode}": {
       "schema": { "$ref": "#/entities/ClassInvite" },
       "description": "Join code lookup index for student enrollment."
+    },
+    "/classroomCourseLinks/{courseId}": {
+      "schema": { "$ref": "#/entities/ClassroomCourseLink" },
+      "description": "Google Classroom course-to-app classroom mapping for automatic student recognition."
     },
     "/classMemberships/{membershipId}": {
       "schema": { "$ref": "#/entities/ClassMembership" },
@@ -1010,6 +1166,10 @@
     "/assignments/{assignmentId}/submissions/{studentUid}": {
       "schema": { "$ref": "#/entities/AssignmentSubmission" },
       "description": "Student progress and completion records per assignment."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppIntegrationSettings" },
+      "description": "Center-wide integration toggles managed by teachers and read by signed-in users."
     }
   }
 }

@@ -29,7 +29,7 @@ interface TeacherClassesPanelProps {
   selectedClassId: string;
   onSelectClass: (classId: string) => void;
   onRefreshClasses: () => Promise<void>;
-  onJumpToTab: (tab: 'lessons' | 'worksheets' | 'assignments') => void;
+  onJumpToTab: (tab: 'lessons' | 'worksheets' | 'assignments' | 'classroom') => void;
 }
 
 function makeClassSlug(name: string): string {
@@ -443,6 +443,11 @@ export function TeacherClassesPanel({
                       Mã tham gia:{' '}
                       <span className="font-mono font-semibold text-slate-900">{cls.joinCode}</span>
                     </p>
+                    {cls.classroomCourseId && (
+                      <p className="mt-1 text-[11px] font-semibold text-[#1769AA] truncate">
+                        Classroom: {cls.classroomCourseName || cls.classroomCourseId}
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
@@ -518,6 +523,13 @@ export function TeacherClassesPanel({
                 className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
               >
                 Giao bài từ vựng lớp này
+              </button>
+              <button
+                type="button"
+                onClick={() => onJumpToTab('classroom')}
+                className="px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap"
+              >
+                {selectedClass.classroomCourseId ? 'Đồng bộ Classroom' : 'Liên kết Classroom'}
               </button>
             </div>
           </div>

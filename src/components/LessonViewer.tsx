@@ -26,6 +26,7 @@ import {
 } from '../data/flyersGrammarData';
 import { BOARD_PHOTOS, BoardPhoto } from '../data/flyersReviewData';
 import { ClassLesson, ClassWorksheet, TeacherAssignment } from '../utils/firestoreSync';
+import { sanitizeClassroomCopy } from '../utils/companion';
 import { speakEnglish } from '../utils/speech';
 import { emitLiveActivityEvent } from '../utils/petBridge';
 import { ArtisticImageFrame } from './ArtisticImageFrame';
@@ -52,6 +53,7 @@ interface LessonViewerProps {
   grammarProgress?: Record<string, { completed?: boolean }>;
   rewardedTaskIds?: string[];
   onOpenGrammar?: (topicId?: string) => void;
+  classroomEnabled?: boolean;
   onGoHome: () => void;
 }
 
@@ -120,14 +122,19 @@ export function LessonViewer({
   grammarProgress = {},
   rewardedTaskIds = [],
   onOpenGrammar,
+  classroomEnabled = false,
   onGoHome,
 }: LessonViewerProps) {
   const [hideVietnamese, setHideVietnamese] = useState(false);
   const [speakingWordId, setSpeakingWordId] = useState<string | null>(null);
   const [zoomedBoard, setZoomedBoard] = useState<BoardPhoto | null>(null);
+  const safeSummary = useMemo(
+    () => sanitizeClassroomCopy(lesson.summary, classroomEnabled),
+    [lesson.summary, classroomEnabled]
+  );
   const cleanedLessonContent = useMemo(
-    () => stripLessonGrammarTag(lesson.content),
-    [lesson.content]
+    () => sanitizeClassroomCopy(stripLessonGrammarTag(lesson.content), classroomEnabled),
+    [lesson.content, classroomEnabled]
   );
   const lines = cleanedLessonContent.split('\n');
 
@@ -204,7 +211,7 @@ export function LessonViewer({
     onPracticeVocab({
       id: `lesson-${lesson.id}`,
       title: `${lesson.unitLabel ? `${lesson.unitLabel} · ` : ''}${lesson.title}`,
-      subtitle: lesson.summary || `Từ vựng bài học · ${lesson.vocabItems.length} từ`,
+      subtitle: safeSummary || `Từ vựng bài học · ${lesson.vocabItems.length} từ`,
       isCustom: true,
       items: lesson.vocabItems,
     });
@@ -307,9 +314,9 @@ export function LessonViewer({
               >
                 {lesson.title}
               </h1>
-              {lesson.summary && (
+              {safeSummary && (
                 <p className="mt-3 text-sm sm:text-base text-[#475569] leading-relaxed">
-                  {lesson.summary}
+                  {safeSummary}
                 </p>
               )}
             </div>

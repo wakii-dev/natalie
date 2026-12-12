@@ -138,7 +138,7 @@ export function GrammarStudio({
   onGoHome,
 }: GrammarStudioProps) {
   const availableTopics = useMemo(
-    () => (topics && topics.length > 0 ? topics : FLYERS_GRAMMAR_TOPICS),
+    () => (topics !== undefined ? topics : FLYERS_GRAMMAR_TOPICS),
     [topics]
   );
 
@@ -147,7 +147,7 @@ export function GrammarStudio({
       const found = availableTopics.find((t) => t.id === initialTopicId);
       if (found) return found.id;
     }
-    return availableTopics[0].id;
+    return availableTopics[0]?.id || '';
   }, [initialTopicId, availableTopics]);
 
   const [selectedTopicId, setSelectedTopicId] = useState<string>(resolvedInitialTopic);
@@ -174,12 +174,12 @@ export function GrammarStudio({
   useEffect(() => {
     if (initialTopicId && availableTopics.some((t) => t.id === initialTopicId)) {
       setSelectedTopicId(initialTopicId);
-    } else if (!availableTopics.some((t) => t.id === selectedTopicId)) {
+    } else if (availableTopics.length > 0 && !availableTopics.some((t) => t.id === selectedTopicId)) {
       setSelectedTopicId(availableTopics[0].id);
     }
   }, [initialTopicId, availableTopics, selectedTopicId]);
 
-  const activeTopic: GrammarTopic = useMemo(
+  const activeTopic: GrammarTopic | undefined = useMemo(
     () => availableTopics.find((t) => t.id === selectedTopicId) || availableTopics[0],
     [availableTopics, selectedTopicId]
   );
@@ -202,6 +202,7 @@ export function GrammarStudio({
   }, [availableTopics, grammarProgress, companion.rewardedTaskIds]);
 
   useEffect(() => {
+    if (!activeTopic) return;
     emitLiveActivityEvent({
       activityKind: 'grammar',
       title: `Ngữ pháp · ${activeTopic.title}`,
@@ -214,7 +215,7 @@ export function GrammarStudio({
           ? 'Công thức & Thử nghiệm'
           : `Câu ${exerciseIdx + 1}/${activeTopic.exercises.length}`,
     });
-  }, [activeTopic.title, activeTopic.exercises.length, activeTab, exerciseIdx, quizFinished]);
+  }, [activeTopic, activeTab, exerciseIdx, quizFinished]);
 
   useEffect(() => {
     return () => {
@@ -248,7 +249,7 @@ export function GrammarStudio({
     }
   };
 
-  const currentExercise: GrammarExercise | undefined = activeTopic.exercises[exerciseIdx];
+  const currentExercise: GrammarExercise | undefined = activeTopic?.exercises[exerciseIdx];
 
   const builtOrderedSentence = useMemo(() => {
     if (!currentExercise?.words) return '';
@@ -266,7 +267,7 @@ export function GrammarStudio({
   }, [currentExercise, checkedResult, selectedOption, fillInput, orderedIndices]);
 
   const handleCheckAnswer = () => {
-    if (!currentExercise || checkedResult) return;
+    if (!activeTopic || !currentExercise || checkedResult) return;
     let submitted = '';
     let isCorrect = false;
 
@@ -312,6 +313,7 @@ export function GrammarStudio({
   };
 
   const handleNextExercise = () => {
+    if (!activeTopic) return;
     if (exerciseIdx + 1 < activeTopic.exercises.length) {
       setExerciseIdx((prev) => prev + 1);
       setSelectedOption('');
@@ -354,6 +356,57 @@ export function GrammarStudio({
           : undefined,
     });
   };
+
+  if (!activeTopic) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+        <header className="sticky top-0 z-30 bg-[#FFFDF8]/95 backdrop-blur-xs border-b border-[#E6DEC8]">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="whitespace-nowrap shrink-0 text-left"
+            >
+              <BrandLogo size="sm" />
+            </button>
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Về Trang chủ</span>
+            </button>
+          </div>
+        </header>
+        <main className="flex-1 max-w-[760px] w-full mx-auto px-4 sm:px-6 py-12 flex items-center justify-center">
+          <div className="w-full bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-8 text-center space-y-4 shadow-xs">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#E8F3FC] border border-[#C7E2FA] flex items-center justify-center">
+              <GraduationCap className="w-7 h-7 text-[#1769AA]" />
+            </div>
+            <h1 className="font-display text-2xl font-extrabold text-[#182945]">
+              {activeClassName
+                ? `Lớp ${activeClassName} chưa mở chủ điểm Ngữ pháp nào`
+                : 'Chưa vào lớp học để mở Ngữ pháp'}
+            </h1>
+            <p className="text-sm text-[#475569] leading-relaxed max-w-md mx-auto">
+              {activeClassName
+                ? 'Phòng Ngữ pháp chỉ hiển thị các chủ điểm thuộc lớp của bạn. Khi giáo viên đăng bài học hoặc bật chủ điểm mới, nội dung sẽ xuất hiện tại đây.'
+                : 'Hãy tham gia lớp học của giáo viên để xem và luyện tập các chủ điểm ngữ pháp thuộc lớp mình nhé.'}
+            </p>
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Quay lại Trang chủ</span>
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   const activeTransformerRow =
     activeTopic.transformerRows[rowIdx] || activeTopic.transformerRows[0];

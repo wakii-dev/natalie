@@ -14,6 +14,7 @@ import {
 } from '../data/flyersGrammarData';
 import { STARTER_LESSONS, StarterLessonTemplate } from '../data/flyersStarterCurriculum';
 import { copyToClipboard } from '../utils/clipboard';
+import { sanitizeClassroomCopy } from '../utils/companion';
 import { buildLessonUrl } from '../utils/deckCodec';
 import {
   ClassLesson,
@@ -40,6 +41,7 @@ interface TeacherLessonsPanelProps {
   onCreateAssignmentForLesson?: (lesson: ClassLesson) => void;
   onGoToGrammar?: () => void;
   onLessonsChanged?: () => void;
+  classroomEnabled?: boolean;
   onGoToClasses: () => void;
 }
 
@@ -130,6 +132,7 @@ export function TeacherLessonsPanel({
   onCreateAssignmentForLesson,
   onGoToGrammar,
   onLessonsChanged,
+  classroomEnabled = false,
   onGoToClasses,
 }: TeacherLessonsPanelProps) {
   const activeClass = classes.find((c) => c.id === selectedClassId) || classes[0] || null;
@@ -522,7 +525,7 @@ export function TeacherLessonsPanel({
                         <h2 className="mt-1 text-base font-bold text-slate-900">{lesson.title}</h2>
                         {lesson.summary && (
                           <p className="mt-0.5 text-xs text-slate-600 line-clamp-1">
-                            {lesson.summary}
+                            {sanitizeClassroomCopy(lesson.summary, classroomEnabled)}
                           </p>
                         )}
                       </div>

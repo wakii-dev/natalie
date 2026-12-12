@@ -58,8 +58,19 @@ function isSoftwareWebGL(): boolean {
 }
 
 function mapEmoteToSvgMood(emote: Assistant3DEmote): CompanionMood {
-  if (emote === 'celebrate' || emote === 'happy' || emote === 'dance') return 'celebrating';
-  if (emote === 'sleepy' || emote === 'sad') return 'sleepy';
+  if (
+    emote === 'celebrate' ||
+    emote === 'happy' ||
+    emote === 'eat' ||
+    emote === 'cuddle' ||
+    emote === 'dance' ||
+    emote === 'sing' ||
+    emote === 'spin_flip' ||
+    emote === 'cheer'
+  ) {
+    return 'celebrating';
+  }
+  if (emote === 'sleepy' || emote === 'nap' || emote === 'sad') return 'sleepy';
   if (emote === 'sulky' || emote === 'shake_head') return 'reminding';
   return 'happy';
 }
@@ -143,8 +154,8 @@ export function Companion3DCanvas({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 30);
-    camera.position.set(0, 1.15, 4.15);
-    camera.lookAt(0, 0.88, 0);
+    camera.position.set(0, 1.18, 4.28);
+    camera.lookAt(0, 0.92, 0);
 
     // Studio IBL environment via PMREM RoomEnvironment
     const pmremGenerator = new THREE.PMREMGenerator(renderer);

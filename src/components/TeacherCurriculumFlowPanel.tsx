@@ -31,6 +31,7 @@ import {
 } from '../data/flyersStarterCurriculum';
 import { DICTATION_PACKS } from '../data/flyersReviewData';
 import { copyToClipboard } from '../utils/clipboard';
+import { sanitizeClassroomCopy } from '../utils/companion';
 import { buildAssignmentUrl, buildJoinClassUrl, buildLessonUrl } from '../utils/deckCodec';
 import {
   AssignmentSubmission,
@@ -75,6 +76,7 @@ interface TeacherCurriculumFlowPanelProps {
     classId?: string
   ) => void;
   onGoToGrammar?: () => void;
+  classroomEnabled?: boolean;
   onPushLessonToClassroom?: (lesson: ClassLesson) => void;
 }
 
@@ -126,6 +128,7 @@ export function TeacherCurriculumFlowPanel({
   onEditAssignment,
   onOpenReview,
   onGoToGrammar,
+  classroomEnabled = false,
   onPushLessonToClassroom,
 }: TeacherCurriculumFlowPanelProps) {
   const activeClass = classes.find((c) => c.id === selectedClassId) || classes[0] || null;
@@ -1088,7 +1091,9 @@ export function TeacherCurriculumFlowPanel({
                               ).viTitle
                             }
                           </span>
-                          {lesson.summary ? ` · ${lesson.summary}` : ''}
+                          {lesson.summary
+                            ? ` · ${sanitizeClassroomCopy(lesson.summary, classroomEnabled)}`
+                            : ''}
                         </p>
                       </div>
                     </div>

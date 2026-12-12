@@ -24,7 +24,7 @@ import {
   WorksheetSubmission,
 } from '../utils/firestoreSync';
 import { StudentClassroomTodoItem } from '../utils/googleClassroom';
-import { CompanionGuidance } from '../utils/companion';
+import { CompanionGuidance, sanitizeClassroomCopy } from '../utils/companion';
 import { GrammarTopic, matchGrammarTopicForLessonText } from '../data/flyersGrammarData';
 import { PracticeMode } from './Header';
 import { speakEnglish } from '../utils/speech';
@@ -60,6 +60,7 @@ interface ClassroomQuestMapProps {
   grammarProgress?: Record<string, { completed?: boolean; bestCorrect?: number }>;
   onOpenGrammar?: (topicId?: string, classId?: string) => void;
   classroomTasks?: StudentClassroomTodoItem[];
+  classroomEnabled?: boolean;
   isPrimaryClass?: boolean;
   onOpenAppUrl?: (relativeUrl: string) => void;
 }
@@ -149,6 +150,7 @@ export function ClassroomQuestMap({
   grammarProgress = {},
   onOpenGrammar,
   classroomTasks = [],
+  classroomEnabled = false,
   isPrimaryClass = true,
   onOpenAppUrl,
 }: ClassroomQuestMapProps) {
@@ -420,7 +422,7 @@ export function ClassroomQuestMap({
         kindLabel: 'Bài học',
         title: track.lesson.title,
         subtitle:
-          track.lesson.summary ||
+          sanitizeClassroomCopy(track.lesson.summary, classroomEnabled) ||
           'Đọc lại ghi chú trên lớp, ngữ pháp và nghe phát âm từ vựng trọng tâm.',
         meta: `${track.lesson.unitLabel || 'Buổi học'} · ${track.lesson.vocabItems.length} từ`,
         completed: track.lessonDone,
@@ -637,7 +639,8 @@ export function ClassroomQuestMap({
       });
     }
 
-    for (const task of extraTasks) {
+    const visibleExtraTasks = classroomEnabled ? extraTasks : [];
+    for (const task of visibleExtraTasks) {
       const done =
         task.submissionState === 'TURNED_IN' || task.submissionState === 'RETURNED';
       flat.push({
@@ -693,6 +696,7 @@ export function ClassroomQuestMap({
     worksheets,
     assignments,
     classroomTasks,
+    classroomEnabled,
     classInfo.id,
     isPrimaryClass,
     companion.readLessonIds,
@@ -792,8 +796,8 @@ export function ClassroomQuestMap({
           <div>
             <h3 className="font-display text-xl font-bold text-[#182945]">{classInfo.name}</h3>
             <p className="text-xs sm:text-sm text-[#64748B] mt-0.5 tabular-nums">
-              {classInfo.subtitle} · Hoàn thành {completedActivitiesCount}/{allActivities.length}{' '}
-              hoạt động
+              {sanitizeClassroomCopy(classInfo.subtitle, classroomEnabled)} · Hoàn thành{' '}
+              {completedActivitiesCount}/{allActivities.length} hoạt động
             </p>
           </div>
         </div>

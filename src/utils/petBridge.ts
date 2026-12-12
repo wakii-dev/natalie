@@ -5,6 +5,8 @@ export const PET_HUNGER_STORAGE_KEY = 'flyers_3d_assistant_satiety_v1';
 export const PET_TREATS_STORAGE_KEY = 'flyers_3d_pet_treats_v1';
 export const PET_PATS_STORAGE_KEY = 'flyers_3d_pet_pats_v1';
 export const PET_DANCES_STORAGE_KEY = 'flyers_3d_pet_dances_v1';
+export const PET_LAST_ACTION_AT_STORAGE_KEY = 'flyers_3d_pet_last_action_at_v1';
+export const PET_LAST_DECAY_AT_STORAGE_KEY = 'flyers_3d_pet_last_decay_at_v1';
 
 export const PET_CARE_SYNC_EVENT = 'flyers-pet-care-sync';
 export const ASSISTANT_OPEN_EVENT = 'flyers-assistant-open';
@@ -13,6 +15,10 @@ export const PET_STAGE_OWNER_EVENT = 'flyers-pet-stage-owner';
 export const LIVE_ACTIVITY_EVENT = 'flyers-live-activity';
 
 export const HERO_SLOT_ID = 'companion-3d-home-slot';
+
+export const PET_DOZE_THRESHOLD = 20;
+const DECAY_GRACE_MS = 12_000;
+const DECAY_INTERVAL_MS = 8_000;
 
 export type HomeWorkspaceTab = 'pet' | 'classroom' | 'grammar' | 'games';
 export type PetStageOwner = 'hero' | 'floating';
@@ -29,7 +35,7 @@ export type AssistantNavTarget =
   | 'dictation'
   | 'pet-play';
 
-export type PetCareActionKind = 'feed' | 'pet' | 'dance' | 'tease' | 'reward';
+export type PetCareActionKind = 'feed' | 'pet' | 'dance' | 'tease' | 'reward' | 'decay';
 
 export type LiveActivityKind =
   | 'memory'
@@ -90,7 +96,7 @@ export interface PetStatusSnapshot {
   dances: number;
   lastAction?: PetCareActionKind;
   caption?: string;
-  source?: 'hero' | 'floating' | 'study';
+  source?: 'hero' | 'floating' | 'study' | 'decay';
 }
 
 export interface AssistantOpenDetail {
@@ -111,6 +117,9 @@ export function emitLiveActivityEvent(event: LiveActivityEvent): void {
     timestamp: event.timestamp ?? Date.now(),
   };
   latestLiveActivity = normalized.phase === 'exit' ? null : normalized;
+  if (normalized.outcome === 'good' || normalized.outcome === 'great' || normalized.outcome === 'combo') {
+    markPetReplenishTimestamp();
+  }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
       new CustomEvent<LiveActivityEvent>(LIVE_ACTIVITY_EVENT, {
@@ -161,6 +170,15 @@ export function clampTokenCount(value: number, fallback = 0): number {
   return Math.max(0, Math.min(99, Math.round(value)));
 }
 
+export function markPetReplenishTimestamp(now = Date.now()): void {
+  try {
+    localStorage.setItem(PET_LAST_ACTION_AT_STORAGE_KEY, String(now));
+    localStorage.setItem(PET_LAST_DECAY_AT_STORAGE_KEY, String(now));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function readPetStatus(): {
   happiness: number;
   satiety: number;
@@ -174,9 +192,32 @@ export function readPetStatus(): {
     const rawTreats = localStorage.getItem(PET_TREATS_STORAGE_KEY);
     const rawPats = localStorage.getItem(PET_PATS_STORAGE_KEY);
     const rawDances = localStorage.getItem(PET_DANCES_STORAGE_KEY);
+
+    let happiness = rawMood !== null ? clampPercent(Number(rawMood), 82) : 82;
+    let satiety = rawHunger !== null ? clampPercent(Number(rawHunger), 78) : 78;
+
+    const rawLastAction = localStorage.getItem(PET_LAST_ACTION_AT_STORAGE_KEY);
+    const now = Date.now();
+    if (rawLastAction) {
+      const lastActionMs = Number(rawLastAction);
+      const elapsedMin = Number.isFinite(lastActionMs) ? Math.max(0, (now - lastActionMs) / 60_000) : 0;
+      // Gentle away decay (~1% every 3 minutes away) when returning after an absence
+      if (elapsedMin >= 3) {
+        const drop = Math.min(70, Math.floor(elapsedMin / 3));
+        happiness = clampPercent(happiness - drop, happiness);
+        satiety = clampPercent(satiety - Math.round(drop * 1.15), satiety);
+        localStorage.setItem(PET_MOOD_STORAGE_KEY, String(happiness));
+        localStorage.setItem(PET_HUNGER_STORAGE_KEY, String(satiety));
+        localStorage.setItem(PET_LAST_DECAY_AT_STORAGE_KEY, String(now));
+      }
+    } else {
+      localStorage.setItem(PET_LAST_ACTION_AT_STORAGE_KEY, String(now));
+      localStorage.setItem(PET_LAST_DECAY_AT_STORAGE_KEY, String(now));
+    }
+
     return {
-      happiness: rawMood !== null ? clampPercent(Number(rawMood), 82) : 82,
-      satiety: rawHunger !== null ? clampPercent(Number(rawHunger), 78) : 78,
+      happiness,
+      satiety,
       treats: rawTreats !== null ? clampTokenCount(Number(rawTreats), 0) : 0,
       pats: rawPats !== null ? clampTokenCount(Number(rawPats), 0) : 0,
       dances: rawDances !== null ? clampTokenCount(Number(rawDances), 0) : 0,
@@ -211,6 +252,12 @@ export function writePetStatus(
     localStorage.setItem(PET_TREATS_STORAGE_KEY, String(treats));
     localStorage.setItem(PET_PATS_STORAGE_KEY, String(pats));
     localStorage.setItem(PET_DANCES_STORAGE_KEY, String(dances));
+    const isReplenishing = partial.lastAction !== 'decay' && partial.lastAction !== 'tease';
+    if (isReplenishing) {
+      markPetReplenishTimestamp();
+    } else if (partial.lastAction === 'decay') {
+      localStorage.setItem(PET_LAST_DECAY_AT_STORAGE_KEY, String(Date.now()));
+    }
   } catch {
     // ignore storage errors
   }
@@ -230,6 +277,74 @@ export function writePetStatus(
         },
       })
     );
+  }
+}
+
+/**
+ * Periodically reduces Happiness and Satiety when no replenishing actions happen.
+ * Uses localStorage timestamps so multiple mounted views never double-decay.
+ */
+export function stepPetInactivityDecay(): PetStatusSnapshot | null {
+  try {
+    const now = Date.now();
+    const rawLastAction = Number(localStorage.getItem(PET_LAST_ACTION_AT_STORAGE_KEY) || now);
+    const rawLastDecay = Number(localStorage.getItem(PET_LAST_DECAY_AT_STORAGE_KEY) || rawLastAction);
+    if (!Number.isFinite(rawLastAction) || !Number.isFinite(rawLastDecay)) {
+      markPetReplenishTimestamp(now);
+      return null;
+    }
+    if (now - rawLastAction < DECAY_GRACE_MS) return null;
+    if (now - rawLastDecay < DECAY_INTERVAL_MS) return null;
+
+    const rawMood = localStorage.getItem(PET_MOOD_STORAGE_KEY);
+    const rawHunger = localStorage.getItem(PET_HUNGER_STORAGE_KEY);
+    const rawTreats = localStorage.getItem(PET_TREATS_STORAGE_KEY);
+    const rawPats = localStorage.getItem(PET_PATS_STORAGE_KEY);
+    const rawDances = localStorage.getItem(PET_DANCES_STORAGE_KEY);
+
+    const prevHappiness = rawMood !== null ? clampPercent(Number(rawMood), 82) : 82;
+    const prevSatiety = rawHunger !== null ? clampPercent(Number(rawHunger), 78) : 78;
+    const treats = rawTreats !== null ? clampTokenCount(Number(rawTreats), 0) : 0;
+    const pats = rawPats !== null ? clampTokenCount(Number(rawPats), 0) : 0;
+    const dances = rawDances !== null ? clampTokenCount(Number(rawDances), 0) : 0;
+
+    if (prevHappiness === 0 && prevSatiety === 0) {
+      localStorage.setItem(PET_LAST_DECAY_AT_STORAGE_KEY, String(now));
+      return null;
+    }
+
+    const nextHappiness = Math.max(0, prevHappiness - 2);
+    const nextSatiety = Math.max(0, prevSatiety - 3);
+    const isDozing = nextHappiness < PET_DOZE_THRESHOLD || nextSatiety < PET_DOZE_THRESHOLD;
+
+    localStorage.setItem(PET_MOOD_STORAGE_KEY, String(nextHappiness));
+    localStorage.setItem(PET_HUNGER_STORAGE_KEY, String(nextSatiety));
+    localStorage.setItem(PET_LAST_DECAY_AT_STORAGE_KEY, String(now));
+
+    const snapshot: PetStatusSnapshot = {
+      happiness: nextHappiness,
+      satiety: nextSatiety,
+      treats,
+      pats,
+      dances,
+      lastAction: 'decay',
+      caption: isDozing
+        ? 'Vui vẻ hoặc No bụng dưới 20%... Gật gù buồn ngủ quá!'
+        : undefined,
+      source: 'decay',
+    };
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent<PetStatusSnapshot>(PET_CARE_SYNC_EVENT, {
+          detail: snapshot,
+        })
+      );
+    }
+
+    return snapshot;
+  } catch {
+    return null;
   }
 }
 
@@ -266,6 +381,29 @@ export function openAssistantPanel(tab: 'chat' | 'play' = 'chat'): void {
   window.dispatchEvent(
     new CustomEvent<AssistantOpenDetail>(ASSISTANT_OPEN_EVENT, {
       detail: { tab },
+    })
+  );
+}
+
+export type PetShortcutCommand =
+  | 'turn-left'
+  | 'turn-right'
+  | 'jump'
+  | 'reset-pose'
+  | 'emote-wave'
+  | 'emote-dance'
+  | 'emote-celebrate'
+  | 'emote-think'
+  | 'emote-sulky'
+  | 'emote-happy';
+
+export const PET_SHORTCUT_COMMAND_EVENT = 'flyers_pet_shortcut_command_v1';
+
+export function dispatchPetShortcut(command: PetShortcutCommand): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<{ command: PetShortcutCommand }>(PET_SHORTCUT_COMMAND_EVENT, {
+      detail: { command },
     })
   );
 }

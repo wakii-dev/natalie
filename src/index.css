@@ -156,6 +156,61 @@
   }
 }
 
+@keyframes atelier-sun-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes atelier-balloon-bob {
+  0%,
+  100% {
+    transform: translate(0px, 0px) rotate(-2deg);
+  }
+  50% {
+    transform: translate(8px, -7px) rotate(2.5deg);
+  }
+}
+
+@keyframes atelier-butterfly-flight {
+  0%,
+  100% {
+    transform: translate(0px, 0px) rotate(-4deg);
+  }
+  25% {
+    transform: translate(10px, -8px) rotate(5deg);
+  }
+  50% {
+    transform: translate(18px, -2px) rotate(-3deg);
+  }
+  75% {
+    transform: translate(8px, 6px) rotate(4deg);
+  }
+}
+
+@keyframes atelier-butterfly-wings {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.38);
+  }
+}
+
+@keyframes atelier-cloud-drift {
+  0%,
+  100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(14px);
+  }
+}
+
 .atelier-float {
   animation: atelier-float 4.2s ease-in-out infinite;
 }
@@ -201,6 +256,33 @@
 
 .atelier-card-enter {
   animation: atelier-card-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.atelier-sun-spin {
+  animation: atelier-sun-spin 36s linear infinite;
+  transform-origin: center;
+}
+
+.atelier-balloon-bob {
+  animation: atelier-balloon-bob 6.8s ease-in-out infinite;
+}
+
+.atelier-butterfly-flight {
+  animation: atelier-butterfly-flight 7.5s ease-in-out infinite;
+}
+
+.atelier-butterfly-flight-alt {
+  animation: atelier-butterfly-flight 8.6s ease-in-out 1.8s infinite reverse;
+}
+
+.atelier-butterfly-wings {
+  animation: atelier-butterfly-wings 0.34s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.atelier-cloud-drift {
+  animation: atelier-cloud-drift 9s ease-in-out infinite;
 }
 
 .atelier-btn-shimmer {

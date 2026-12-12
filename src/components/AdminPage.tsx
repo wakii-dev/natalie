@@ -1033,6 +1033,7 @@ export function AdminPage({
               onEditAssignment={startEditAssignment}
               onOpenReview={onOpenReview}
               onGoToGrammar={() => setActiveTab('grammar')}
+              classroomEnabled={classroomEnabled}
               onPushLessonToClassroom={
                 classroomEnabled
                   ? (lesson) => {
@@ -1052,6 +1053,7 @@ export function AdminPage({
               selectedClassId={selectedClassId}
               onSelectClass={setSelectedClassId}
               onRefreshClasses={refreshClasses}
+              classroomEnabled={classroomEnabled}
               onJumpToTab={(tab) => {
                 if (tab === 'assignments') {
                   setAssignmentClassFilter('selected');
@@ -1091,6 +1093,7 @@ export function AdminPage({
               onCreateAssignmentForLesson={startAssignmentFromLesson}
               onGoToGrammar={() => setActiveTab('grammar')}
               onLessonsChanged={() => setFlowRefreshSignal((n) => n + 1)}
+              classroomEnabled={classroomEnabled}
               onGoToClasses={() => setActiveTab('classes')}
             />
           )}

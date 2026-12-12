@@ -1398,3 +1398,18 @@ export function computeLearningPathGuidance(params: {
     currentStepLabel: 'Ôn luyện thêm',
   });
 }
+
+export function sanitizeClassroomCopy(
+  text: string | undefined,
+  classroomEnabled: boolean
+): string {
+  const raw = text || '';
+  if (classroomEnabled || !raw) return raw;
+  return raw
+    .replace(/sẵn sàng đẩy lên\s+Google\s+Classroom/gi, 'sẵn sàng luyện tập và chấm điểm ngay trên ứng dụng')
+    .replace(/và cô giáo có thể đồng bộ điểm này về\s+Google\s+Classroom/gi, 'và lưu kết quả trực tiếp vào bảng điểm lớp học')
+    .replace(/đồng bộ điểm(?:\s+này)?\s+về\s+Google\s+Classroom/gi, 'lưu điểm vào bảng điểm lớp học')
+    .replace(/,\s*Worksheet\s+và\s+Google\s+Classroom/gi, ', luyện từ vựng và Worksheet chấm điểm tự động')
+    .replace(/Google\s+Classroom/gi, 'hệ thống lớp học');
+}
+

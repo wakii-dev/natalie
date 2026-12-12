@@ -7,6 +7,7 @@ import {
   Gamepad2,
   Heart,
   HelpCircle,
+  Keyboard,
   MessageCircle,
   Mic,
   MicOff,
@@ -36,17 +37,21 @@ import {
   LIVE_ACTIVITY_EVENT,
   LiveActivityEvent,
   PET_CARE_SYNC_EVENT,
+  PET_DOZE_THRESHOLD,
   PET_HUNGER_STORAGE_KEY,
   PET_MOOD_STORAGE_KEY,
   PET_STAGE_OWNER_EVENT,
+  PetShortcutCommand,
   PetStageOwner,
   PetStatusSnapshot,
+  dispatchPetShortcut,
   getActiveHomeTab,
   getLatestLiveActivity,
   getPetStageOwner,
   grantPetCareRewards,
   readPetStatus,
   setPetStageOwner,
+  stepPetInactivityDecay,
   writePetStatus,
 } from '../utils/petBridge';
 
@@ -119,11 +124,11 @@ interface StoredPrefs {
 function loadPrefs(): StoredPrefs {
   const defaults: StoredPrefs = {
     minimized: false,
-    roamEnabled: true,
+    roamEnabled: false,
     muted: false,
     voiceReply: false,
-    posXRatio: 0.96,
-    posYRatio: 0.94,
+    posXRatio: 0.97,
+    posYRatio: 0.96,
   };
   try {
     const raw = localStorage.getItem(PREF_KEY);
@@ -131,28 +136,33 @@ function loadPrefs(): StoredPrefs {
     const parsed = JSON.parse(raw) as Partial<StoredPrefs>;
     return {
       minimized: Boolean(parsed.minimized),
-      roamEnabled: parsed.roamEnabled !== undefined ? Boolean(parsed.roamEnabled) : true,
+      roamEnabled: false,
       muted: Boolean(parsed.muted),
       voiceReply: Boolean(parsed.voiceReply),
-      posXRatio:
-        typeof parsed.posXRatio === 'number' && Number.isFinite(parsed.posXRatio)
-          ? Math.min(0.98, Math.max(0.06, parsed.posXRatio))
-          : 0.96,
-      posYRatio:
-        typeof parsed.posYRatio === 'number' && Number.isFinite(parsed.posYRatio)
-          ? Math.min(0.98, Math.max(0.2, parsed.posYRatio))
-          : 0.94,
+      posXRatio: 0.97,
+      posYRatio: 0.96,
     };
   } catch {
     return defaults;
   }
 }
 
-function describeMoodState(happiness: number, isSulky: boolean): {
+function describeMoodState(
+  happiness: number,
+  satiety: number,
+  isSulky: boolean
+): {
   label: string;
   barColor: string;
   textColor: string;
 } {
+  if (happiness < PET_DOZE_THRESHOLD || satiety < PET_DOZE_THRESHOLD) {
+    return {
+      label: 'Đang ngủ gật',
+      barColor: 'bg-[#6366F1]',
+      textColor: 'text-[#4F46E5]',
+    };
+  }
   if (isSulky || happiness < 35) {
     return {
       label: 'Đang giận dỗi',
@@ -189,8 +199,20 @@ function getEmoteBadgeLabel(emote: Assistant3DEmote): string {
       return 'Ăn mừng';
     case 'dance':
       return 'Đang nhảy';
+    case 'sing':
+      return 'Đang hát';
+    case 'spin_flip':
+      return 'Nhào lộn';
+    case 'cheer':
+      return 'Cổ vũ';
+    case 'nap':
+      return 'Đang ngủ gật';
     case 'happy':
       return 'Vui vẻ';
+    case 'eat':
+      return 'Đang ăn';
+    case 'cuddle':
+      return 'Được cưng';
     case 'wave':
       return 'Vẫy tay';
     case 'think':
@@ -255,6 +277,7 @@ export function VirtualAssistant3D({
   const [roamEnabled, setRoamEnabled] = useState(initialPrefs.roamEnabled);
   const [muted, setMuted] = useState(initialPrefs.muted);
   const [voiceReply, setVoiceReply] = useState(initialPrefs.voiceReply);
+  const [showShortcuts, setShowShortcuts] = useState(false);
 
   const initialPet = useMemo(() => readPetStatus(), []);
   const [happiness, setHappiness] = useState<number>(initialPet.happiness);
@@ -262,8 +285,10 @@ export function VirtualAssistant3D({
   const [treats, setTreats] = useState<number>(initialPet.treats);
   const [pats, setPats] = useState<number>(initialPet.pats);
   const [dances, setDances] = useState<number>(initialPet.dances);
+  const initialDozing =
+    initialPet.happiness < PET_DOZE_THRESHOLD || initialPet.satiety < PET_DOZE_THRESHOLD;
   const [emote, setEmote] = useState<Assistant3DEmote>(
-    initialPet.happiness < 35 ? 'sulky' : 'wave'
+    initialDozing ? 'nap' : initialPet.happiness < 35 ? 'sulky' : 'wave'
   );
   const [reactionNonce, setReactionNonce] = useState(0);
   const [facingYaw, setFacingYaw] = useState(-0.18);
@@ -291,22 +316,41 @@ export function VirtualAssistant3D({
   const [miniWins, setMiniWins] = useState(0);
 
   const stageInfo = useMemo(() => getCompanionStage(companion.xp), [companion.xp]);
-  const isSulky = happiness < 35;
+  const isDozing = happiness < PET_DOZE_THRESHOLD || satiety < PET_DOZE_THRESHOLD;
+  const isSulky = !isDozing && happiness < 35;
 
-  const getCharSize = () => (typeof window !== 'undefined' && window.innerWidth < 640 ? 116 : 146);
+  const resolveRestEmote = useCallback(
+    (h: number, s: number): Assistant3DEmote =>
+      h < PET_DOZE_THRESHOLD || s < PET_DOZE_THRESHOLD ? 'nap' : h < 35 ? 'sulky' : 'idle',
+    []
+  );
+
+  const isCompactCornerMode = !(routeView === 'home' && homeTab === 'pet');
+  const getCharSize = useCallback(
+    () =>
+      typeof window !== 'undefined' && window.innerWidth < 640
+        ? isCompactCornerMode
+          ? 88
+          : 112
+        : isCompactCornerMode
+        ? 108
+        : 138,
+    [isCompactCornerMode]
+  );
 
   const [position, setPosition] = useState<{ x: number; y: number }>(() => {
     if (typeof window === 'undefined') return { x: 800, y: 500 };
     const size = getCharSize();
     return {
-      x: Math.round(window.innerWidth * initialPrefs.posXRatio - size),
-      y: Math.round(window.innerHeight * initialPrefs.posYRatio - size),
+      x: Math.max(12, window.innerWidth - size - 16),
+      y: Math.max(72, window.innerHeight - size - 16),
     };
   });
 
   const posRef = useRef(position);
   posRef.current = position;
   const restPosRef = useRef(position);
+  const manualFloatRef = useRef(false);
   const returningHomeRef = useRef(false);
   const walkHomeRafRef = useRef(0);
   const draggingRef = useRef<{
@@ -401,6 +445,10 @@ export function VirtualAssistant3D({
   }, [clampToViewport]);
 
   useEffect(() => {
+    manualFloatRef.current = false;
+  }, [routeView, homeTab]);
+
+  useEffect(() => {
     const onHomeTab = (ev: Event) => {
       const detail = (ev as CustomEvent<{ tab: HomeWorkspaceTab }>).detail;
       if (detail?.tab) setHomeTab(detail.tab);
@@ -425,7 +473,7 @@ export function VirtualAssistant3D({
       window.cancelAnimationFrame(walkHomeRafRef.current);
       setIsWalkingHome(false);
       if (restoreEmote) {
-        setEmote(happiness < 35 ? 'sulky' : 'idle');
+        setEmote(resolveRestEmote(liveStatusRef.current.happiness, liveStatusRef.current.satiety));
       }
     };
 
@@ -437,9 +485,23 @@ export function VirtualAssistant3D({
 
       if (!slotEl) {
         cancelWalkHome(false);
+        const size = getCharSize();
+        const cornerPos = clampToViewport(
+          window.innerWidth - size - 16,
+          window.innerHeight - size - 16
+        );
         if (getPetStageOwner() !== 'floating') {
-          setPosition(clampToViewport(restPosRef.current.x, restPosRef.current.y));
+          if (!manualFloatRef.current) {
+            restPosRef.current = cornerPos;
+            setPosition(cornerPos);
+            setFacingYaw(-0.22);
+          } else {
+            setPosition(clampToViewport(restPosRef.current.x, restPosRef.current.y));
+          }
           setPetStageOwner('floating');
+        } else if (!manualFloatRef.current) {
+          restPosRef.current = cornerPos;
+          setPosition(cornerPos);
         }
         return;
       }
@@ -469,6 +531,8 @@ export function VirtualAssistant3D({
         }
         return;
       }
+
+      if (manualFloatRef.current) return;
 
       if (minimized) {
         setPetStageOwner('hero');
@@ -535,7 +599,22 @@ export function VirtualAssistant3D({
       window.removeEventListener('resize', reconcile);
       cancelWalkHome(false);
     };
-  }, [routeView, homeTab, minimized, clampToViewport, happiness]);
+  }, [routeView, homeTab, minimized, clampToViewport, getCharSize, happiness]);
+
+  // Periodic inactivity decay so Vui vẻ & No bụng drop over time and trigger nap below 20%
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const updated = stepPetInactivityDecay();
+      if (updated) {
+        setHappiness(updated.happiness);
+        setSatiety(updated.satiety);
+        if (updated.happiness < PET_DOZE_THRESHOLD || updated.satiety < PET_DOZE_THRESHOLD) {
+          setEmote('nap');
+        }
+      }
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const onCareSync = (ev: Event) => {
@@ -546,7 +625,15 @@ export function VirtualAssistant3D({
       setTreats(detail.treats);
       setPats(detail.pats);
       setDances(detail.dances);
-      if (detail.lastAction === 'tease') {
+      const nextDozing =
+        detail.happiness < PET_DOZE_THRESHOLD || detail.satiety < PET_DOZE_THRESHOLD;
+      if (detail.lastAction === 'decay') {
+        if (nextDozing) {
+          setEmote('nap');
+        }
+      } else if (nextDozing) {
+        setEmote('nap');
+      } else if (detail.lastAction === 'tease') {
         setEmote('sulky');
       } else if (detail.lastAction === 'pet' || detail.lastAction === 'reward') {
         setEmote('celebrate');
@@ -582,24 +669,48 @@ export function VirtualAssistant3D({
   }, [chatHistory, expanded, activeTab]);
 
   useEffect(() => {
-    if (chatHistory.length > 0) return;
     const name = companion.companionName || 'Bubo';
-    const welcomeText = isSulky
+    const welcomeText = isDozing
+      ? `${name} mệt lả dưới 20% nên đang ngủ gật nè... Cho mình ăn bánh sao hoặc xoa đầu để đánh thức nha!`
+      : isSulky
       ? `Hứ! Cậu bỏ quên ${name} nãy giờ rồi đấy... Cho mình ăn bánh sao hoặc dỗ dành đi thì mình mới hết giận nha!`
       : role === 'teacher'
       ? `Chào Cô Ms.Như! Em là thú cưng 3D ${name} đây ạ. Cô cần em nhảy vui, làm mẫu hay mở mục bài giảng nào không ạ?`
       : `Chào cậu! Mình là ${name}. Mình có thể đưa cậu tới bài tập, ngữ pháp hoặc chơi Mini Game ngay nhé!`;
-    setChatHistory([
-      {
-        id: 'welcome-0',
-        sender: 'assistant',
-        text: welcomeText,
-        emotionLabel: isSulky ? 'Đang dỗi' : 'Vui vẻ',
-        navTarget: role === 'student' ? 'next-quest' : undefined,
-        navLabel: role === 'student' ? guidance.ctaLabel : undefined,
-      },
-    ]);
-  }, [chatHistory.length, companion.companionName, guidance.ctaLabel, isSulky, role]);
+
+    const nextWelcome: ChatMessageEntry = {
+      id: 'welcome-0',
+      sender: 'assistant',
+      text: welcomeText,
+      emotionLabel: isDozing ? 'Đang ngủ gật' : isSulky ? 'Đang dỗi' : 'Vui vẻ',
+      navTarget: role === 'student' ? 'next-quest' : undefined,
+      navLabel:
+        role === 'student'
+          ? user && guidance.actionKind === 'signin'
+            ? 'Mở lớp học'
+            : guidance.ctaLabel
+          : undefined,
+    };
+
+    setChatHistory((prev) => {
+      if (prev.length === 0) return [nextWelcome];
+      let changed = false;
+      const updated = prev.map((entry) => {
+        if (entry.id !== 'welcome-0') return entry;
+        if (
+          entry.text === nextWelcome.text &&
+          entry.emotionLabel === nextWelcome.emotionLabel &&
+          entry.navTarget === nextWelcome.navTarget &&
+          entry.navLabel === nextWelcome.navLabel
+        ) {
+          return entry;
+        }
+        changed = true;
+        return nextWelcome;
+      });
+      return changed ? updated : prev;
+    });
+  }, [companion.companionName, guidance.actionKind, guidance.ctaLabel, isDozing, isSulky, role, user]);
 
   const showFloatingLine = useCallback((line: string, durationMs = 4600) => {
     setFloatingLine(line);
@@ -660,16 +771,21 @@ export function VirtualAssistant3D({
 
       if (emoteTimerRef.current) window.clearTimeout(emoteTimerRef.current);
       const persistEmote =
-        !options?.autoReset && (nextEmote === 'sulky' || nextEmote === 'sad') ? nextEmote : null;
+        !options?.autoReset &&
+        (nextEmote === 'sulky' || nextEmote === 'sad' || nextEmote === 'nap')
+          ? nextEmote
+          : null;
       if (!persistEmote && nextEmote !== 'idle') {
         emoteTimerRef.current = window.setTimeout(() => {
           setEmote((curr) =>
-            curr === nextEmote ? (liveStatusRef.current.happiness < 35 ? 'sulky' : 'idle') : curr
+            curr === nextEmote
+              ? resolveRestEmote(liveStatusRef.current.happiness, liveStatusRef.current.satiety)
+              : curr
           );
         }, options?.durationMs || 3200);
       }
     },
-    [showFloatingLine]
+    [resolveRestEmote, showFloatingLine]
   );
 
   // Clear live activity banner when back on home pet habitat tab
@@ -718,7 +834,9 @@ export function VirtualAssistant3D({
         setLiveActivity(null);
         livePrevKindPhaseRef.current = '';
         if (!liveStatusRef.current.expanded) {
-          setEmote(liveStatusRef.current.happiness < 35 ? 'sulky' : 'idle');
+          setEmote(
+            resolveRestEmote(liveStatusRef.current.happiness, liveStatusRef.current.satiety)
+          );
         }
         return;
       }
@@ -819,6 +937,10 @@ export function VirtualAssistant3D({
 
   // Initial welcome wave
   useEffect(() => {
+    if (isDozing) {
+      setEmote('nap');
+      return;
+    }
     if (isSulky) {
       setEmote('sulky');
       return;
@@ -874,6 +996,7 @@ export function VirtualAssistant3D({
       expanded ||
       !roamEnabled ||
       isSulky ||
+      isDozing ||
       stageOwner !== 'floating' ||
       isWalkingHome ||
       isActivelyPlayingGame
@@ -895,15 +1018,14 @@ export function VirtualAssistant3D({
       const size = getCharSize();
       const minX = 16;
       const maxX = Math.max(minX + 20, window.innerWidth - size - 18);
-      const minY = Math.max(96, window.innerHeight - size - 150);
-      const maxY = Math.max(minY, window.innerHeight - size - 14);
+      const bottomY = Math.max(96, window.innerHeight - size - 16);
 
       const cur = posRef.current;
       const targetX =
         cur.x > (minX + maxX) / 2
-          ? minX + Math.random() * ((maxX - minX) * 0.35)
-          : maxX - Math.random() * ((maxX - minX) * 0.35);
-      const targetY = minY + Math.random() * (maxY - minY);
+          ? Math.max(minX, maxX - 180)
+          : maxX;
+      const targetY = bottomY;
 
       const dx = targetX - cur.x;
       const dy = targetY - cur.y;
@@ -950,6 +1072,207 @@ export function VirtualAssistant3D({
     clampToViewport,
   ]);
 
+  // Keyboard shortcuts to control the 3D companion (guarded against text inputs & active study/game routes)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const isEditable = (el: HTMLElement | null) =>
+        Boolean(
+          el &&
+            (el.tagName === 'INPUT' ||
+              el.tagName === 'TEXTAREA' ||
+              el.tagName === 'SELECT' ||
+              el.isContentEditable ||
+              el.getAttribute('role') === 'textbox')
+        );
+
+      if (
+        isEditable(e.target as HTMLElement | null) ||
+        isEditable(document.activeElement as HTMLElement | null)
+      ) {
+        return;
+      }
+
+      const inInteractiveStudy =
+        routeView === 'study' ||
+        routeView === 'review' ||
+        routeView === 'worksheet' ||
+        isActivelyPlayingGame;
+      if (inInteractiveStudy) return;
+
+      const snap = liveStatusRef.current;
+      const key = e.key.toLowerCase();
+
+      if (e.key === '?') {
+        e.preventDefault();
+        setMinimized(false);
+        setExpanded(true);
+        setShowShortcuts((v) => !v);
+        return;
+      }
+
+      let dx = 0;
+      let dy = 0;
+      if (key === 'a' || (e.shiftKey && e.key === 'ArrowLeft')) dx = -36;
+      else if (key === 'd' || (e.shiftKey && e.key === 'ArrowRight')) dx = 36;
+      else if (key === 'w' || (e.shiftKey && e.key === 'ArrowUp')) dy = -36;
+      else if (key === 's' || (e.shiftKey && e.key === 'ArrowDown')) dy = 36;
+
+      if (dx !== 0 || dy !== 0) {
+        e.preventDefault();
+        setMinimized(false);
+        setProactivePrompt(null);
+
+        let basePos = posRef.current;
+        if (snap.stageOwner === 'hero') {
+          const slotEl = document.getElementById(HERO_SLOT_ID);
+          if (slotEl) {
+            const rect = slotEl.getBoundingClientRect();
+            const charSz = getCharSize();
+            basePos = clampToViewport(
+              rect.left + (rect.width - charSz) / 2,
+              rect.top + (rect.height - charSz) / 2
+            );
+          }
+          manualFloatRef.current = true;
+          setPetStageOwner('floating');
+        }
+
+        const nextPos = clampToViewport(basePos.x + dx, basePos.y + dy);
+        restPosRef.current = nextPos;
+        setPosition(nextPos);
+        setFacingYaw(dx < 0 ? -0.56 : dx > 0 ? 0.56 : dy < 0 ? 0.2 : 0);
+        triggerEmoteAction('walk', { durationMs: 650, autoReset: true });
+        return;
+      }
+
+      if (key === 'q') {
+        e.preventDefault();
+        if (snap.stageOwner === 'hero') {
+          dispatchPetShortcut('turn-left');
+        } else {
+          setFacingYaw((y) => Math.max(-1.4, y - 0.42));
+        }
+      } else if (key === 'e') {
+        e.preventDefault();
+        if (snap.stageOwner === 'hero') {
+          dispatchPetShortcut('turn-right');
+        } else {
+          setFacingYaw((y) => Math.min(1.4, y + 0.42));
+        }
+      } else if (key === 'j') {
+        e.preventDefault();
+        setMinimized(false);
+        if (snap.stageOwner === 'hero') {
+          dispatchPetShortcut('jump');
+        } else {
+          triggerEmoteAction('celebrate', {
+            jumpSpin: true,
+            sound: 'celebrate',
+            line: 'Nhảy cao xoay vòng nào!',
+            durationMs: 2000,
+          });
+        }
+      } else if (key === 'r') {
+        e.preventDefault();
+        setMinimized(false);
+        manualFloatRef.current = false;
+        if (snap.stageOwner === 'hero') {
+          dispatchPetShortcut('reset-pose');
+        } else {
+          const slotEl =
+            routeView === 'home' && homeTab === 'pet'
+              ? document.getElementById(HERO_SLOT_ID)
+              : null;
+          const slotRect = slotEl?.getBoundingClientRect();
+          const canReturnHero =
+            Boolean(slotRect) &&
+            slotRect!.width > 0 &&
+            slotRect!.bottom > 125 &&
+            slotRect!.top >= 44 &&
+            slotRect!.top < window.innerHeight - 50;
+          if (canReturnHero) {
+            setPetStageOwner('hero');
+            dispatchPetShortcut('reset-pose');
+          } else {
+            const sz = getCharSize();
+            const corner = clampToViewport(
+              window.innerWidth - sz - 18,
+              window.innerHeight - sz - 18
+            );
+            restPosRef.current = corner;
+            setPosition(corner);
+            setFacingYaw(-0.18);
+            triggerEmoteAction('wave', { sound: 'greet', durationMs: 1800 });
+          }
+        }
+      } else if (key === 'c') {
+        e.preventDefault();
+        setMinimized(false);
+        setExpanded((v) => !v);
+        setProactivePrompt(null);
+      } else if (key === 'm') {
+        e.preventDefault();
+        setMuted((m) => !m);
+      } else if (['1', '2', '3', '4', '5', '6'].includes(key)) {
+        e.preventDefault();
+        setMinimized(false);
+        if (snap.stageOwner === 'hero') {
+          const heroMap: Record<string, PetShortcutCommand> = {
+            '1': 'emote-wave',
+            '2': 'emote-dance',
+            '3': 'emote-celebrate',
+            '4': 'emote-think',
+            '5': 'emote-sulky',
+            '6': 'emote-happy',
+          };
+          dispatchPetShortcut(heroMap[key]);
+        } else {
+          if (key === '1') {
+            triggerEmoteAction('wave', { sound: 'greet', line: 'Xin chào cậu!', durationMs: 2400 });
+          } else if (key === '2') {
+            triggerEmoteAction('dance', {
+              jumpSpin: true,
+              sound: 'dance',
+              line: 'Nhún nhảy cùng nhau nào!',
+              durationMs: 3200,
+            });
+          } else if (key === '3') {
+            triggerEmoteAction('celebrate', {
+              jumpSpin: true,
+              sound: 'celebrate',
+              line: 'Tuyệt vời quá!',
+              durationMs: 2600,
+            });
+          } else if (key === '4') {
+            triggerEmoteAction('think', {
+              sound: 'think',
+              line: 'Để mình suy nghĩ chút nhé...',
+              durationMs: 2400,
+            });
+          } else if (key === '5') {
+            triggerEmoteAction('sulky', {
+              sound: 'sulky',
+              line: 'Hứ! Đang làm mặt giận dỗi nè!',
+              durationMs: 3000,
+            });
+          } else if (key === '6') {
+            triggerEmoteAction('happy', {
+              jumpSpin: true,
+              sound: 'happy',
+              line: 'Vui ơi là vui!',
+              durationMs: 2400,
+            });
+          }
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [routeView, homeTab, isActivelyPlayingGame, clampToViewport, triggerEmoteAction]);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || isWalkingHome) return;
     draggingRef.current = {
@@ -971,6 +1294,7 @@ export function VirtualAssistant3D({
         setEmote('walk');
       }
       if (st.moved) {
+        manualFloatRef.current = true;
         const nextPos = clampToViewport(st.startPosX + dx, st.startPosY + dy);
         restPosRef.current = nextPos;
         setPosition(nextPos);
@@ -983,7 +1307,7 @@ export function VirtualAssistant3D({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       if (wasMoved) {
-        setEmote(happiness < 35 ? 'sulky' : 'idle');
+        setEmote(resolveRestEmote(liveStatusRef.current.happiness, liveStatusRef.current.satiety));
       }
     };
 
@@ -996,7 +1320,12 @@ export function VirtualAssistant3D({
     setExpanded((prev) => {
       const next = !prev;
       if (next) {
-        if (isSulky) {
+        if (isDozing) {
+          triggerEmoteAction('nap', {
+            sound: 'think',
+            line: `${companion.companionName} đang buồn ngủ dưới 20%... Cho mình ăn hoặc xoa đầu nha!`,
+          });
+        } else if (isSulky) {
           triggerEmoteAction('sulky', { sound: 'sulky' });
         } else {
           triggerEmoteAction('wave', { sound: 'greet', durationMs: 2200 });
@@ -1034,15 +1363,19 @@ export function VirtualAssistant3D({
     }
     wrongStreakRef.current = 0;
     const nextPats = Math.max(0, pats - 1);
-    const nextHappiness = Math.min(100, happiness + (isSulky ? 48 : 15));
+    const nextHappiness = Math.min(100, happiness + (isDozing ? 26 : isSulky ? 48 : 24));
+    const nextSatiety = Math.min(100, satiety + 6);
     setPats(nextPats);
     setHappiness(nextHappiness);
-    const cheerMsg = isSulky
+    setSatiety(nextSatiety);
+    const cheerMsg = isDozing
+      ? `Ưm... được cậu xoa đầu là ${companion.companionName} tỉnh táo liền!`
+      : isSulky
       ? `Hì hì, được cậu xoa đầu là ${companion.companionName} hết giận liền! Mình học tiếp nhé!`
       : `Thích quá! Cảm ơn cậu đã xoa đầu ${companion.companionName} nha!`;
     writePetStatus({
       happiness: nextHappiness,
-      satiety,
+      satiety: nextSatiety,
       pats: nextPats,
       lastAction: 'pet',
       caption: cheerMsg,
@@ -1057,8 +1390,7 @@ export function VirtualAssistant3D({
         emotionLabel: 'Vui vẻ',
       },
     ]);
-    triggerEmoteAction('celebrate', {
-      jumpSpin: true,
+    triggerEmoteAction('cuddle', {
       sound: 'celebrate',
       line: cheerMsg,
       speakLine: true,
@@ -1072,8 +1404,8 @@ export function VirtualAssistant3D({
     }
     wrongStreakRef.current = 0;
     const nextTreats = Math.max(0, treats - 1);
-    const nextHappiness = Math.min(100, happiness + (isSulky ? 38 : 14));
-    const nextSatiety = Math.min(100, satiety + 24);
+    const nextHappiness = Math.min(100, happiness + (isDozing ? 20 : isSulky ? 38 : 16));
+    const nextSatiety = Math.min(100, satiety + 28);
     setTreats(nextTreats);
     setHappiness(nextHappiness);
     setSatiety(nextSatiety);
@@ -1092,11 +1424,10 @@ export function VirtualAssistant3D({
         id: `feed-${Date.now()}`,
         sender: 'assistant',
         text: msg,
-        emotionLabel: 'Vui vẻ',
+        emotionLabel: 'Đang ăn',
       },
     ]);
-    triggerEmoteAction('happy', {
-      jumpSpin: true,
+    triggerEmoteAction('eat', {
       sound: 'happy',
       line: msg,
       speakLine: true,
@@ -1109,13 +1440,15 @@ export function VirtualAssistant3D({
       return;
     }
     const nextDances = Math.max(0, dances - 1);
-    const nextHappiness = Math.min(100, happiness + 10);
+    const nextHappiness = Math.min(100, happiness + 18);
+    const nextSatiety = Math.min(100, satiety + 4);
     setDances(nextDances);
     setHappiness(nextHappiness);
+    setSatiety(nextSatiety);
     const msg = 'Nhún nhảy theo điệu nhạc thôi nào!';
     writePetStatus({
       happiness: nextHappiness,
-      satiety,
+      satiety: nextSatiety,
       dances: nextDances,
       lastAction: 'dance',
       caption: msg,
@@ -1131,7 +1464,7 @@ export function VirtualAssistant3D({
 
   const handleTeaseSulky = () => {
     const poutMsg = `Hứ! Đừng trêu ${companion.companionName} nữa mà! Làm bài hoặc đố từ để dỗ mình nha!`;
-    const nextHappiness = Math.min(26, Math.max(12, happiness - 38));
+    const nextHappiness = Math.max(PET_DOZE_THRESHOLD + 2, Math.min(28, happiness - 38));
     setHappiness(nextHappiness);
     writePetStatus({
       happiness: nextHappiness,
@@ -1254,7 +1587,7 @@ export function VirtualAssistant3D({
         xp: companion.xp,
         streak: companion.streak,
         happiness,
-        currentMood: isSulky ? 'sulky' : 'normal',
+        currentMood: isDozing ? 'nap' : isSulky ? 'sulky' : 'normal',
         role,
         screen: liveActivity
           ? `${liveActivity.title}${liveActivity.progressLabel ? ` (${liveActivity.progressLabel})` : ''}`
@@ -1509,7 +1842,7 @@ export function VirtualAssistant3D({
   const charSize = getCharSize();
   const isOnRightHalf =
     typeof window === 'undefined' ? true : position.x + charSize / 2 > window.innerWidth / 2;
-  const moodStatus = describeMoodState(happiness, isSulky);
+  const moodStatus = describeMoodState(happiness, satiety, isSulky);
 
   const inVocabPractice =
     Boolean(activeDeck && currentItem) &&
@@ -1595,6 +1928,26 @@ export function VirtualAssistant3D({
       const idx = proactiveCountRef.current;
       proactiveCountRef.current += 1;
 
+      if (isDozing) {
+        setProactivePrompt({
+          id: `pro-${now}`,
+          text: `${name} buồn ngủ gật rồi (<20%)... ${
+            treats > 0 || pats > 0
+              ? 'Cho mình ăn hoặc xoa đầu để tỉnh táo nhé!'
+              : 'Thắng 1 câu đố từ để đánh thức mình nhé!'
+          }`,
+          primary:
+            treats > 0
+              ? { label: 'Cho ăn ngay', action: 'feed' }
+              : pats > 0
+              ? { label: 'Xoa đầu ngay', action: 'soothe' }
+              : { label: 'Đố từ (+Quà)', action: 'pet-play' },
+          secondary: pats > 0 && treats > 0 ? { label: 'Xoa đầu', action: 'soothe' } : undefined,
+        });
+        triggerEmoteAction('nap', { sound: 'think' });
+        return;
+      }
+
       if (isSulky) {
         setProactivePrompt({
           id: `pro-${now}`,
@@ -1643,6 +1996,9 @@ export function VirtualAssistant3D({
       }
 
       if (routeView === 'home') {
+        if (homeTab !== 'pet') {
+          return;
+        }
         if (role === 'student' && idx % 3 === 0) {
           setProactivePrompt({
             id: `pro-${now}`,
@@ -1688,7 +2044,9 @@ export function VirtualAssistant3D({
       expanded,
       guidance.ctaLabel,
       guidance.headline,
+      homeTab,
       inVocabPractice,
+      isDozing,
       isSulky,
       liveActivity,
       minimized,
@@ -1701,19 +2059,19 @@ export function VirtualAssistant3D({
     ]
   );
 
-  // Initial check-in & periodic check-ins
+  // Dismiss stale proactive prompt when switching tabs/routes or auth state; only run periodic check-ins on Pet tab
   useEffect(() => {
-    const firstTimer = window.setTimeout(() => {
-      launchProactiveSuggestion('idle');
-    }, 4500);
+    setProactivePrompt(null);
+    if (routeView !== 'home' || homeTab !== 'pet') {
+      return;
+    }
     const interval = window.setInterval(() => {
       launchProactiveSuggestion('idle');
-    }, 28000);
+    }, 32000);
     return () => {
-      window.clearTimeout(firstTimer);
       window.clearInterval(interval);
     };
-  }, [routeView, homeTab, launchProactiveSuggestion]);
+  }, [routeView, homeTab, user?.uid, launchProactiveSuggestion]);
 
   // Auto-dismiss proactive prompt after 9.5s if untouched
   useEffect(() => {
@@ -1800,6 +2158,18 @@ export function VirtualAssistant3D({
             </button>
             <button
               type="button"
+              onClick={() => setShowShortcuts((s) => !s)}
+              title="Phím tắt điều khiển nhân vật 3D (?)"
+              className={`p-1.5 rounded-lg border transition-colors ${
+                showShortcuts
+                  ? 'bg-[#1769AA] border-[#1769AA] text-white'
+                  : 'bg-[#F5EFE2] border-[#E6DEC8] text-[#5A6577] hover:text-[#1769AA]'
+              }`}
+            >
+              <Keyboard className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setExpanded(false);
                 setMinimized(true);
@@ -1820,27 +2190,72 @@ export function VirtualAssistant3D({
           </div>
         </div>
 
+        {showShortcuts && (
+          <div className="bg-[#F6EFE0] border border-[#E6DEC8] rounded-xl p-2.5 text-[11px] text-[#334155] grid grid-cols-2 gap-x-2.5 gap-y-1">
+            <span>
+              <kbd className="px-1 py-0.5 font-mono font-bold bg-[#FFFDF8] border border-[#D8CEB4] rounded">
+                W A S D
+              </kbd>{' '}
+              Di chuyển
+            </span>
+            <span>
+              <kbd className="px-1 py-0.5 font-mono font-bold bg-[#FFFDF8] border border-[#D8CEB4] rounded">
+                Q / E
+              </kbd>{' '}
+              Xoay người
+            </span>
+            <span>
+              <kbd className="px-1 py-0.5 font-mono font-bold bg-[#FFFDF8] border border-[#D8CEB4] rounded">
+                J
+              </kbd>{' '}
+              Nhảy xoay
+            </span>
+            <span>
+              <kbd className="px-1 py-0.5 font-mono font-bold bg-[#FFFDF8] border border-[#D8CEB4] rounded">
+                1 – 6
+              </kbd>{' '}
+              Biểu cảm
+            </span>
+            <span>
+              <kbd className="px-1 py-0.5 font-mono font-bold bg-[#FFFDF8] border border-[#D8CEB4] rounded">
+                C / M
+              </kbd>{' '}
+              Chat · SFX
+            </span>
+            <span>
+              <kbd className="px-1 py-0.5 font-mono font-bold bg-[#FFFDF8] border border-[#D8CEB4] rounded">
+                R
+              </kbd>{' '}
+              Về góc chuẩn
+            </span>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-2.5 text-[10px] font-semibold">
           <div>
             <div className="flex items-center justify-between mb-1 text-[#475569]">
-              <span>Vui vẻ</span>
+              <span>{happiness < PET_DOZE_THRESHOLD ? 'Buồn ngủ' : 'Vui vẻ'}</span>
               <span className="tabular-nums">{happiness}%</span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-[#EFE8D8] overflow-hidden">
               <div
-                className={`h-full transition-all duration-300 ${moodStatus.barColor}`}
+                className={`h-full transition-all duration-300 ${
+                  happiness < PET_DOZE_THRESHOLD ? 'bg-[#6366F1]' : moodStatus.barColor
+                }`}
                 style={{ width: `${happiness}%` }}
               />
             </div>
           </div>
           <div>
             <div className="flex items-center justify-between mb-1 text-[#475569]">
-              <span>Năng lượng sao</span>
+              <span>{satiety < PET_DOZE_THRESHOLD ? 'Đói lả' : 'No bụng'}</span>
               <span className="tabular-nums">{satiety}%</span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-[#EFE8D8] overflow-hidden">
               <div
-                className="h-full transition-all duration-300 bg-[#F59E0B]"
+                className={`h-full transition-all duration-300 ${
+                  satiety < PET_DOZE_THRESHOLD ? 'bg-[#EF4444]' : 'bg-[#F59E0B]'
+                }`}
                 style={{ width: `${satiety}%` }}
               />
             </div>
@@ -1888,7 +2303,7 @@ export function VirtualAssistant3D({
           <Music className="w-3 h-3" />
           <span>Nhảy ({dances})</span>
         </button>
-        {!isSulky && (
+        {!isSulky && !isDozing && (
           <button
             type="button"
             onClick={handleTeaseSulky}
@@ -2032,7 +2447,7 @@ export function VirtualAssistant3D({
                 </>
               ) : (
                 <p className="text-xs text-[#5A6577]">
-                  Chưa đủ từ vựng để tạo câu đố nhanh.
+                  Chưa có đủ từ vựng trong lớp của bạn để tạo câu đố nhanh.
                 </p>
               )}
             </div>

@@ -5,8 +5,14 @@ export type Assistant3DEmote =
   | 'idle'
   | 'wave'
   | 'happy'
+  | 'eat'
+  | 'cuddle'
   | 'celebrate'
   | 'dance'
+  | 'sing'
+  | 'spin_flip'
+  | 'cheer'
+  | 'nap'
   | 'sulky'
   | 'sad'
   | 'think'
@@ -425,14 +431,23 @@ export function buildCompanionCharacterRig(
   let cheekZ = 0.36;
 
   if (type === 'owl') {
-    // Sculpted Owl Body via LatheGeometry (grounded at y = 0.06)
+    browY = 0.195;
+    browX = 0.205;
+    browZ = 0.415;
+    cheekY = -0.075;
+    cheekX = 0.295;
+    cheekZ = 0.345;
+
+    // Sculpted Owl Body via LatheGeometry (plump rounded silhouette with compact neck taper)
     const lathePts = [
       new THREE.Vector2(0.01, 0.06),
-      new THREE.Vector2(0.38, 0.1),
-      new THREE.Vector2(0.58, 0.36),
-      new THREE.Vector2(0.62, 0.72),
-      new THREE.Vector2(0.54, 1.04),
-      new THREE.Vector2(0.01, 1.12),
+      new THREE.Vector2(0.36, 0.1),
+      new THREE.Vector2(0.56, 0.34),
+      new THREE.Vector2(0.56, 0.58),
+      new THREE.Vector2(0.47, 0.78),
+      new THREE.Vector2(0.33, 0.9),
+      new THREE.Vector2(0.24, 0.97),
+      new THREE.Vector2(0.01, 1.0),
     ];
     const torsoGeo = new THREE.LatheGeometry(lathePts, 32);
     const torso = new THREE.Mesh(torsoGeo, bodyMat);
@@ -440,10 +455,20 @@ export function buildCompanionCharacterRig(
     torso.receiveShadow = true;
     bodyGroup.add(torso);
 
-    // Belly feather shield
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.45, 24, 20), bellyMat);
-    belly.scale.set(0.95, 1.05, 0.52);
-    belly.position.set(0, 0.56, 0.36);
+    // Compact wide feathered neck collar so head pivots smoothly without looking elongated
+    const owlNeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.27, 0.34, 0.22, 24),
+      bodyMat
+    );
+    owlNeck.position.set(0, 0.97, 0.02);
+    owlNeck.castShadow = true;
+    owlNeck.receiveShadow = true;
+    bodyGroup.add(owlNeck);
+
+    // Belly feather shield (kept below collar)
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 20), bellyMat);
+    belly.scale.set(0.92, 0.88, 0.48);
+    belly.position.set(0, 0.49, 0.34);
     belly.receiveShadow = true;
     bodyGroup.add(belly);
 
@@ -457,69 +482,69 @@ export function buildCompanionCharacterRig(
       bodyGroup.add(foot);
     }
 
-    // Articulated Head Group
-    headGroup.position.set(0, 1.15, 0.02);
-    const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.5, 28, 24), bodyMat);
-    headSphere.scale.set(1.08, 0.92, 0.96);
+    // Articulated Head Group sitting snugly on the short collar with pitch/tilt clearance
+    headGroup.position.set(0, 1.26, 0.02);
+    const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.45, 28, 24), bodyMat);
+    headSphere.scale.set(1.08, 0.88, 0.94);
     headSphere.castShadow = true;
     headGroup.add(headSphere);
 
     // Ear tufts
-    const tuftGeo = new THREE.ConeGeometry(0.14, 0.34, 14);
+    const tuftGeo = new THREE.ConeGeometry(0.125, 0.31, 14);
     for (const sx of [-1, 1]) {
       const tuft = new THREE.Mesh(tuftGeo, trimMat);
-      tuft.position.set(sx * 0.38, 0.4, 0.04);
+      tuft.position.set(sx * 0.35, 0.37, 0.03);
       tuft.rotation.z = sx * -0.45;
       tuft.castShadow = true;
       headGroup.add(tuft);
     }
 
     // Owl Feather Eye Discs + Glossy Eyes
-    const eyeDiscGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.06, 24);
+    const eyeDiscGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.055, 24);
     eyeDiscGeo.rotateX(Math.PI / 2);
     for (const sx of [-1, 1]) {
       const disc = new THREE.Mesh(eyeDiscGeo, creamMat);
-      disc.position.set(sx * 0.22, 0.04, 0.41);
+      disc.position.set(sx * 0.205, 0.04, 0.38);
       headGroup.add(disc);
     }
-    const leftEye = createEyeAssembly(eyeWhiteMat, pupilMat, glintMat, bodyMat, 0.125);
-    leftEye.group.position.set(-0.22, 0.04, 0.44);
+    const leftEye = createEyeAssembly(eyeWhiteMat, pupilMat, glintMat, bodyMat, 0.115);
+    leftEye.group.position.set(-0.205, 0.04, 0.405);
     headGroup.add(leftEye.group);
     leftEyelid = leftEye.eyelid;
 
-    const rightEye = createEyeAssembly(eyeWhiteMat, pupilMat, glintMat, bodyMat, 0.125);
-    rightEye.group.position.set(0.22, 0.04, 0.44);
+    const rightEye = createEyeAssembly(eyeWhiteMat, pupilMat, glintMat, bodyMat, 0.115);
+    rightEye.group.position.set(0.205, 0.04, 0.405);
     headGroup.add(rightEye.group);
     rightEyelid = rightEye.eyelid;
 
     // Articulated Beak / Mouth Pivot
-    mouthPivot.position.set(0, -0.05, 0.45);
-    const upperBeak = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.18, 16), beakGoldMat);
+    mouthPivot.position.set(0, -0.05, 0.415);
+    const upperBeak = new THREE.Mesh(new THREE.ConeGeometry(0.098, 0.16, 16), beakGoldMat);
     upperBeak.rotation.x = Math.PI * 0.56;
-    upperBeak.position.set(0, 0.01, 0.06);
+    upperBeak.position.set(0, 0.01, 0.055);
     upperBeak.castShadow = true;
     headGroup.add(upperBeak);
 
-    const lowerBeak = new THREE.Mesh(new THREE.ConeGeometry(0.078, 0.14, 14), trimMat);
+    const lowerBeak = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.125, 14), trimMat);
     lowerBeak.rotation.x = Math.PI * 0.66;
-    lowerBeak.position.set(0, -0.035, 0.05);
+    lowerBeak.position.set(0, -0.03, 0.045);
     mouthPivot.add(lowerBeak);
     headGroup.add(mouthPivot);
 
     // Articulated Beveled Wings
     const wingGeo = createWingGeometry();
-    leftLimbPivot.position.set(-0.56, 0.86, 0.02);
+    leftLimbPivot.position.set(-0.55, 0.77, 0.02);
     const leftWing = new THREE.Mesh(wingGeo, trimMat);
-    leftWing.position.set(-0.14, -0.22, 0.02);
-    leftWing.rotation.z = 0.22;
+    leftWing.position.set(-0.13, -0.2, 0.02);
+    leftWing.rotation.z = 0.2;
     leftWing.castShadow = true;
     leftLimbPivot.add(leftWing);
 
-    rightLimbPivot.position.set(0.56, 0.86, 0.02);
+    rightLimbPivot.position.set(0.55, 0.77, 0.02);
     const rightWing = new THREE.Mesh(wingGeo, trimMat);
     rightWing.scale.x = -1;
-    rightWing.position.set(0.14, -0.22, 0.02);
-    rightWing.rotation.z = -0.22;
+    rightWing.position.set(0.13, -0.2, 0.02);
+    rightWing.rotation.z = -0.2;
     rightWing.castShadow = true;
     rightLimbPivot.add(rightWing);
   } else if (type === 'fox') {
@@ -574,8 +599,16 @@ export function buildCompanionCharacterRig(
     tailPivot.add(tailTip);
     bodyGroup.add(tailPivot);
 
-    // Head Group
-    headGroup.position.set(0, 1.16, 0.04);
+    // Head Group + smooth neck bridge
+    const foxNeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.17, 0.23, 0.26, 20),
+      bodyMat
+    );
+    foxNeck.position.set(0, 0.96, 0.02);
+    foxNeck.castShadow = true;
+    bodyGroup.add(foxNeck);
+
+    headGroup.position.set(0, 1.24, 0.03);
     const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.46, 26, 22), bodyMat);
     headMesh.scale.set(1.16, 0.92, 0.96);
     headMesh.castShadow = true;
@@ -700,8 +733,16 @@ export function buildCompanionCharacterRig(
     }
     bodyGroup.add(tailPivot);
 
-    // Dragon Head
-    headGroup.position.set(0, 1.2, 0.02);
+    // Dragon Head + smooth neck bridge
+    const dragonNeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.19, 0.26, 0.28, 20),
+      bodyMat
+    );
+    dragonNeck.position.set(0, 1.02, 0.02);
+    dragonNeck.castShadow = true;
+    bodyGroup.add(dragonNeck);
+
+    headGroup.position.set(0, 1.28, 0.02);
     const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.45, 26, 22), bodyMat);
     headSphere.scale.set(1.06, 0.96, 1.0);
     headSphere.castShadow = true;
@@ -785,17 +826,19 @@ export function buildCompanionCharacterRig(
 
   // Level 2+ Explorer Scarf
   if (level >= 2) {
+    const scarfRadius = type === 'owl' ? 0.32 : 0.35;
+    const scarfY = type === 'owl' ? 0.9 : 0.92;
     const scarfRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.39, 0.075, 14, 28),
+      new THREE.TorusGeometry(scarfRadius, type === 'owl' ? 0.06 : 0.07, 14, 28),
       scarfMat
     );
     scarfRing.rotation.x = Math.PI / 2 + 0.1;
-    scarfRing.position.set(0, 0.94, 0.02);
+    scarfRing.position.set(0, scarfY, 0.02);
     scarfRing.castShadow = true;
     bodyGroup.add(scarfRing);
 
-    const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 0.06), scarfMat);
-    scarfTail.position.set(0.2, 0.78, 0.38);
+    const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.25, 0.055), scarfMat);
+    scarfTail.position.set(type === 'owl' ? 0.18 : 0.18, scarfY - 0.16, type === 'owl' ? 0.35 : 0.36);
     scarfTail.rotation.z = 0.22;
     scarfTail.rotation.x = -0.2;
     bodyGroup.add(scarfTail);
@@ -812,14 +855,14 @@ export function buildCompanionCharacterRig(
     });
     starGeo.center();
     const crest = new THREE.Mesh(starGeo, brushedGoldMat);
-    crest.position.set(0, 0.82, 0.49);
+    crest.position.set(0, type === 'owl' ? 0.72 : 0.78, type === 'owl' ? 0.51 : 0.47);
     bodyGroup.add(crest);
   }
 
   // Level 4+ Scholar Cape
   if (level >= 4) {
     const cape = new THREE.Mesh(createCapeGeometry(), capeMat);
-    cape.position.set(0, 0.56, -0.43);
+    cape.position.set(0, type === 'owl' ? 0.54 : 0.56, type === 'owl' ? -0.46 : -0.43);
     cape.rotation.x = 0.16;
     cape.castShadow = true;
     bodyGroup.add(cape);
@@ -828,11 +871,11 @@ export function buildCompanionCharacterRig(
   // Level 5 Golden Cambridge Crown & Orbiting Star Halo
   if (level >= 5) {
     const crown = createCrownGroup(brushedGoldMat, gemMat);
-    crown.position.set(0, 0.49, 0.01);
+    crown.position.set(0, type === 'owl' ? 0.41 : 0.45, 0.01);
     headGroup.add(crown);
 
     haloGroup = new THREE.Group();
-    haloGroup.position.set(0, 1.85, 0);
+    haloGroup.position.set(0, type === 'owl' ? 1.92 : 1.9, 0);
     const orbitStarGeo = new THREE.ExtrudeGeometry(createStarShape(0.08, 0.036, 5), {
       depth: 0.02,
       bevelEnabled: true,
@@ -852,7 +895,7 @@ export function buildCompanionCharacterRig(
 
   // Celebration Star Burst Ring
   const starBurstGroup = new THREE.Group();
-  starBurstGroup.position.set(0, 1.35, 0);
+  starBurstGroup.position.set(0, type === 'owl' ? 1.4 : 1.38, 0);
   starBurstGroup.visible = false;
   const burstStarGeo = new THREE.ExtrudeGeometry(createStarShape(0.11, 0.048, 5), {
     depth: 0.025,
@@ -874,16 +917,16 @@ export function buildCompanionCharacterRig(
 
   // Grumpy / Sulky Cloud Indicator above head
   const sulkyCloudGroup = createSulkyCloudGroup();
-  sulkyCloudGroup.position.set(0.45, 1.75, 0.1);
+  sulkyCloudGroup.position.set(0.46, type === 'owl' ? 1.82 : 1.8, 0.1);
   sulkyCloudGroup.visible = false;
   actor.add(sulkyCloudGroup);
 
   // Invisible simplified collision proxy for fast Raycasting
   const hitProxy = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.68, 0.68, 1.95, 12),
+    new THREE.CylinderGeometry(0.68, 0.68, 2.15, 12),
     new THREE.MeshBasicMaterial({ visible: false })
   );
-  hitProxy.position.set(0, 0.98, 0);
+  hitProxy.position.set(0, 1.08, 0);
   actor.add(hitProxy);
 
   return {
@@ -964,7 +1007,9 @@ export function updateCompanionRigAnimation(
     rig.blinkProgress = 1;
   }
   let targetLidScale = 0.08;
-  if (emote === 'sleepy' || emote === 'sad') targetLidScale = 0.72;
+  if (emote === 'nap') targetLidScale = 0.94;
+  else if (emote === 'cuddle') targetLidScale = 0.78;
+  else if (emote === 'sleepy' || emote === 'sad') targetLidScale = 0.72;
   else if (emote === 'sulky') targetLidScale = 0.36;
 
   if (rig.blinkProgress > 0) {
@@ -997,7 +1042,7 @@ export function updateCompanionRigAnimation(
     rig.actor.rotation.y = THREE.MathUtils.damp(rig.actor.rotation.y, rig.baseYaw, 7, dt);
   }
 
-  // Default pose targets
+  // Default pose targets (negative leftWingRotZ & positive rightWingRotZ raise limbs OUT and UP)
   let bobY = Math.sin(elapsed * 2.4) * 0.032;
   let breathScale = 1 + Math.sin(elapsed * 2.4) * 0.018;
   let bodyTiltX = 0;
@@ -1005,8 +1050,8 @@ export function updateCompanionRigAnimation(
   let headTiltZ = 0;
   let extraHeadYaw = 0;
   let extraHeadPitch = 0;
-  let leftWingRotZ = 0.08 + Math.sin(elapsed * 2.1) * 0.05;
-  let rightWingRotZ = -0.08 - Math.sin(elapsed * 2.1) * 0.05;
+  let leftWingRotZ = -0.08 - Math.sin(elapsed * 2.1) * 0.05;
+  let rightWingRotZ = 0.08 + Math.sin(elapsed * 2.1) * 0.05;
   let leftWingRotX = 0;
   let rightWingRotX = 0;
   let tailSpeed = 2.8;
@@ -1022,8 +1067,8 @@ export function updateCompanionRigAnimation(
     bobY = Math.abs(Math.sin(rig.walkPhase)) * 0.14;
     bodyTiltX = 0.09;
     headTiltZ = Math.sin(rig.walkPhase) * 0.08;
-    leftWingRotZ = 0.42 + Math.sin(rig.walkPhase) * 0.35;
-    rightWingRotZ = -0.42 - Math.sin(rig.walkPhase) * 0.35;
+    leftWingRotZ = -0.42 - Math.sin(rig.walkPhase) * 0.35;
+    rightWingRotZ = 0.42 + Math.sin(rig.walkPhase) * 0.35;
     tailSpeed = 7.5;
     leftBrowRotZ = 0.14;
     rightBrowRotZ = -0.14;
@@ -1031,8 +1076,8 @@ export function updateCompanionRigAnimation(
   } else if (emote === 'wave') {
     bobY = Math.sin(elapsed * 4.5) * 0.04;
     headTiltZ = 0.14;
-    rightWingRotZ = -1.75 + Math.sin(elapsed * 10.5) * 0.42;
-    leftWingRotZ = 0.18;
+    rightWingRotZ = 1.85 + Math.sin(elapsed * 10.5) * 0.36;
+    leftWingRotZ = -0.18;
     tailSpeed = 5.5;
     leftBrowRotZ = 0.16;
     rightBrowRotZ = -0.16;
@@ -1042,19 +1087,53 @@ export function updateCompanionRigAnimation(
     bobY = Math.abs(Math.sin(elapsed * 4.2)) * 0.09;
     breathScale = 1 + Math.sin(elapsed * 4.2) * 0.022;
     headTiltZ = Math.sin(elapsed * 3.1) * 0.1;
-    leftWingRotZ = 0.45 + Math.sin(elapsed * 6.2) * 0.25;
-    rightWingRotZ = -0.45 - Math.sin(elapsed * 6.2) * 0.25;
+    leftWingRotZ = -0.48 - Math.sin(elapsed * 6.2) * 0.28;
+    rightWingRotZ = 0.48 + Math.sin(elapsed * 6.2) * 0.28;
     tailSpeed = 6.5;
     leftBrowRotZ = 0.18;
     rightBrowRotZ = -0.18;
     browLiftY = 0.03;
     cheekOpacity = 0.72;
     mouthOpen = 0.18;
+  } else if (emote === 'eat') {
+    // Nibbling & chewing forward bob: lean forward slightly, rapid happy munching, rosy cheeks
+    const chew = Math.sin(elapsed * 13.5);
+    bobY = Math.abs(Math.sin(elapsed * 6.5)) * 0.045;
+    breathScale = 1.02 + Math.sin(elapsed * 9) * 0.02;
+    bodyTiltX = 0.1;
+    extraHeadPitch = 0.14 + chew * 0.11;
+    headTiltZ = Math.sin(elapsed * 5.2) * 0.06;
+    leftWingRotZ = 0.22;
+    rightWingRotZ = -0.22;
+    leftWingRotX = -0.46;
+    rightWingRotX = -0.46;
+    mouthOpen = 0.08 + Math.abs(chew) * 0.44;
+    tailSpeed = 7.2;
+    leftBrowRotZ = 0.16;
+    rightBrowRotZ = -0.16;
+    browLiftY = 0.022;
+    cheekOpacity = 0.8;
+  } else if (emote === 'cuddle') {
+    // Affectionate head rub / purr: cozy tilted head sway, happy squinting eyes, warm blush
+    const sway = Math.sin(elapsed * 3.6);
+    bobY = Math.sin(elapsed * 2.8) * 0.025;
+    breathScale = 1 + Math.sin(elapsed * 3.2) * 0.024;
+    bodyTiltZ = sway * 0.07;
+    headTiltZ = sway * 0.24;
+    extraHeadPitch = -0.1;
+    leftWingRotZ = -0.32 - Math.abs(sway) * 0.12;
+    rightWingRotZ = 0.32 + Math.abs(sway) * 0.12;
+    tailSpeed = 5.4;
+    leftBrowRotZ = 0.24;
+    rightBrowRotZ = -0.24;
+    browLiftY = 0.035;
+    cheekOpacity = 0.92;
+    mouthOpen = 0.12;
   } else if (emote === 'celebrate') {
     bobY = Math.abs(Math.sin(elapsed * 6.8)) * 0.16;
     breathScale = 1.03;
-    leftWingRotZ = 0.95 + Math.sin(elapsed * 12) * 0.48;
-    rightWingRotZ = -0.95 - Math.sin(elapsed * 12) * 0.48;
+    leftWingRotZ = -1.1 - Math.sin(elapsed * 12) * 0.45;
+    rightWingRotZ = 1.1 + Math.sin(elapsed * 12) * 0.45;
     headTiltZ = Math.sin(elapsed * 5) * 0.12;
     tailSpeed = 8;
     leftBrowRotZ = 0.2;
@@ -1067,8 +1146,8 @@ export function updateCompanionRigAnimation(
     bobY = Math.abs(Math.sin(beat)) * 0.13;
     bodyTiltZ = Math.sin(beat * 0.5) * 0.14;
     headTiltZ = -Math.sin(beat * 0.5) * 0.2;
-    leftWingRotZ = 0.65 + Math.sin(beat) * 0.62;
-    rightWingRotZ = -0.65 + Math.sin(beat) * 0.62;
+    leftWingRotZ = -0.7 - Math.sin(beat) * 0.58;
+    rightWingRotZ = 0.7 - Math.sin(beat) * 0.58;
     tailSpeed = 9;
     leftBrowRotZ = 0.18;
     rightBrowRotZ = -0.18;
@@ -1076,19 +1155,18 @@ export function updateCompanionRigAnimation(
     cheekOpacity = 0.74;
     mouthOpen = 0.2 + Math.abs(Math.sin(beat * 0.5)) * 0.15;
   } else if (emote === 'sulky') {
-    // Grumpy pout: huffing breath, arms folded inward, furrowed V-brows, head angled away
+    // Grumpy pout: huffing breath, arms folded inward in front, furrowed V-brows, head angled away
     const huff = Math.sin(elapsed * 5.2);
     bobY = Math.abs(huff) * 0.022;
     breathScale = 1.055 + huff * 0.015;
     bodyTiltX = -0.05;
     headTiltZ = -0.12;
     extraHeadYaw = 0.26;
-    extraHeadPitch = 0.08;
-    // Fold limbs inward in front like crossed arms
-    leftWingRotZ = -0.58;
-    rightWingRotZ = 0.58;
-    leftWingRotX = -0.55;
-    rightWingRotX = -0.55;
+    extraHeadPitch = 0.06;
+    leftWingRotZ = 0.36;
+    rightWingRotZ = -0.36;
+    leftWingRotX = -0.62;
+    rightWingRotX = -0.62;
     tailSpeed = 0.7;
     leftBrowRotZ = -0.44;
     rightBrowRotZ = 0.44;
@@ -1099,9 +1177,9 @@ export function updateCompanionRigAnimation(
     bobY = Math.sin(elapsed * 1.4) * 0.015;
     bodyTiltX = 0.11;
     headTiltZ = 0.08;
-    extraHeadPitch = 0.24;
-    leftWingRotZ = -0.06;
-    rightWingRotZ = 0.06;
+    extraHeadPitch = 0.22;
+    leftWingRotZ = 0.04;
+    rightWingRotZ = -0.04;
     tailSpeed = 0.8;
     leftBrowRotZ = 0.34;
     rightBrowRotZ = -0.34;
@@ -1110,8 +1188,8 @@ export function updateCompanionRigAnimation(
   } else if (emote === 'think') {
     bobY = Math.sin(elapsed * 1.6) * 0.02;
     headTiltZ = -0.22;
-    leftWingRotZ = 1.15 + Math.sin(elapsed * 2.5) * 0.08;
-    rightWingRotZ = -0.06;
+    leftWingRotZ = -1.15 - Math.sin(elapsed * 2.5) * 0.08;
+    rightWingRotZ = 0.06;
     tailSpeed = 1.6;
     leftBrowRotZ = 0.24;
     rightBrowRotZ = 0.12;
@@ -1120,8 +1198,8 @@ export function updateCompanionRigAnimation(
     bobY = Math.sin(elapsed * 4.2) * 0.03;
     headTiltZ = Math.sin(elapsed * 3.8) * 0.09;
     extraHeadPitch = Math.sin(elapsed * 6.5) * 0.05;
-    leftWingRotZ = 0.34 + Math.sin(elapsed * 7.5) * 0.22;
-    rightWingRotZ = -0.34 - Math.cos(elapsed * 7.5) * 0.22;
+    leftWingRotZ = -0.38 - Math.sin(elapsed * 7.5) * 0.24;
+    rightWingRotZ = 0.38 + Math.cos(elapsed * 7.5) * 0.24;
     mouthOpen = 0.16 + Math.abs(Math.sin(elapsed * 14)) * 0.34;
     tailSpeed = 4.2;
     leftBrowRotZ = 0.15;
@@ -1131,27 +1209,86 @@ export function updateCompanionRigAnimation(
   } else if (emote === 'nod') {
     bobY = Math.abs(Math.sin(elapsed * 6.5)) * 0.03;
     extraHeadPitch = Math.sin(elapsed * 9.5) * 0.22;
-    leftWingRotZ = 0.22;
-    rightWingRotZ = -0.22;
+    leftWingRotZ = -0.22;
+    rightWingRotZ = 0.22;
     leftBrowRotZ = 0.16;
     rightBrowRotZ = -0.16;
     browLiftY = 0.02;
     cheekOpacity = 0.55;
   } else if (emote === 'shake_head') {
     extraHeadYaw = Math.sin(elapsed * 12) * 0.34;
-    leftWingRotZ = 0.28;
-    rightWingRotZ = -0.28;
+    leftWingRotZ = -0.28;
+    rightWingRotZ = 0.28;
     leftBrowRotZ = -0.22;
     rightBrowRotZ = 0.22;
     cheekOpacity = 0.32;
-  } else if (emote === 'sleepy') {
+  } else if (emote === 'sing') {
+    const rhythm = elapsed * 5.6;
+    bobY = Math.abs(Math.sin(rhythm)) * 0.08;
+    bodyTiltZ = Math.sin(rhythm * 0.5) * 0.1;
+    headTiltZ = Math.sin(rhythm * 0.5) * 0.18;
+    extraHeadPitch = -0.08 + Math.sin(rhythm) * 0.06;
+    leftWingRotZ = -0.58 - Math.sin(rhythm) * 0.34;
+    rightWingRotZ = 0.58 - Math.cos(rhythm) * 0.34;
+    mouthOpen = 0.18 + Math.abs(Math.sin(elapsed * 9.5)) * 0.42;
+    tailSpeed = 6.2;
+    leftBrowRotZ = 0.2;
+    rightBrowRotZ = -0.2;
+    browLiftY = 0.03;
+    cheekOpacity = 0.78;
+  } else if (emote === 'spin_flip') {
+    const spinT = elapsed * 10.5;
+    bobY = 0.1 + Math.abs(Math.sin(spinT)) * 0.16;
+    bodyTiltX = Math.sin(spinT * 0.5) * 0.14;
+    leftWingRotZ = -1.35;
+    rightWingRotZ = 1.35;
+    tailSpeed = 11;
+    leftBrowRotZ = 0.22;
+    rightBrowRotZ = -0.22;
+    browLiftY = 0.035;
+    cheekOpacity = 0.82;
+    mouthOpen = 0.26;
+  } else if (emote === 'cheer') {
+    bobY = Math.abs(Math.sin(elapsed * 7.8)) * 0.14;
+    headTiltZ = Math.sin(elapsed * 5.2) * 0.12;
+    leftWingRotZ = -1.55 - Math.sin(elapsed * 11) * 0.3;
+    rightWingRotZ = 1.55 + Math.sin(elapsed * 11) * 0.3;
+    tailSpeed = 9.5;
+    leftBrowRotZ = 0.22;
+    rightBrowRotZ = -0.22;
+    browLiftY = 0.04;
+    cheekOpacity = 0.85;
+    mouthOpen = 0.32;
+  } else if (emote === 'nap') {
+    // Realistic nodding-off ('ngủ gật'): slow forward head droop followed by a gentle startle micro-bob up
+    const napCycle = (elapsed * 0.38) % 1;
+    const droop =
+      napCycle < 0.76
+        ? 0.16 + (napCycle / 0.76) * 0.3
+        : 0.46 - ((napCycle - 0.76) / 0.24) * 0.34;
     bobY = Math.sin(elapsed * 1.1) * 0.012;
+    breathScale = 1 + Math.sin(elapsed * 1.35) * 0.036;
+    bodyTiltX = 0.09;
+    headTiltZ = 0.2 + Math.sin(elapsed * 0.75) * 0.04;
+    extraHeadPitch = droop;
+    leftWingRotZ = 0.06;
+    rightWingRotZ = -0.06;
+    tailSpeed = 0.45;
+    cheekOpacity = 0.46;
+  } else if (emote === 'sleepy') {
+    const sleepyCycle = (elapsed * 0.32) % 1;
+    const drowsyNod =
+      sleepyCycle < 0.8
+        ? 0.1 + (sleepyCycle / 0.8) * 0.22
+        : 0.32 - ((sleepyCycle - 0.8) / 0.2) * 0.22;
+    bobY = Math.sin(elapsed * 1.05) * 0.012;
     bodyTiltX = 0.08;
-    headTiltZ = Math.sin(elapsed * 0.9) * 0.06;
-    leftWingRotZ = 0.02;
-    rightWingRotZ = -0.02;
-    tailSpeed = 0.9;
-    cheekOpacity = 0.2;
+    headTiltZ = 0.1 + Math.sin(elapsed * 0.85) * 0.05;
+    extraHeadPitch = drowsyNod;
+    leftWingRotZ = 0.03;
+    rightWingRotZ = -0.03;
+    tailSpeed = 0.7;
+    cheekOpacity = 0.24;
   }
 
   // Scroll-reactive squash/stretch, tilt & happy wing/arm flap decay
@@ -1161,7 +1298,7 @@ export function updateCompanionRigAnimation(
 
   if (hovered && emote === 'idle') {
     bobY += 0.04;
-    rightWingRotZ = -0.55 + Math.sin(elapsed * 7.5) * 0.2;
+    rightWingRotZ = 0.65 + Math.sin(elapsed * 7.5) * 0.24;
     headTiltZ += 0.08;
     cheekOpacity = 0.62;
   }
@@ -1170,8 +1307,8 @@ export function updateCompanionRigAnimation(
   if (rig.scrollFlap > 0.02 || rig.jumpY > 0.01) {
     const airStretch = THREE.MathUtils.clamp(rig.jumpY * 0.16, 0, 0.14);
     breathScale *= 1 - airStretch * 0.45;
-    leftWingRotZ += rig.scrollFlap * 0.68;
-    rightWingRotZ -= rig.scrollFlap * 0.68;
+    leftWingRotZ -= rig.scrollFlap * 0.68;
+    rightWingRotZ += rig.scrollFlap * 0.68;
     bodyTiltX += rig.scrollTiltX;
     extraHeadPitch += rig.scrollTiltX * 0.45;
     cheekOpacity = Math.max(cheekOpacity, 0.58);
@@ -1192,19 +1329,18 @@ export function updateCompanionRigAnimation(
   rig.shadowMesh.scale.set(shadowScale, shadowScale, 1);
 
   // Head cursor tracking + emotion head offset
-  const pointerScale = emote === 'sulky' ? 0.15 : 1;
+  const pointerScale =
+    emote === 'nap' || emote === 'sleepy' ? 0.04 : emote === 'sulky' ? 0.15 : 1;
   const targetHeadYaw =
     THREE.MathUtils.clamp(pointerX * 0.42 * pointerScale, -0.45, 0.45) + extraHeadYaw;
   const targetHeadPitch =
-    THREE.MathUtils.clamp(-pointerY * 0.24 * pointerScale, -0.25, 0.25) +
-    (emote === 'sleepy' ? 0.14 : 0) +
-    extraHeadPitch;
+    THREE.MathUtils.clamp(-pointerY * 0.24 * pointerScale, -0.25, 0.24) + extraHeadPitch;
   rig.headGroup.rotation.y = THREE.MathUtils.damp(rig.headGroup.rotation.y, targetHeadYaw, 9, dt);
   rig.headGroup.rotation.x = THREE.MathUtils.damp(rig.headGroup.rotation.x, targetHeadPitch, 9, dt);
   rig.headGroup.rotation.z = THREE.MathUtils.damp(rig.headGroup.rotation.z, headTiltZ, 9, dt);
 
   // Eyebrows & cheeks
-  const baseBrowY = rig.companionType === 'owl' ? 0.21 : rig.companionType === 'fox' ? 0.21 : 0.22;
+  const baseBrowY = rig.companionType === 'owl' ? 0.195 : rig.companionType === 'fox' ? 0.21 : 0.22;
   rig.leftBrow.rotation.z = THREE.MathUtils.damp(rig.leftBrow.rotation.z, leftBrowRotZ, 12, dt);
   rig.rightBrow.rotation.z = THREE.MathUtils.damp(rig.rightBrow.rotation.z, rightBrowRotZ, 12, dt);
   rig.leftBrow.position.y = THREE.MathUtils.damp(rig.leftBrow.position.y, baseBrowY + browLiftY, 12, dt);
@@ -1230,12 +1366,18 @@ export function updateCompanionRigAnimation(
 
   // Level 5 halo ring
   if (rig.haloGroup) {
+    const baseHaloY = rig.companionType === 'owl' ? 1.92 : 1.9;
     rig.haloGroup.rotation.y += dt * 1.1;
-    rig.haloGroup.position.y = 1.85 + Math.sin(elapsed * 3) * 0.03;
+    rig.haloGroup.position.y = baseHaloY + Math.sin(elapsed * 3) * 0.03;
   }
 
   // Starburst celebration halo
-  const showStars = emote === 'celebrate' || emote === 'dance' || rig.jumpY > 0.08;
+  const showStars =
+    emote === 'celebrate' ||
+    emote === 'dance' ||
+    emote === 'cheer' ||
+    emote === 'spin_flip' ||
+    rig.jumpY > 0.08;
   rig.starBurstGroup.visible = showStars;
   if (showStars) {
     rig.starBurstGroup.rotation.y += dt * 2.8;
@@ -1246,7 +1388,8 @@ export function updateCompanionRigAnimation(
   // Grumpy puff cloud when sulky
   rig.sulkyCloudGroup.visible = emote === 'sulky';
   if (emote === 'sulky') {
-    rig.sulkyCloudGroup.position.y = 1.74 + Math.sin(elapsed * 5.2) * 0.04;
+    const baseSulkyY = rig.companionType === 'owl' ? 1.82 : 1.8;
+    rig.sulkyCloudGroup.position.y = baseSulkyY + Math.sin(elapsed * 5.2) * 0.04;
     const pulse = 0.96 + Math.sin(elapsed * 6.5) * 0.07;
     rig.sulkyCloudGroup.scale.setScalar(pulse);
   }

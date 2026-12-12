@@ -1011,7 +1011,7 @@ export const DEMO_UNIT_WORKSHEET: StarterWorksheetTemplate = {
   lessonId: 'demo-unit-wildlife',
   title: 'Worksheet Demo: Wildlife Adventure & Past Simple',
   instructions:
-    'Hoàn thành 5 câu hỏi bên dưới rồi bấm Nộp bài. Hệ thống sẽ chấm điểm tự động và cô giáo có thể đồng bộ điểm này về Google Classroom.',
+    'Hoàn thành 5 câu hỏi bên dưới rồi bấm Nộp bài. Hệ thống sẽ chấm điểm tự động và lưu kết quả trực tiếp vào bảng điểm lớp học.',
   dueDate: 'Tuần này',
   questions: [
     {
@@ -1119,7 +1119,7 @@ export async function createDemoClassWithUnit(teacherUser: User): Promise<Classr
     teacherName: teacherUser.displayName || 'Ms.Như',
     name: 'Flyers Demo (Ms.Như)',
     gradeLevel: 'Cambridge A2 Flyers · Demo',
-    description: 'Lớp mẫu dùng để xem và thử nghiệm trọn luồng bài học, Worksheet và Google Classroom.',
+    description: 'Lớp mẫu dùng để xem và thử nghiệm trọn luồng bài học, luyện từ vựng và Worksheet chấm điểm tự động.',
     joinCode: 'DEMO-101',
     status: 'active',
   };

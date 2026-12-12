@@ -18,6 +18,8 @@ interface ControlSidebarProps {
   answeredIds: Record<string, 'correct' | 'wrong'>;
   masteryMap: Record<string, boolean>;
   companion?: CloudCompanionState;
+  availableDecks?: VocabDeck[];
+  onSelectDeck?: (deck: VocabDeck) => void;
   onDirectionChange: (dir: Direction) => void;
   onToggleShuffle: () => void;
   onToggleAutoSpeak: () => void;
@@ -38,6 +40,8 @@ export function ControlSidebar({
   answeredIds,
   masteryMap,
   companion,
+  availableDecks,
+  onSelectDeck,
   onDirectionChange,
   onToggleShuffle,
   onToggleAutoSpeak,
@@ -136,6 +140,36 @@ export function ControlSidebar({
             <p className="mt-1.5 text-xs text-[#5A6577] leading-relaxed">
               {activeDeck.subtitle}
             </p>
+          )}
+          {availableDecks && availableDecks.length > 1 && onSelectDeck && (
+            <div className="mt-3">
+              <label htmlFor="sidebar-deck-select" className="sr-only">
+                Đổi bộ từ vựng
+              </label>
+              <select
+                id="sidebar-deck-select"
+                value={activeDeck.id}
+                onChange={(e) => {
+                  const next =
+                    availableDecks.find((d) => d.id === e.target.value) || activeDeck;
+                  if (next && next.id !== activeDeck.id) {
+                    onSelectDeck(next);
+                  }
+                }}
+                className="w-full px-3 py-2 text-xs font-semibold bg-[#FBF8F1] border border-[#D8CEB8] rounded-xl text-[#182945] focus:outline-none focus:border-[#1769AA] truncate"
+              >
+                {!availableDecks.some((d) => d.id === activeDeck.id) && (
+                  <option value={activeDeck.id}>
+                    {activeDeck.title} ({activeDeck.items.length} từ)
+                  </option>
+                )}
+                {availableDecks.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.title} ({d.items.length} từ)
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
         </div>
 

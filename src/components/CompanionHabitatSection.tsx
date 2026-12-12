@@ -6,6 +6,7 @@ import {
   Flame,
   Frown,
   Heart,
+  Keyboard,
   MessageCircle,
   Music,
   Pencil,
@@ -16,7 +17,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { DEFAULT_DECKS, VocabItem } from '../data/flyersDecks';
+import { VocabItem } from '../data/flyersDecks';
 import {
   COMPANION_CATALOG,
   COMPANION_STAGES,
@@ -33,18 +34,22 @@ import { speakEnglish } from '../utils/speech';
 import {
   HERO_SLOT_ID,
   PET_CARE_SYNC_EVENT,
+  PET_DOZE_THRESHOLD,
+  PET_SHORTCUT_COMMAND_EVENT,
   PET_STAGE_OWNER_EVENT,
+  PetShortcutCommand,
   PetStageOwner,
   PetStatusSnapshot,
   getPetStageOwner,
   openAssistantPanel,
   readPetStatus,
   setPetStageOwner,
+  stepPetInactivityDecay,
   writePetStatus,
 } from '../utils/petBridge';
 import { Companion3DCanvas } from './Companion3DCanvas';
 import { CompanionMascot } from './CompanionMascot';
-import heroStudentImg from '../assets/images/hero_student_atelier_1797048595404.jpg';
+import petMeadowArt from '../assets/images/pet_meadow_art_1797078496581.jpg';
 
 interface CompanionHabitatSectionProps {
   companion: CloudCompanionState;
@@ -62,6 +67,15 @@ interface CompanionHabitatSectionProps {
 }
 
 type CareRewardKind = 'feed' | 'pet' | 'dance';
+
+type HabitatStateFx =
+  | 'idle'
+  | 'feed'
+  | 'pet'
+  | 'dance'
+  | 'wave'
+  | 'nap'
+  | 'sulky';
 
 interface QuickChallengeState {
   forAction: CareRewardKind;
@@ -163,21 +177,40 @@ export function CompanionHabitatSection({
   const [quickChallenge, setQuickChallenge] = useState<QuickChallengeState | null>(null);
   const [burstBadge, setBurstBadge] = useState<{ nonce: number; text: string } | null>(null);
   const [petCaption, setPetCaption] = useState<string | null>(null);
+  const initialIsDozing =
+    initialPet.happiness < PET_DOZE_THRESHOLD || initialPet.satiety < PET_DOZE_THRESHOLD;
   const [heroEmote, setHeroEmote] = useState<Assistant3DEmote>(() =>
-    initialPet.happiness < 35 ? 'sulky' : 'wave'
+    initialIsDozing ? 'nap' : initialPet.happiness < 35 ? 'sulky' : 'wave'
   );
+  const [activeStateFx, setActiveStateFx] = useState<HabitatStateFx>(() =>
+    initialIsDozing ? 'nap' : initialPet.happiness < 35 ? 'sulky' : 'idle'
+  );
+  const [heroFacingYaw, setHeroFacingYaw] = useState(-0.12);
   const [heroReactionNonce, setHeroReactionNonce] = useState(0);
+  const [earnPromptAction, setEarnPromptAction] = useState<CareRewardKind | null>(null);
+  const [showShortcutsHint, setShowShortcutsHint] = useState(false);
   const heroEmoteResetRef = useRef<number | null>(null);
 
   const companionStage = useMemo(() => getCompanionStage(companion.xp), [companion.xp]);
   const streakInfo = useMemo(() => getEffectiveStreakInfo(companion), [companion]);
   const companionMeta = COMPANION_CATALOG[companion.companionType];
-  const isSulky = happiness < 35;
+  const isDozing = happiness < PET_DOZE_THRESHOLD || satiety < PET_DOZE_THRESHOLD;
+  const isSulky = !isDozing && happiness < 35;
 
-  const effectiveChallengePool = useMemo(() => {
-    if (vocabPool && vocabPool.length >= 3) return vocabPool;
-    return DEFAULT_DECKS.flatMap((d) => d.items);
-  }, [vocabPool]);
+  const effectiveChallengePool = useMemo(() => vocabPool || [], [vocabPool]);
+
+  const resolveRestAppearance = useCallback(
+    (h: number, s: number): { emote: Assistant3DEmote; fx: HabitatStateFx } => {
+      if (h < PET_DOZE_THRESHOLD || s < PET_DOZE_THRESHOLD) {
+        return { emote: 'nap', fx: 'nap' };
+      }
+      if (h < 35) {
+        return { emote: 'sulky', fx: 'sulky' };
+      }
+      return { emote: 'idle', fx: 'idle' };
+    },
+    []
+  );
 
   useEffect(() => {
     const onOwnerChange = (ev: Event) => {
@@ -195,6 +228,25 @@ export function CompanionHabitatSection({
     };
   }, []);
 
+  // Periodic decay of Happiness & Satiety when idle without replenishing actions
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const updated = stepPetInactivityDecay();
+      if (updated) {
+        setHappiness(updated.happiness);
+        setSatiety(updated.satiety);
+        if (updated.happiness < PET_DOZE_THRESHOLD || updated.satiety < PET_DOZE_THRESHOLD) {
+          setHeroEmote('nap');
+          setActiveStateFx('nap');
+          setPetCaption(
+            `${companion.companionName} tụt dưới 20% và đang ngủ gật rồi! Cho ăn hoặc xoa đầu để đánh thức nha.`
+          );
+        }
+      }
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [companion.companionName]);
+
   useEffect(() => {
     const onCareSync = (ev: Event) => {
       const detail = (ev as CustomEvent<PetStatusSnapshot>).detail;
@@ -207,21 +259,119 @@ export function CompanionHabitatSection({
       if (detail.caption) {
         setPetCaption(detail.caption);
       }
-      if (detail.lastAction === 'tease' || detail.happiness < 35) {
+      const nextDozing =
+        detail.happiness < PET_DOZE_THRESHOLD || detail.satiety < PET_DOZE_THRESHOLD;
+      if (detail.lastAction === 'decay') {
+        if (nextDozing) {
+          setHeroEmote('nap');
+          setActiveStateFx('nap');
+        }
+      } else if (nextDozing) {
+        setHeroEmote('nap');
+        setActiveStateFx('nap');
+      } else if (detail.lastAction === 'tease' || detail.happiness < 35) {
         setHeroEmote('sulky');
+        setActiveStateFx('sulky');
       } else if (detail.lastAction === 'feed') {
-        setHeroEmote('happy');
-        setHeroReactionNonce((n) => n + 1);
+        setHeroEmote('eat');
+        setActiveStateFx('feed');
       } else if (detail.lastAction === 'pet' || detail.lastAction === 'reward') {
-        setHeroEmote('celebrate');
-        setHeroReactionNonce((n) => n + 1);
+        setHeroEmote('cuddle');
+        setActiveStateFx('pet');
       } else if (detail.lastAction === 'dance') {
         setHeroEmote('dance');
+        setActiveStateFx('dance');
         setHeroReactionNonce((n) => n + 1);
       }
     };
     window.addEventListener(PET_CARE_SYNC_EVENT, onCareSync);
     return () => window.removeEventListener(PET_CARE_SYNC_EVENT, onCareSync);
+  }, []);
+
+  useEffect(() => {
+    const onShortcut = (ev: Event) => {
+      if (getPetStageOwner() !== 'hero') return;
+      const cmd = (ev as CustomEvent<{ command: PetShortcutCommand }>).detail?.command;
+      if (!cmd) return;
+
+      if (heroEmoteResetRef.current) window.clearTimeout(heroEmoteResetRef.current);
+
+      const scheduleReset = (delayMs = 2600) => {
+        heroEmoteResetRef.current = window.setTimeout(() => {
+          const latest = readPetStatus();
+          const rest = resolveRestAppearance(latest.happiness, latest.satiety);
+          setHeroEmote(rest.emote);
+          setActiveStateFx(rest.fx);
+        }, delayMs);
+      };
+
+      switch (cmd) {
+        case 'turn-left':
+          setHeroFacingYaw((y) => Math.max(-1.4, y - 0.42));
+          break;
+        case 'turn-right':
+          setHeroFacingYaw((y) => Math.min(1.4, y + 0.42));
+          break;
+        case 'jump':
+          setHeroEmote('celebrate');
+          setHeroReactionNonce((n) => n + 1);
+          setPetCaption('Nhảy cao xoay vòng nào!');
+          playAssistantChime('celebrate', false);
+          scheduleReset(2200);
+          break;
+        case 'reset-pose': {
+          setHeroFacingYaw(-0.12);
+          const latest = readPetStatus();
+          const rest = resolveRestAppearance(latest.happiness, latest.satiety);
+          setHeroEmote(rest.emote);
+          setActiveStateFx(rest.fx);
+          setPetCaption('Đã về tư thế chuẩn!');
+          break;
+        }
+        case 'emote-wave':
+          setHeroEmote('wave');
+          setPetCaption('Xin chào cậu!');
+          playAssistantChime('greet', false);
+          scheduleReset(2600);
+          break;
+        case 'emote-dance':
+          setHeroEmote('dance');
+          setHeroReactionNonce((n) => n + 1);
+          setPetCaption('Nhún nhảy cùng nhau nào!');
+          playAssistantChime('dance', false);
+          scheduleReset(3200);
+          break;
+        case 'emote-celebrate':
+          setHeroEmote('celebrate');
+          setHeroReactionNonce((n) => n + 1);
+          setPetCaption('Tuyệt vời quá!');
+          playAssistantChime('celebrate', false);
+          scheduleReset(2800);
+          break;
+        case 'emote-think':
+          setHeroEmote('think');
+          setPetCaption('Để mình suy nghĩ chút nhé...');
+          playAssistantChime('think', false);
+          scheduleReset(2600);
+          break;
+        case 'emote-sulky':
+          setHeroEmote('sulky');
+          setPetCaption('Hứ! Đang làm mặt giận dỗi nè!');
+          playAssistantChime('sulky', false);
+          scheduleReset(3200);
+          break;
+        case 'emote-happy':
+          setHeroEmote('happy');
+          setHeroReactionNonce((n) => n + 1);
+          setPetCaption('Vui ơi là vui!');
+          playAssistantChime('happy', false);
+          scheduleReset(2600);
+          break;
+      }
+    };
+
+    window.addEventListener(PET_SHORTCUT_COMMAND_EVENT, onShortcut);
+    return () => window.removeEventListener(PET_SHORTCUT_COMMAND_EVENT, onShortcut);
   }, []);
 
   const sevenDays = useMemo(
@@ -260,47 +410,58 @@ export function CompanionHabitatSection({
       let nextTreats = overrideTokens?.treats ?? treats;
       let nextPats = overrideTokens?.pats ?? pats;
       let nextDances = overrideTokens?.dances ?? dances;
-      let nextEmote: Assistant3DEmote = 'happy';
-      let badgeText = '★ Vui quá!';
+      let nextEmote: Assistant3DEmote = 'eat';
+      let badgeText = '★ Ngon quá!';
       let caption = 'Cảm ơn cậu!';
+      let shouldJumpSpin = false;
 
       if (action === 'feed') {
         nextTreats = Math.max(0, nextTreats - 1);
-        nextHappiness = Math.min(100, happiness + (isSulky ? 38 : 14));
-        nextSatiety = Math.min(100, satiety + 24);
-        nextEmote = 'happy';
-        badgeText = '★ Ngon quá!';
-        caption = 'Bánh sao ngon tuyệt!';
+        nextHappiness = Math.min(100, happiness + (isSulky || isDozing ? 30 : 16));
+        nextSatiety = Math.min(100, satiety + 28);
+        nextEmote = 'eat';
+        badgeText = '🍪 Măm măm!';
+        caption = `${companion.companionName} ăn bánh sao no bụng và tỉnh táo hẳn!`;
         playAssistantChime('happy', false);
       } else if (action === 'pet') {
         nextPats = Math.max(0, nextPats - 1);
-        nextHappiness = Math.min(100, happiness + (isSulky ? 48 : 15));
-        nextEmote = 'celebrate';
-        badgeText = isSulky ? '♥ Hết giận!' : '♥ Thích quá!';
-        caption = isSulky ? 'Hết giận rồi, học tiếp nha!' : 'Cậu thật dễ thương!';
+        nextHappiness = Math.min(100, happiness + (isSulky || isDozing ? 42 : 24));
+        nextSatiety = Math.min(100, satiety + 6);
+        nextEmote = 'cuddle';
+        badgeText = isSulky ? '♥ Hết giận!' : '♥ Êm quá đi!';
+        caption = isSulky
+          ? 'Được xoa đầu là hết giận ngay, học tiếp nha!'
+          : `${companion.companionName} nheo mắt cạ đầu thích thú!`;
         playAssistantChime('celebrate', false);
       } else if (action === 'dance') {
         nextDances = Math.max(0, nextDances - 1);
-        nextHappiness = Math.min(100, happiness + 10);
+        nextHappiness = Math.min(100, happiness + (isDozing ? 26 : 18));
+        nextSatiety = Math.min(100, satiety + 4);
         nextEmote = 'dance';
         badgeText = '♪ Nhảy vui!';
-        caption = 'Cùng nhảy thôi nào!';
+        caption = `${companion.companionName} xoay vòng nhảy múa tưng bừng!`;
+        shouldJumpSpin = true;
         playAssistantChime('dance', false);
       } else {
-        nextHappiness = Math.min(26, Math.max(12, happiness - 38));
+        // Keep tease at 26% (20–34% triggers sulky, while <20% from decay triggers ngủ gật)
+        nextHappiness = Math.min(28, Math.max(22, happiness - 38));
         nextEmote = 'sulky';
         badgeText = '☁ Dỗi rồi!';
-        caption = 'Hứ! Thắng thử thách hoặc học từ để dỗ mình nha!';
+        caption = 'Hứ! Học từ hoặc thắng Thách đố để dỗ mình nha!';
         playAssistantChime('sulky', false);
       }
 
+      setEarnPromptAction(null);
       setHappiness(nextHappiness);
       setSatiety(nextSatiety);
       setTreats(nextTreats);
       setPats(nextPats);
       setDances(nextDances);
       setHeroEmote(nextEmote);
-      setHeroReactionNonce((n) => n + 1);
+      setActiveStateFx(action === 'tease' ? 'sulky' : action);
+      if (shouldJumpSpin) {
+        setHeroReactionNonce((n) => n + 1);
+      }
       setBurstBadge({ nonce: Date.now(), text: badgeText });
       setPetCaption(caption);
 
@@ -317,20 +478,61 @@ export function CompanionHabitatSection({
 
       if (action !== 'tease') {
         heroEmoteResetRef.current = window.setTimeout(() => {
-          setHeroEmote(guidance.mood === 'sleepy' ? 'sleepy' : 'idle');
-        }, 3200);
+          const latest = readPetStatus();
+          const rest = resolveRestAppearance(latest.happiness, latest.satiety);
+          setHeroEmote(rest.emote);
+          setActiveStateFx(rest.fx);
+        }, 3400);
       }
     },
-    [dances, guidance.mood, happiness, isSulky, pats, satiety, treats]
+    [
+      companion.companionName,
+      dances,
+      happiness,
+      isDozing,
+      isSulky,
+      pats,
+      resolveRestAppearance,
+      satiety,
+      treats,
+    ]
   );
+
+  const handleWakeOrWave = useCallback(() => {
+    if (heroEmoteResetRef.current) window.clearTimeout(heroEmoteResetRef.current);
+    const wasNapping = heroEmote === 'nap' || activeStateFx === 'nap';
+    setHeroEmote('wave');
+    setActiveStateFx('wave');
+    setBurstBadge({ nonce: Date.now(), text: wasNapping ? '☀ Tỉnh dậy chút!' : '👋 Xin chào!' });
+    setPetCaption(
+      isDozing
+        ? `${companion.companionName} đang dưới 20% nên buồn ngủ quá... Cho ăn hoặc xoa đầu để hồi sức nha!`
+        : `${companion.companionName} vẫy tay chào cậu đó!`
+    );
+    playAssistantChime('greet', false);
+    heroEmoteResetRef.current = window.setTimeout(() => {
+      const latest = readPetStatus();
+      const rest = resolveRestAppearance(latest.happiness, latest.satiety);
+      setHeroEmote(rest.emote);
+      setActiveStateFx(rest.fx);
+    }, 2800);
+  }, [activeStateFx, companion.companionName, heroEmote, isDozing, resolveRestAppearance]);
 
   const launchChallenge = useCallback(
     (forAction: CareRewardKind) => {
       const challenge = buildQuickChallenge(effectiveChallengePool, forAction);
-      if (!challenge) return;
+      if (!challenge) {
+        setEarnPromptAction(null);
+        setHeroEmote('wave');
+        setActiveStateFx('wave');
+        setPetCaption('Vào lớp có bài từ vựng để mở Thách đố của lớp nhé!');
+        return;
+      }
+      setEarnPromptAction(null);
       setQuickChallenge(challenge);
       setHeroEmote('think');
-      setPetCaption(`Thách đố 1 từ để nhận ${CHALLENGE_ACTION_LABEL[forAction]}!`);
+      setActiveStateFx('idle');
+      setPetCaption(`Thách đố 1 từ để nhận +1 ${CHALLENGE_ACTION_LABEL[forAction]}!`);
       speakEnglish(challenge.target.en);
     },
     [effectiveChallengePool]
@@ -342,7 +544,55 @@ export function CompanionHabitatSection({
       executeCareAnimation(action);
       return;
     }
-    launchChallenge(action);
+
+    // Even at 0 tokens, preview the action's 3D reaction + FX and prompt earning +1
+    if (heroEmoteResetRef.current) window.clearTimeout(heroEmoteResetRef.current);
+    setQuickChallenge(null);
+    const hasVocab = effectiveChallengePool.length >= 3;
+    setEarnPromptAction(hasVocab ? action : null);
+
+    if (action === 'feed') {
+      setHeroEmote('eat');
+      setActiveStateFx('feed');
+      setBurstBadge({ nonce: Date.now(), text: '🍪 Thèm bánh sao!' });
+      setPetCaption(
+        hasVocab
+          ? 'Hết bánh sao rồi! Học bài hoặc bấm +1 Bánh sao để tích thêm nhé!'
+          : 'Hết bánh sao rồi! Vào lớp học từ mới để tích Bánh sao nhé!'
+      );
+      playAssistantChime('happy', false);
+    } else if (action === 'pet') {
+      setHeroEmote('cuddle');
+      setActiveStateFx('pet');
+      setBurstBadge({ nonce: Date.now(), text: '♥ Cạ đầu làm nũng!' });
+      setPetCaption(
+        hasVocab
+          ? isSulky
+            ? 'Thắng Thách đố hoặc học bài để nhận lượt Dỗ giận nha!'
+            : `${companion.companionName} cạ đầu làm nũng! Học bài để nhận thêm lượt nhé!`
+          : 'Vào lớp làm bài tập để nhận thêm lượt Xoa đầu nhé!'
+      );
+      playAssistantChime('greet', false);
+    } else {
+      setHeroEmote('dance');
+      setActiveStateFx('dance');
+      setHeroReactionNonce((n) => n + 1);
+      setBurstBadge({ nonce: Date.now(), text: '♫ Nhảy khởi động!' });
+      setPetCaption(
+        hasVocab
+          ? 'Lắc lư theo nhạc! Chơi Game hoặc thắng Thách đố để nhận Vé nhảy!'
+          : 'Vào lớp học bài & chơi Game để tích thêm Vé nhảy nhé!'
+      );
+      playAssistantChime('dance', false);
+    }
+
+    heroEmoteResetRef.current = window.setTimeout(() => {
+      const latest = readPetStatus();
+      const rest = resolveRestAppearance(latest.happiness, latest.satiety);
+      setHeroEmote(rest.emote);
+      setActiveStateFx(rest.fx);
+      setEarnPromptAction(null);
+    }, 4400);
   };
 
   const handleAnswerQuickChallenge = (chosen: VocabItem) => {
@@ -356,10 +606,11 @@ export function CompanionHabitatSection({
       return;
     }
 
+    // Grant +2 so 1 triggers the celebration animation right now and +1 stays in inventory!
     const rewardKind = quickChallenge.forAction;
-    const bonusTreats = treats + (rewardKind === 'feed' ? 1 : 0);
-    const bonusPats = pats + (rewardKind === 'pet' ? 1 : 0);
-    const bonusDances = dances + (rewardKind === 'dance' ? 1 : 0);
+    const bonusTreats = treats + (rewardKind === 'feed' ? 2 : 0);
+    const bonusPats = pats + (rewardKind === 'pet' ? 2 : 0);
+    const bonusDances = dances + (rewardKind === 'dance' ? 2 : 0);
 
     setQuickChallenge(null);
     onAwardChallengeXp?.(5, `hero-challenge-${getLocalDateKey()}-${Date.now()}`);
@@ -378,7 +629,9 @@ export function CompanionHabitatSection({
 
   const liveLine =
     petCaption ||
-    (isSulky
+    (isDozing
+      ? `${companion.companionName} tụt dưới 20% và đang ngủ gật rồi! Cho ăn hoặc xoa đầu để đánh thức nha.`
+      : isSulky
       ? `${companion.companionName} đang giận dỗi...`
       : satiety < 40
       ? `${companion.companionName} hơi đói rồi!`
@@ -390,27 +643,16 @@ export function CompanionHabitatSection({
       aria-label="Ngôi nhà thú cưng 3D"
       className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch"
     >
-      {/* Left: Centerpiece 3D Virtual Pet Habitat */}
-      <div className="lg:col-span-7 relative overflow-hidden bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-xs">
-        <img
-          src={heroStudentImg}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-18"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#FFFDF8]/95 via-[#FFFDF8]/88 to-[#F5EFE2]/78"
-        />
-
-        {/* Top Clean Metadata & Actions */}
+      {/* Left: Vibrant Centerpiece 3D Virtual Pet Habitat */}
+      <div className="lg:col-span-7 relative overflow-hidden bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFF9EB] border-2 border-[#C7E2FA] rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-sm">
+        {/* Top Clean Metadata & Colorful Actions */}
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold min-w-0">
-            <span className="font-display text-base font-extrabold text-[#182945] truncate">
+            <span className="font-display text-lg font-extrabold text-[#0F2744] truncate">
               {companion.companionName}
             </span>
             <span className="text-[#94A3B8]">·</span>
-            <span className="text-[#1769AA] whitespace-nowrap">
+            <span className="text-[#0284C7] font-bold whitespace-nowrap">
               {companionMeta.speciesLabel} · Cấp {companionStage.stage.level}
             </span>
             {syncing && <span className="text-[#64748B]">· Đang lưu</span>}
@@ -420,7 +662,7 @@ export function CompanionHabitatSection({
             <button
               type="button"
               onClick={() => launchChallenge('feed')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#B45309] bg-[#FEF3DE] hover:bg-[#FDE68A]/75 rounded-xl transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:brightness-105 rounded-xl shadow-xs transition-all duration-150 hover:-translate-y-0.5 whitespace-nowrap"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Thách đố</span>
@@ -428,21 +670,70 @@ export function CompanionHabitatSection({
             <button
               type="button"
               onClick={() => openAssistantPanel('chat')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#E8F3FC] hover:bg-[#D7ECFB] rounded-xl transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] border border-[#7DD3FC] hover:bg-[#BAE6FD] rounded-xl transition-colors whitespace-nowrap"
             >
               <MessageCircle className="w-3.5 h-3.5" />
               <span>Nói chuyện</span>
             </button>
             <button
               type="button"
+              onClick={() => setShowShortcutsHint((v) => !v)}
+              title="Xem phím tắt điều khiển nhân vật 3D"
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-xl border transition-colors whitespace-nowrap ${
+                showShortcutsHint
+                  ? 'bg-[#4F46E5] text-white border-[#4F46E5]'
+                  : 'bg-[#EEF2FF] text-[#4338CA] border-[#C7D2FE] hover:bg-[#E0E7FF]'
+              }`}
+            >
+              <Keyboard className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Phím tắt</span>
+            </button>
+            <button
+              type="button"
               onClick={handleOpenBuddyEditor}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#182945] bg-[#FFFDF8] border border-[#E6DEC8] hover:border-[#1769AA]/45 rounded-xl transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#1E293B] bg-white border border-[#CBD5E1] hover:border-[#0EA5E9] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap"
             >
               <Pencil className="w-3.5 h-3.5" />
               <span>{editingBuddy ? 'Đóng' : 'Đổi bạn'}</span>
             </button>
           </div>
         </div>
+
+        {showShortcutsHint && !editingBuddy && (
+          <div className="relative z-10 bg-[#EEF2FF] border border-[#C7D2FE] rounded-2xl px-3.5 py-2.5 text-[11px] text-[#312E81] flex flex-wrap items-center gap-x-4 gap-y-1.5 atelier-card-enter">
+            <span className="font-bold text-[#1E1B4B]">Điều khiển nhanh:</span>
+            <span>
+              <kbd className="px-1.5 py-0.5 font-mono font-bold bg-white border border-[#C7D2FE] rounded text-[#3730A3]">
+                W A S D
+              </kbd>{' '}
+              Bước ra đi dạo
+            </span>
+            <span>
+              <kbd className="px-1.5 py-0.5 font-mono font-bold bg-white border border-[#C7D2FE] rounded text-[#3730A3]">
+                Q / E
+              </kbd>{' '}
+              Xoay trái/phải
+            </span>
+            <span>
+              <kbd className="px-1.5 py-0.5 font-mono font-bold bg-white border border-[#C7D2FE] rounded text-[#3730A3]">
+                J
+              </kbd>{' '}
+              Nhảy xoay vòng
+            </span>
+            <span>
+              <kbd className="px-1.5 py-0.5 font-mono font-bold bg-white border border-[#C7D2FE] rounded text-[#3730A3]">
+                1–6
+              </kbd>{' '}
+              Vẫy · Nhảy · Mừng · Nghĩ · Dỗi · Vui
+            </span>
+            <span>
+              <kbd className="px-1.5 py-0.5 font-mono font-bold bg-white border border-[#C7D2FE] rounded text-[#3730A3]">
+                C / R / M
+              </kbd>{' '}
+              Chat · Về góc · Âm thanh
+            </span>
+          </div>
+        )}
 
         {editingBuddy ? (
           <form onSubmit={handleSaveBuddy} className="relative z-10 space-y-4 py-2">
@@ -463,10 +754,10 @@ export function CompanionHabitatSection({
                         setDraftBuddyName(info.defaultName);
                       }
                     }}
-                    className={`p-3 rounded-2xl border flex flex-col items-center text-center gap-2 transition-colors ${
+                    className={`p-3 rounded-2xl border-2 flex flex-col items-center text-center gap-2 transition-all ${
                       selected
-                        ? `${info.softBgClass} border-[#1769AA] text-[#182945]`
-                        : 'bg-[#FFFDF8] border-[#E6DEC8] hover:border-[#1769AA]/40'
+                        ? `${info.softBgClass} border-[#0284C7] text-[#0F2744] shadow-xs scale-[1.02]`
+                        : 'bg-white border-[#E2E8F0] hover:border-[#7DD3FC]'
                     }`}
                   >
                     <CompanionMascot
@@ -475,7 +766,7 @@ export function CompanionHabitatSection({
                       mood="happy"
                       size="sm"
                     />
-                    <span className="font-display text-xs sm:text-sm font-bold text-[#182945]">
+                    <span className="font-display text-xs sm:text-sm font-bold text-[#0F2744]">
                       {info.speciesLabel}
                     </span>
                   </button>
@@ -492,37 +783,264 @@ export function CompanionHabitatSection({
                 onChange={(e) => setDraftBuddyName(e.target.value)}
                 aria-label="Đặt tên thú cưng"
                 placeholder="Tên thú cưng..."
-                className="flex-1 px-3.5 py-2.5 text-sm bg-[#FFFDF8] border border-[#D8CEB8] rounded-xl focus:border-[#1769AA] outline-none"
+                className="flex-1 px-3.5 py-2.5 text-sm bg-white border-2 border-[#CBD5E1] rounded-xl focus:border-[#0284C7] outline-none"
               />
               <button
                 type="submit"
-                className="px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0"
+                className="px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl transition-all whitespace-nowrap shrink-0 shadow-xs"
               >
                 Lưu bạn mới
               </button>
             </div>
           </form>
         ) : (
-          <div className="relative z-10 flex flex-col gap-4">
-            {/* Interactive 3D Stage */}
-            <div className="relative w-full h-56 sm:h-64 rounded-3xl bg-[#FBF8F1] border border-[#E6DEC8] overflow-hidden flex items-center justify-center">
+          <div className="relative z-10 flex flex-col gap-3.5">
+            {/* Interactive Storybook Meadow 3D Stage with Per-State Visual FX */}
+            <div
+              className={`relative w-full h-64 sm:h-72 lg:h-[300px] rounded-3xl overflow-hidden flex items-center justify-center border-2 shadow-inner transition-colors duration-500 ${
+                activeStateFx === 'nap'
+                  ? 'bg-[#C7D2FE] border-[#818CF8]'
+                  : isSulky || activeStateFx === 'sulky'
+                  ? 'bg-[#CBD5E1] border-[#94A3B8]'
+                  : 'bg-[#BAE6FD] border-[#7DD3FC]'
+              }`}
+            >
+              {/* Rich Watercolor Storybook Landscape Artwork */}
+              <img
+                src={petMeadowArt}
+                alt=""
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-0 w-full h-full object-cover object-center transition-all duration-700 ${
+                  activeStateFx === 'nap'
+                    ? 'brightness-75 saturate-75 hue-rotate-[200deg]'
+                    : isSulky || activeStateFx === 'sulky'
+                    ? 'brightness-90 saturate-50 contrast-95'
+                    : 'brightness-100 saturate-105'
+                }`}
+              />
+
+              {/* Subtle Soft Sky-Tint Vignette for Crisp Character Separation */}
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-0 transition-colors duration-500 ${
+                  activeStateFx === 'nap'
+                    ? 'bg-indigo-950/35'
+                    : isSulky || activeStateFx === 'sulky'
+                    ? 'bg-slate-900/22'
+                    : activeStateFx === 'feed'
+                    ? 'bg-amber-300/12'
+                    : activeStateFx === 'pet'
+                    ? 'bg-rose-300/12'
+                    : activeStateFx === 'dance'
+                    ? 'bg-violet-400/12'
+                    : 'bg-sky-200/8'
+                }`}
+              />
+
+              {/* Ambient Animated SVG Sky & Meadow Layer (Sunbeams, Hot-Air Balloon, Butterflies, Sparkles) */}
               <svg
                 viewBox="0 0 400 220"
                 preserveAspectRatio="none"
                 aria-hidden="true"
                 className="absolute inset-0 w-full h-full pointer-events-none"
               >
-                <rect width="400" height="220" fill="#FBF8F1" />
-                <circle cx="336" cy="44" r="24" fill="#FEF3DE" />
-                <path d="M46 52c14-11 34-11 48 0H46Z" fill="#E8F3FC" />
-                <path d="M250 38c10-8 24-8 34 0h-34Z" fill="#E8F3FC" />
-                <circle cx="84" cy="74" r="3" fill="#F59E0B" />
-                <path
-                  d="m310 82 2 4 4.5.7-3.2 3.1.8 4.4-4.1-2.1-4.1 2.1.8-4.4-3.2-3.1 4.5-.7 2-4Z"
-                  fill="#FBBF24"
+                {!isSulky && activeStateFx !== 'sulky' && activeStateFx !== 'nap' && (
+                  <>
+                    {/* Rotating Gentle Sunbeams */}
+                    <g transform="translate(222 54)">
+                      <g className="atelier-sun-spin" opacity="0.32">
+                        <line x1="-42" y1="0" x2="42" y2="0" stroke="#FEF08A" strokeWidth="3" strokeLinecap="round" />
+                        <line x1="0" y1="-42" x2="0" y2="42" stroke="#FEF08A" strokeWidth="3" strokeLinecap="round" />
+                        <line x1="-30" y1="-30" x2="30" y2="30" stroke="#FDE047" strokeWidth="2.5" strokeLinecap="round" />
+                        <line x1="-30" y1="30" x2="30" y2="-30" stroke="#FDE047" strokeWidth="2.5" strokeLinecap="round" />
+                      </g>
+                    </g>
+
+                    {/* Floating Hot-Air Balloon in Left Sky */}
+                    <g className="atelier-balloon-bob" transform="translate(76 48)">
+                      <line x1="-4" y1="12" x2="-2" y2="19" stroke="#78350F" strokeWidth="0.9" />
+                      <line x1="4" y1="12" x2="2" y2="19" stroke="#78350F" strokeWidth="0.9" />
+                      <rect x="-3.5" y="19" width="7" height="5" rx="1.2" fill="#D97706" />
+                      <ellipse cx="0" cy="4" rx="10" ry="11.5" fill="#FB7185" />
+                      <ellipse cx="0" cy="4" rx="5.5" ry="11.5" fill="#FDE047" />
+                      <ellipse cx="0" cy="4" rx="1.8" ry="11.5" fill="#38BDF8" />
+                    </g>
+
+                    {/* Fluttering Butterflies Over Meadow Flowers */}
+                    <g className="atelier-butterfly-flight" transform="translate(88 158)">
+                      <g className="atelier-butterfly-wings">
+                        <ellipse cx="-3.5" cy="-1.5" rx="3.8" ry="2.8" fill="#F472B6" />
+                        <ellipse cx="3.5" cy="-1.5" rx="3.8" ry="2.8" fill="#F472B6" />
+                        <ellipse cx="-2.5" cy="2" rx="2.6" ry="2" fill="#FBCFE8" />
+                        <ellipse cx="2.5" cy="2" rx="2.6" ry="2" fill="#FBCFE8" />
+                      </g>
+                      <line x1="0" y1="-3" x2="0" y2="3" stroke="#4C1D95" strokeWidth="1" />
+                    </g>
+
+                    <g className="atelier-butterfly-flight-alt" transform="translate(308 164)">
+                      <g className="atelier-butterfly-wings">
+                        <ellipse cx="-3.5" cy="-1.5" rx="3.8" ry="2.8" fill="#38BDF8" />
+                        <ellipse cx="3.5" cy="-1.5" rx="3.8" ry="2.8" fill="#38BDF8" />
+                        <ellipse cx="-2.5" cy="2" rx="2.6" ry="2" fill="#FDE047" />
+                        <ellipse cx="2.5" cy="2" rx="2.6" ry="2" fill="#FDE047" />
+                      </g>
+                      <line x1="0" y1="-3" x2="0" y2="3" stroke="#1E3A8A" strokeWidth="1" />
+                    </g>
+
+                    {/* Twinkling Starlight Sparkles */}
+                    <path
+                      d="m146 66 2 4.2 4.6.6-3.3 3.2.8 4.6-4.1-2.2-4.1 2.2.8-4.6-3.3-3.2 4.6-.6 2-4.2Z"
+                      fill="#FEF08A"
+                      className="atelier-twinkle"
+                    />
+                    <path
+                      d="m286 58 1.8 3.6 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6 1.8-3.6Z"
+                      fill="#FFFFFF"
+                      className="atelier-twinkle-delayed"
+                    />
+                  </>
+                )}
+
+                {/* Grassy Contact Shadow Platform under Character */}
+                <ellipse
+                  cx="200"
+                  cy="182"
+                  rx="62"
+                  ry="12"
+                  fill={isSulky ? '#334155' : '#14532D'}
+                  opacity="0.28"
                 />
-                <path d="M0 162c95-24 235-24 400 0v58H0v-58Z" fill="#EAE2CF" opacity="0.65" />
               </svg>
+
+              {/* Distinct Per-State Status Effect Layer */}
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-15 overflow-hidden">
+                {activeStateFx === 'feed' && (
+                  <>
+                    <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-56 h-56 rounded-full bg-amber-300/25 blur-xl" />
+                    <span className="atelier-float absolute left-[28%] top-[30%] text-lg text-[#F59E0B] drop-shadow-xs">
+                      ★
+                    </span>
+                    <span className="atelier-float-delayed absolute right-[28%] top-[24%] text-xl text-[#FBBF24] drop-shadow-xs">
+                      🍪
+                    </span>
+                    <span className="atelier-twinkle absolute left-[35%] bottom-[32%] text-base text-[#F59E0B]">
+                      ✦
+                    </span>
+                    <span className="atelier-twinkle-delayed absolute right-[33%] bottom-[28%] text-base text-[#EA580C]">
+                      ★
+                    </span>
+                  </>
+                )}
+
+                {activeStateFx === 'pet' && (
+                  <>
+                    <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-56 h-56 rounded-full bg-rose-400/22 blur-xl" />
+                    <span className="atelier-float absolute left-[29%] top-[28%] text-xl text-[#F43F5E] drop-shadow-xs">
+                      ♥
+                    </span>
+                    <span className="atelier-float-delayed absolute right-[29%] top-[24%] text-2xl text-[#EC4899] drop-shadow-xs">
+                      ♥
+                    </span>
+                    <span className="atelier-twinkle absolute left-[36%] bottom-[32%] text-base text-[#FB7185]">
+                      ♥
+                    </span>
+                    <span className="atelier-twinkle-delayed absolute right-[36%] bottom-[34%] text-lg text-[#F43F5E]">
+                      ✨
+                    </span>
+                  </>
+                )}
+
+                {activeStateFx === 'dance' && (
+                  <>
+                    <div className="absolute left-1/2 bottom-8 -translate-x-1/2 w-52 h-14 rounded-full bg-violet-400/30 blur-md" />
+                    <span className="atelier-float absolute left-[26%] top-[26%] text-2xl font-bold text-[#7C3AED] drop-shadow-xs">
+                      ♫
+                    </span>
+                    <span className="atelier-float-delayed absolute right-[27%] top-[22%] text-2xl font-bold text-[#EC4899] drop-shadow-xs">
+                      ♪
+                    </span>
+                    <span className="atelier-twinkle absolute left-[34%] top-[56%] text-lg font-bold text-[#0EA5E9]">
+                      ♩
+                    </span>
+                    <span className="atelier-twinkle-delayed absolute right-[34%] top-[54%] text-lg font-bold text-[#F59E0B]">
+                      ♬
+                    </span>
+                  </>
+                )}
+
+                {activeStateFx === 'wave' && (
+                  <>
+                    <div className="atelier-aura-pulse absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-44 h-44 rounded-full border-2 border-[#38BDF8]/75" />
+                    <span className="atelier-float absolute left-[28%] top-[26%] text-lg text-[#0284C7]">
+                      ✨
+                    </span>
+                    <span className="atelier-float-delayed right-[28%] top-[26%] absolute text-lg text-[#0EA5E9]">
+                      👋
+                    </span>
+                  </>
+                )}
+
+                {activeStateFx === 'nap' && (
+                  <>
+                    <span className="atelier-float absolute right-[30%] top-[22%] font-display text-2xl font-extrabold text-white drop-shadow-sm">
+                      Z
+                    </span>
+                    <span className="atelier-float-delayed absolute right-[25%] top-[14%] font-display text-lg font-extrabold text-[#E0E7FF] drop-shadow-sm">
+                      z
+                    </span>
+                    <span className="atelier-twinkle absolute left-[28%] top-[26%] text-base text-[#FDE047]">
+                      ☾
+                    </span>
+                  </>
+                )}
+
+                {(activeStateFx === 'sulky' || isSulky) && activeStateFx !== 'nap' && (
+                  <>
+                    <span className="atelier-float absolute left-[29%] top-[22%] text-xl text-[#475569]">
+                      ☁
+                    </span>
+                    <span className="atelier-twinkle absolute right-[30%] top-[24%] text-lg text-[#EF4444]">
+                      💢
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {/* Live Active State Indicator (Top-Left of Stage) */}
+              {!quickChallenge && (
+                <div className="pointer-events-none absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/92 border border-white/80 shadow-xs text-[11px] font-extrabold text-[#0F2744]">
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      activeStateFx === 'sulky' || isSulky
+                        ? 'bg-[#EF4444]'
+                        : activeStateFx === 'nap'
+                        ? 'bg-[#6366F1]'
+                        : activeStateFx === 'feed'
+                        ? 'bg-[#F59E0B]'
+                        : activeStateFx === 'pet'
+                        ? 'bg-[#F43F5E]'
+                        : activeStateFx === 'dance'
+                        ? 'bg-[#8B5CF6]'
+                        : 'bg-[#10B981]'
+                    }`}
+                  />
+                  <span>
+                    {activeStateFx === 'feed'
+                      ? 'Đang ăn ngon'
+                      : activeStateFx === 'pet'
+                      ? 'Được cưng nựng'
+                      : activeStateFx === 'dance'
+                      ? 'Đang nhảy múa'
+                      : activeStateFx === 'wave'
+                      ? 'Vẫy tay chào'
+                      : activeStateFx === 'nap'
+                      ? 'Đang ngủ gật · Chạm để đánh thức'
+                      : activeStateFx === 'sulky' || isSulky
+                      ? 'Đang giận dỗi'
+                      : 'Vui vẻ · Sẵn sàng'}
+                  </span>
+                </div>
+              )}
 
               {burstBadge && (
                 <div
@@ -530,7 +1048,7 @@ export function CompanionHabitatSection({
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-0 top-4 z-20"
                 >
-                  <span className="atelier-pop-burst absolute left-1/2 top-0 text-xs font-extrabold text-[#D97706] bg-[#FFFDF8] border border-[#F59E0B]/40 px-2.5 py-1 rounded-xl shadow-xs whitespace-nowrap">
+                  <span className="atelier-pop-burst absolute left-1/2 top-0 text-xs font-extrabold text-[#B45309] bg-[#FEF3C7] border-2 border-[#F59E0B] px-3 py-1 rounded-xl shadow-sm whitespace-nowrap">
                     {burstBadge.text}
                   </span>
                 </div>
@@ -539,7 +1057,7 @@ export function CompanionHabitatSection({
               {/* Authoritative Single-Character Home Slot */}
               <div
                 id={HERO_SLOT_ID}
-                className="relative z-10 w-56 h-52 sm:w-64 sm:h-60 flex items-center justify-center"
+                className="relative z-10 w-60 h-56 sm:w-68 sm:h-64 lg:w-72 lg:h-68 flex items-center justify-center"
               >
                 {stageOwner === 'hero' ? (
                   <Companion3DCanvas
@@ -547,15 +1065,16 @@ export function CompanionHabitatSection({
                     level={companionStage.stage.level}
                     emote={isSulky && heroEmote === 'idle' ? 'sulky' : heroEmote}
                     reactionNonce={heroReactionNonce}
+                    facingYaw={heroFacingYaw}
                     trackGlobalPointer={true}
                     fallbackSize="lg"
                     ariaLabel={`Thú cưng 3D ${companion.companionName}`}
-                    onCharacterClick={() => handleCareButtonClick('pet')}
+                    onCharacterClick={handleWakeOrWave}
                   />
                 ) : (
                   <div className="flex flex-col items-center justify-end h-32 pb-4 text-center">
-                    <div className="w-24 h-6 rounded-full border-2 border-dashed border-[#D8CEB4] bg-[#F3EDE0]/60" />
-                    <span className="mt-2 text-[11px] font-semibold text-[#94A3B8]">
+                    <div className="w-24 h-6 rounded-full border-2 border-dashed border-[#15803D]/40 bg-white/60" />
+                    <span className="mt-2 text-[11px] font-bold text-[#0F2744] bg-white/85 px-2.5 py-0.5 rounded-lg shadow-2xs">
                       Chỗ đứng của {companion.companionName}
                     </span>
                   </div>
@@ -564,10 +1083,10 @@ export function CompanionHabitatSection({
 
               {/* Compact Quick Challenge Overlay (Earned Care Rewards!) */}
               {quickChallenge && (
-                <div className="absolute inset-0 z-30 bg-[#FFFDF8]/96 backdrop-blur-xs p-3.5 sm:p-4 flex flex-col justify-between atelier-card-enter">
+                <div className="absolute inset-0 z-30 bg-white/95 backdrop-blur-xs p-3.5 sm:p-4 flex flex-col justify-between atelier-card-enter">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1769AA]">
-                      <Sparkles className="w-3.5 h-3.5 text-[#F59E0B]" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0369A1]">
+                      <Sparkles className="w-4 h-4 text-[#F59E0B]" />
                       <span>Thách đố: {CHALLENGE_ACTION_LABEL[quickChallenge.forAction]}</span>
                     </span>
                     <button
@@ -575,23 +1094,24 @@ export function CompanionHabitatSection({
                       onClick={() => {
                         setQuickChallenge(null);
                         setHeroEmote(isSulky ? 'sulky' : 'idle');
+                        setActiveStateFx(isSulky ? 'sulky' : 'idle');
                       }}
                       aria-label="Đóng thách đố"
-                      className="p-1 text-[#64748B] hover:text-[#182945] rounded-lg"
+                      className="p-1 text-[#64748B] hover:text-[#0F2744] rounded-lg"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-center gap-2 py-1">
-                    <span className="font-display text-xl sm:text-2xl font-extrabold text-[#182945]">
+                  <div className="flex items-center justify-center gap-2.5 py-1">
+                    <span className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F2744]">
                       {quickChallenge.target.en}
                     </span>
                     <button
                       type="button"
                       onClick={() => speakEnglish(quickChallenge.target.en)}
                       aria-label="Nghe phát âm"
-                      className="p-1.5 rounded-lg bg-[#E8F3FC] text-[#1769AA] hover:bg-[#D7ECFB]"
+                      className="p-2 rounded-xl bg-[#0EA5E9] text-white hover:bg-[#0284C7] shadow-xs"
                     >
                       <Volume2 className="w-4 h-4" />
                     </button>
@@ -605,10 +1125,10 @@ export function CompanionHabitatSection({
                           key={opt.id}
                           type="button"
                           onClick={() => handleAnswerQuickChallenge(opt)}
-                          className={`px-3 py-2 text-xs font-bold rounded-xl border transition-colors text-center truncate ${
+                          className={`px-3 py-2.5 text-xs font-bold rounded-xl border-2 transition-all text-center truncate ${
                             isWrong
-                              ? 'bg-rose-50 border-rose-300 text-rose-700'
-                              : 'bg-[#FFFDF8] border-[#D8CEB4] hover:border-[#1769AA] hover:bg-[#E8F3FC]/40 text-[#182945]'
+                              ? 'bg-rose-50 border-rose-400 text-rose-700'
+                              : 'bg-[#F8FAFC] border-[#CBD5E1] hover:border-[#0EA5E9] hover:bg-[#E0F2FE] text-[#0F2744]'
                           }`}
                         >
                           {opt.vi}
@@ -620,139 +1140,224 @@ export function CompanionHabitatSection({
               )}
 
               {!quickChallenge && (
-                <span className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-10 bg-[#FFFDF8]/92 border border-[#E6DEC8] px-3 py-1 rounded-xl text-xs font-semibold text-[#182945] whitespace-nowrap max-w-[90%] truncate">
-                  {liveLine}
-                </span>
+                <div className="pointer-events-none absolute bottom-3 inset-x-3 z-20 flex items-center justify-center gap-2">
+                  <span className="bg-white/95 border border-[#7DD3FC] px-3.5 py-1 rounded-xl text-xs font-bold text-[#0F2744] shadow-sm whitespace-nowrap max-w-[75%] truncate">
+                    {liveLine}
+                  </span>
+                  {earnPromptAction && (
+                    <button
+                      type="button"
+                      onClick={() => launchChallenge(earnPromptAction)}
+                      className="pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold text-white bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:brightness-105 shadow-sm whitespace-nowrap shrink-0 transition-transform hover:scale-105"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>
+                        {earnPromptAction === 'feed'
+                          ? '+1 Bánh sao'
+                          : earnPromptAction === 'pet'
+                          ? '+1 Xoa đầu'
+                          : '+1 Vé nhảy'}
+                      </span>
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 
             {/* Pet Mood & Satiety Gauges + Earned Care Actions */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="grid grid-cols-2 gap-3 flex-1 min-w-0">
-                <div>
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#475569] mb-1">
-                    <span>{isSulky ? 'Đang dỗi' : 'Vui vẻ'}</span>
-                    <span className="tabular-nums">{happiness}%</span>
+            <div className="space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="grid grid-cols-2 gap-3 flex-1 min-w-0">
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] font-bold text-[#334155] mb-1.5">
+                      <span className="inline-flex items-center gap-1">
+                        <Heart
+                          className={`w-3.5 h-3.5 ${
+                            happiness < PET_DOZE_THRESHOLD
+                              ? 'text-[#6366F1]'
+                              : isSulky
+                              ? 'text-[#EF4444]'
+                              : 'text-[#10B981] fill-[#10B981]/20'
+                          }`}
+                        />
+                        <span>
+                          {happiness < PET_DOZE_THRESHOLD
+                            ? 'Buồn ngủ'
+                            : isSulky
+                            ? 'Đang dỗi'
+                            : 'Vui vẻ'}
+                        </span>
+                      </span>
+                      <span
+                        className={`tabular-nums ${
+                          happiness < PET_DOZE_THRESHOLD ? 'text-[#4F46E5]' : 'text-[#0F2744]'
+                        }`}
+                      >
+                        {happiness}%
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          happiness < PET_DOZE_THRESHOLD
+                            ? 'bg-gradient-to-r from-[#6366F1] to-[#818CF8]'
+                            : isSulky
+                            ? 'bg-gradient-to-r from-[#EF4444] to-[#F97316]'
+                            : 'bg-gradient-to-r from-[#10B981] to-[#14B8A6]'
+                        }`}
+                        style={{ width: `${happiness}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-[#EFE8D8] overflow-hidden">
-                    <div
-                      className={`h-full transition-all duration-300 ${
-                        isSulky ? 'bg-[#DC2626]' : 'bg-[#158D64]'
-                      }`}
-                      style={{ width: `${happiness}%` }}
-                    />
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] font-bold text-[#334155] mb-1.5">
+                      <span className="inline-flex items-center gap-1">
+                        <Cookie
+                          className={`w-3.5 h-3.5 ${
+                            satiety < PET_DOZE_THRESHOLD ? 'text-[#EF4444]' : 'text-[#F59E0B]'
+                          }`}
+                        />
+                        <span>
+                          {satiety < PET_DOZE_THRESHOLD ? 'Đói lả' : 'No bụng'}
+                        </span>
+                      </span>
+                      <span
+                        className={`tabular-nums ${
+                          satiety < PET_DOZE_THRESHOLD ? 'text-[#DC2626]' : 'text-[#0F2744]'
+                        }`}
+                      >
+                        {satiety}%
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          satiety < PET_DOZE_THRESHOLD
+                            ? 'bg-gradient-to-r from-[#EF4444] to-[#6366F1]'
+                            : 'bg-gradient-to-r from-[#F59E0B] to-[#F97316]'
+                        }`}
+                        style={{ width: `${satiety}%` }}
+                      />
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#475569] mb-1">
-                    <span>No bụng</span>
-                    <span className="tabular-nums">{satiety}%</span>
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-[#EFE8D8] overflow-hidden">
-                    <div
-                      className="h-full transition-all duration-300 bg-[#F59E0B]"
-                      style={{ width: `${satiety}%` }}
-                    />
-                  </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleCareButtonClick('feed')}
+                    title={
+                      treats > 0
+                        ? 'Dùng 1 Bánh sao để cho ăn'
+                        : 'Thách đố nhanh hoặc học từ mới để nhận Bánh sao'
+                    }
+                    className={`group inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-xl border transition-all hover:-translate-y-0.5 whitespace-nowrap shrink-0 ${
+                      activeStateFx === 'feed'
+                        ? 'bg-[#FDE68A] border-[#D97706] text-[#78350F] ring-2 ring-[#F59E0B]/40'
+                        : treats > 0
+                        ? 'bg-[#FEF3C7] border-[#F59E0B] text-[#92400E] hover:bg-[#FDE68A]'
+                        : 'bg-[#FFFBEB] border-[#FCD34D] text-[#B45309] hover:bg-[#FEF3C7]'
+                    }`}
+                  >
+                    <Cookie className="w-3.5 h-3.5 text-[#D97706] transition-transform group-hover:rotate-12" />
+                    <span>Cho ăn ({treats})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCareButtonClick('pet')}
+                    title={
+                      pats > 0
+                        ? 'Dùng 1 Lượt xoa đầu'
+                        : 'Thách đố nhanh hoặc hoàn thành bài tập để nhận Lượt xoa đầu'
+                    }
+                    className={`group inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-xl border transition-all hover:-translate-y-0.5 whitespace-nowrap shrink-0 ${
+                      activeStateFx === 'pet'
+                        ? 'bg-[#FECDD3] border-[#E11D48] text-[#881337] ring-2 ring-[#F43F5E]/40'
+                        : pats > 0
+                        ? 'bg-[#FFE4E6] border-[#F43F5E] text-[#9F1239] hover:bg-[#FECDD3]'
+                        : 'bg-[#FFF1F2] border-[#FDA4AF] text-[#BE123C] hover:bg-[#FFE4E6]'
+                    }`}
+                  >
+                    <Heart className="w-3.5 h-3.5 text-[#E11D48] transition-transform group-hover:scale-115" />
+                    <span>
+                      {isSulky ? 'Dỗ giận' : 'Xoa đầu'} ({pats})
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCareButtonClick('dance')}
+                    title={
+                      dances > 0
+                        ? 'Dùng 1 Vé nhảy vui'
+                        : 'Đạt chuỗi đúng hoặc thắng thách đố để nhận Vé nhảy'
+                    }
+                    className={`group inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-xl border transition-all hover:-translate-y-0.5 whitespace-nowrap shrink-0 ${
+                      activeStateFx === 'dance'
+                        ? 'bg-[#DDD6FE] border-[#7C3AED] text-[#4C1D95] ring-2 ring-[#8B5CF6]/40'
+                        : dances > 0
+                        ? 'bg-[#EDE9FE] border-[#8B5CF6] text-[#5B21B6] hover:bg-[#DDD6FE]'
+                        : 'bg-[#F5F3FF] border-[#C4B5FD] text-[#6D28D9] hover:bg-[#EDE9FE]'
+                    }`}
+                  >
+                    <Music className="w-3.5 h-3.5 text-[#7C3AED] transition-transform group-hover:-rotate-12" />
+                    <span>Nhảy ({dances})</span>
+                  </button>
+                  {!isSulky && !isDozing && (
+                    <button
+                      type="button"
+                      onClick={() => executeCareAnimation('tease')}
+                      className="group inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold bg-[#FEE2E2] border border-[#FCA5A5] text-[#B91C1C] hover:bg-[#FECACA] rounded-xl transition-all hover:-translate-y-0.5 whitespace-nowrap shrink-0"
+                    >
+                      <Frown className="w-3.5 h-3.5 transition-transform group-hover:scale-110" />
+                      <span>Chọc</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleCareButtonClick('feed')}
-                  title={
-                    treats > 0
-                      ? 'Dùng 1 Bánh sao để cho ăn'
-                      : 'Thách đố nhanh hoặc học từ mới để nhận Bánh sao'
-                  }
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 ${
-                    treats > 0
-                      ? 'bg-[#FEF3DE] text-[#B45309] hover:bg-[#FDE68A]/70'
-                      : 'bg-[#F5EFE2] text-[#64748B] border border-dashed border-[#D8CEB4] hover:border-[#F59E0B] hover:text-[#B45309]'
-                  }`}
-                >
-                  <Cookie className="w-3.5 h-3.5" />
-                  <span>Cho ăn ({treats})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleCareButtonClick('pet')}
-                  title={
-                    pats > 0
-                      ? 'Dùng 1 Lượt xoa đầu'
-                      : 'Thách đố nhanh hoặc hoàn thành bài tập để nhận Lượt xoa đầu'
-                  }
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 ${
-                    pats > 0
-                      ? 'bg-[#E7F7EF] text-[#158D64] hover:bg-[#D1FAE5]'
-                      : 'bg-[#F5EFE2] text-[#64748B] border border-dashed border-[#D8CEB4] hover:border-[#158D64] hover:text-[#158D64]'
-                  }`}
-                >
-                  <Heart className="w-3.5 h-3.5" />
-                  <span>
-                    {isSulky ? 'Dỗ giận' : 'Xoa đầu'} ({pats})
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleCareButtonClick('dance')}
-                  title={
-                    dances > 0
-                      ? 'Dùng 1 Vé nhảy vui'
-                      : 'Đạt chuỗi đúng hoặc thắng thách đố để nhận Vé nhảy'
-                  }
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 ${
-                    dances > 0
-                      ? 'bg-[#E8F3FC] text-[#1769AA] hover:bg-[#DBEAFE]'
-                      : 'bg-[#F5EFE2] text-[#64748B] border border-dashed border-[#D8CEB4] hover:border-[#1769AA] hover:text-[#1769AA]'
-                  }`}
-                >
-                  <Music className="w-3.5 h-3.5" />
-                  <span>Nhảy ({dances})</span>
-                </button>
-                {!isSulky && (
-                  <button
-                    type="button"
-                    onClick={() => executeCareAnimation('tease')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#FECACA] rounded-xl transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <Frown className="w-3.5 h-3.5" />
-                    <span>Chọc</span>
-                  </button>
-                )}
-              </div>
+              <p className="text-[11px] font-semibold text-[#64748B]">
+                Cách tăng số lượt: Học từ mới, hoàn thành Ngữ pháp/Bài tập, chơi Game hoặc thắng Thách đố (+1 lượt).
+              </p>
             </div>
           </div>
         )}
       </div>
 
-      {/* Right: Concise Next Quest + Visual Progress Meters */}
-      <div className="lg:col-span-5 bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-xs">
-        {/* Crisp Next Action (1 headline + 1 CTA, zero wall-of-text) */}
-        <div className="pb-4 border-b border-[#EAE2CF] space-y-3">
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#64748B]">
-            <span className="text-[#1769AA] truncate">
+      {/* Right: Vibrant Featured Quest + Progress Meters */}
+      <div className="lg:col-span-5 bg-gradient-to-br from-[#FFFFFF] via-[#F8FBFF] to-[#FFFDF4] border-2 border-[#DBEAFE] rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-sm">
+        {/* Featured Next Action Hero Card */}
+        <div className="relative overflow-hidden rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-[#0284C7] via-[#1769AA] to-[#4338CA] text-white shadow-md space-y-3">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-6 -top-6 w-28 h-28 rounded-full bg-white/10"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute right-10 -bottom-8 w-20 h-20 rounded-full bg-[#38BDF8]/20"
+          />
+
+          <div className="relative z-10 flex items-center justify-between gap-2 text-xs font-bold">
+            <span className="text-sky-100 truncate">
               {activeClassName ? `Lớp ${activeClassName}` : 'Nhiệm vụ tiếp theo'}
             </span>
-            <span className="tabular-nums text-[#D97706] shrink-0">
+            <span className="tabular-nums bg-[#FDE047] text-[#78350F] px-2.5 py-0.5 rounded-lg font-extrabold shrink-0 shadow-xs">
               +{guidance.rewardXpHint} XP
             </span>
           </div>
 
           <h1
-            className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-[#182945] leading-snug"
+            className="relative z-10 font-display text-xl sm:text-2xl font-extrabold tracking-tight text-white leading-snug"
             style={{ textWrap: 'balance' }}
           >
             {guidance.headline}
           </h1>
 
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <div className="relative z-10 flex flex-wrap items-center gap-2 pt-0.5">
             <button
               type="button"
               onClick={onPrimaryAction}
               disabled={authLoading}
-              className="atelier-btn-shimmer group inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-all duration-200 hover:-translate-y-0.5 whitespace-nowrap shrink-0 disabled:opacity-60"
+              className="atelier-btn-shimmer group inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-extrabold text-[#0F2744] bg-[#FACC15] hover:bg-[#FDE047] rounded-xl shadow-xs transition-all duration-200 hover:-translate-y-0.5 whitespace-nowrap shrink-0 disabled:opacity-60"
             >
               <span>{guidance.ctaLabel}</span>
               <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -762,9 +1367,9 @@ export function CompanionHabitatSection({
               <button
                 type="button"
                 onClick={onOpenClassroomTab}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold text-white bg-white/16 hover:bg-white/25 border border-white/30 rounded-xl transition-colors whitespace-nowrap shrink-0"
               >
-                <BookOpen className="w-4 h-4 text-[#1769AA]" />
+                <BookOpen className="w-4 h-4 text-[#BAE6FD]" />
                 <span>Lớp học</span>
               </button>
             )}
@@ -773,7 +1378,7 @@ export function CompanionHabitatSection({
               <button
                 type="button"
                 onClick={onOpenAdmin}
-                className="inline-flex items-center gap-1 px-2 py-2 text-xs font-semibold text-[#1769AA] hover:underline whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-bold text-[#FEF08A] hover:underline whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Góc Cô giáo</span>
@@ -782,17 +1387,23 @@ export function CompanionHabitatSection({
           </div>
         </div>
 
-        {/* Visual XP Ring + 5 Mini Stage Badges */}
+        {/* Visual Gradient XP Ring + 5 Colorful Stage Badges */}
         <div className="flex items-center gap-4">
           <div className="relative w-16 h-16 shrink-0">
             <svg viewBox="0 0 68 68" className="w-full h-full -rotate-90" aria-hidden="true">
-              <circle cx="34" cy="34" r={ringRadius} fill="none" stroke="#EFE8D8" strokeWidth="6" />
+              <defs>
+                <linearGradient id="xpRingGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#0EA5E9" />
+                  <stop offset="100%" stopColor="#6366F1" />
+                </linearGradient>
+              </defs>
+              <circle cx="34" cy="34" r={ringRadius} fill="#F0F9FF" stroke="#DBEAFE" strokeWidth="6" />
               <circle
                 cx="34"
                 cy="34"
                 r={ringRadius}
                 fill="none"
-                stroke="#1769AA"
+                stroke="url(#xpRingGrad)"
                 strokeWidth="6"
                 strokeLinecap="round"
                 strokeDasharray={ringCircumference}
@@ -801,7 +1412,7 @@ export function CompanionHabitatSection({
               />
             </svg>
             <div className="absolute inset-0 flex items-center justify-center">
-              <span className="font-display text-xs font-extrabold text-[#182945] tabular-nums">
+              <span className="font-display text-xs font-extrabold text-[#1E3A8A] tabular-nums">
                 Lv.{companionStage.stage.level}
               </span>
             </div>
@@ -809,13 +1420,13 @@ export function CompanionHabitatSection({
 
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex items-baseline justify-between gap-2">
-              <div className="flex items-center gap-1">
-                <Star className="w-4 h-4 text-[#F59E0B] shrink-0" />
-                <span className="font-display text-xl font-extrabold text-[#182945] tabular-nums">
+              <div className="flex items-center gap-1.5">
+                <Star className="w-4 h-4 text-[#F59E0B] fill-[#FDE047] shrink-0" />
+                <span className="font-display text-xl font-extrabold text-[#0F2744] tabular-nums">
                   {companion.xp} XP
                 </span>
               </div>
-              <span className="text-[11px] font-semibold text-[#64748B] tabular-nums">
+              <span className="text-[11px] font-bold text-[#475569] tabular-nums">
                 {companionStage.stage.nextXp !== null
                   ? `+${companionStage.xpForNextLevel} lên cấp`
                   : 'Tối đa'}
@@ -830,12 +1441,12 @@ export function CompanionHabitatSection({
                   <div
                     key={stage.level}
                     title={`Cấp ${stage.level}: ${stage.title}`}
-                    className={`h-7 rounded-lg border flex items-center justify-center text-[11px] font-bold tabular-nums ${
+                    className={`h-7 rounded-lg border flex items-center justify-center text-[11px] font-extrabold tabular-nums transition-colors ${
                       isCurrent
-                        ? 'bg-[#E8F3FC] border-[#1769AA] text-[#1769AA]'
+                        ? 'bg-gradient-to-b from-[#0EA5E9] to-[#2563EB] border-[#1D4ED8] text-white shadow-xs'
                         : unlocked
-                        ? 'bg-[#F5EFE2] border-[#D8CEB4] text-[#182945]'
-                        : 'bg-[#FBF8F1] border-[#E6DEC8] text-[#94A3B8]'
+                        ? 'bg-[#DCFCE7] border-[#4ADE80] text-[#15803D]'
+                        : 'bg-[#F1F5F9] border-[#CBD5E1] text-[#64748B]'
                     }`}
                   >
                     C{stage.level}
@@ -847,10 +1458,10 @@ export function CompanionHabitatSection({
         </div>
 
         {/* 7-Day Flame Trail */}
-        <div className="pt-3 border-t border-[#EAE2CF] space-y-2.5">
+        <div className="pt-3 border-t border-[#E2E8F0] space-y-2.5">
           <div className="flex items-center justify-between text-xs font-bold">
-            <span className="text-[#182945]">Chuỗi 7 ngày</span>
-            <span className="text-[#D97706] tabular-nums">
+            <span className="text-[#0F2744]">Chuỗi 7 ngày</span>
+            <span className="text-[#EA580C] tabular-nums">
               {streakInfo.displayStreak} ngày · Kỷ lục {companion.bestStreak}
             </span>
           </div>
@@ -859,20 +1470,20 @@ export function CompanionHabitatSection({
             {sevenDays.map((day) => (
               <div
                 key={day.key}
-                className={`flex flex-col items-center justify-center py-1.5 rounded-xl border ${
+                className={`flex flex-col items-center justify-center py-1.5 rounded-xl border transition-colors ${
                   day.lit
-                    ? 'bg-[#FEF3DE] border-[#D97706]/40 text-[#B45309]'
+                    ? 'bg-gradient-to-b from-[#FEF3C7] to-[#FDE68A] border-[#F59E0B] text-[#92400E] shadow-xs'
                     : day.isToday
-                    ? 'bg-[#FFFDF8] border-dashed border-[#1769AA] text-[#1769AA]'
-                    : 'bg-[#FBF8F1] border-[#E6DEC8] text-[#94A3B8]'
+                    ? 'bg-[#EFF6FF] border-2 border-dashed border-[#3B82F6] text-[#1D4ED8]'
+                    : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B]'
                 }`}
               >
                 <Flame
                   className={`w-3.5 h-3.5 ${
                     day.lit
-                      ? 'text-[#D97706] fill-[#F59E0B]'
+                      ? `text-[#EA580C] fill-[#F59E0B] ${day.isToday ? 'atelier-flame-flicker' : ''}`
                       : day.isToday
-                      ? 'text-[#1769AA]'
+                      ? 'text-[#2563EB]'
                       : 'text-[#CBD5E1]'
                   }`}
                 />
@@ -883,11 +1494,11 @@ export function CompanionHabitatSection({
         </div>
 
         {/* Shields + Daily Goal */}
-        <div className="pt-3 border-t border-[#EAE2CF] grid grid-cols-2 gap-3">
+        <div className="pt-3 border-t border-[#E2E8F0] grid grid-cols-2 gap-3">
           <div>
             <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-              <span className="text-[#182945]">Khiên</span>
-              <span className="text-[#1769AA] tabular-nums">{companion.shields}/5</span>
+              <span className="text-[#0F2744]">Khiên</span>
+              <span className="text-[#2563EB] tabular-nums">{companion.shields}/5</span>
             </div>
             <div className="flex items-center gap-1">
               {[0, 1, 2, 3, 4].map((slot) => {
@@ -897,11 +1508,11 @@ export function CompanionHabitatSection({
                     key={slot}
                     className={`w-6 h-6 rounded-lg flex items-center justify-center border ${
                       hasShield
-                        ? 'bg-[#E8F3FC] border-[#1769AA]/35 text-[#1769AA]'
-                        : 'bg-[#FBF8F1] border-dashed border-[#D8CEB4] text-[#CBD5E1]'
+                        ? 'bg-gradient-to-b from-[#DBEAFE] to-[#BFDBFE] border-[#60A5FA] text-[#1D4ED8] shadow-2xs'
+                        : 'bg-[#F8FAFC] border-dashed border-[#CBD5E1] text-[#CBD5E1]'
                     }`}
                   >
-                    <Shield className={`w-3.5 h-3.5 ${hasShield ? 'fill-[#1769AA]/20' : ''}`} />
+                    <Shield className={`w-3.5 h-3.5 ${hasShield ? 'fill-[#3B82F6]/25' : ''}`} />
                   </div>
                 );
               })}
@@ -910,8 +1521,8 @@ export function CompanionHabitatSection({
 
           <div>
             <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-              <span className="text-[#182945]">Hôm nay</span>
-              <span className="text-[#158D64] tabular-nums">
+              <span className="text-[#0F2744]">Hôm nay</span>
+              <span className="text-[#059669] tabular-nums">
                 {guidance.dailyGoalDone}/{guidance.dailyGoalTarget}
               </span>
             </div>
@@ -921,10 +1532,10 @@ export function CompanionHabitatSection({
                 return (
                   <div
                     key={slot}
-                    className={`flex-1 h-6 rounded-lg border flex items-center justify-center text-xs font-bold tabular-nums ${
+                    className={`flex-1 h-6 rounded-lg border flex items-center justify-center text-xs font-extrabold tabular-nums ${
                       done
-                        ? 'bg-[#E7F7EF] border-[#158D64]/40 text-[#158D64]'
-                        : 'bg-[#FBF8F1] border-dashed border-[#D8CEB4] text-[#94A3B8]'
+                        ? 'bg-gradient-to-b from-[#DCFCE7] to-[#BBF7D0] border-[#22C55E] text-[#15803D] shadow-2xs'
+                        : 'bg-[#F0FDF4] border-dashed border-[#86EFAC] text-[#15803D]'
                     }`}
                   >
                     {done ? '★' : slot + 1}

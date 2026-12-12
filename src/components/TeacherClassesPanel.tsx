@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { copyToClipboard } from '../utils/clipboard';
 import { buildJoinClassUrl } from '../utils/deckCodec';
+import { sanitizeClassroomCopy } from '../utils/companion';
 import {
   ClassMembership,
   Classroom,
@@ -31,6 +32,7 @@ interface TeacherClassesPanelProps {
   onSelectClass: (classId: string) => void;
   onRefreshClasses: () => Promise<void>;
   onJumpToTab: (tab: 'lessons' | 'worksheets' | 'assignments' | 'classroom') => void;
+  classroomEnabled?: boolean;
 }
 
 function makeClassSlug(name: string): string {
@@ -51,6 +53,7 @@ export function TeacherClassesPanel({
   onSelectClass,
   onRefreshClasses,
   onJumpToTab,
+  classroomEnabled = false,
 }: TeacherClassesPanelProps) {
   const [showForm, setShowForm] = useState(false);
   const [editingClass, setEditingClass] = useState<Classroom | null>(null);
@@ -431,13 +434,15 @@ export function TeacherClassesPanel({
 
                     <h2 className="mt-1.5 text-base font-bold text-slate-900">{cls.name}</h2>
                     {cls.description && (
-                      <p className="mt-1 text-xs text-slate-600 line-clamp-2">{cls.description}</p>
+                      <p className="mt-1 text-xs text-slate-600 line-clamp-2">
+                        {sanitizeClassroomCopy(cls.description, classroomEnabled)}
+                      </p>
                     )}
                     <p className="mt-2.5 text-xs text-slate-500">
                       Mã tham gia:{' '}
                       <span className="font-mono font-semibold text-slate-900">{cls.joinCode}</span>
                     </p>
-                    {cls.classroomCourseId && (
+                    {classroomEnabled && cls.classroomCourseId && (
                       <p className="mt-1 text-[11px] font-semibold text-[#1769AA] truncate">
                         Classroom: {cls.classroomCourseName || cls.classroomCourseId}
                       </p>
@@ -518,13 +523,15 @@ export function TeacherClassesPanel({
               >
                 Giao bài từ vựng lớp này
               </button>
-              <button
-                type="button"
-                onClick={() => onJumpToTab('classroom')}
-                className="px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap"
-              >
-                {selectedClass.classroomCourseId ? 'Đồng bộ Classroom' : 'Liên kết Classroom'}
-              </button>
+              {classroomEnabled && (
+                <button
+                  type="button"
+                  onClick={() => onJumpToTab('classroom')}
+                  className="px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  {selectedClass.classroomCourseId ? 'Đồng bộ Classroom' : 'Liên kết Classroom'}
+                </button>
+              )}
             </div>
           </div>
 

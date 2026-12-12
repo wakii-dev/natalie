@@ -20,6 +20,7 @@ import { GrammarProgressRecord, GrammarStudio } from './components/GrammarStudio
 import {
   ClassGrammarTopic,
   FLYERS_GRAMMAR_TOPICS,
+  matchGrammarTopicForLessonText,
   mergeClassGrammarTopics,
 } from './data/flyersGrammarData';
 import {
@@ -1149,8 +1150,11 @@ export default function App() {
       if (code === 'auth/popup-blocked') {
         setAuthError('Trình duyệt đã chặn cửa sổ đăng nhập. Vui lòng cho phép popup rồi thử lại.');
       } else if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
         setAuthError(
-          'Tên miền hiện tại chưa được cấp phép đăng nhập trong Firebase Auth (auth/unauthorized-domain).'
+          host
+            ? `Tên miền hiện tại (${host}) chưa được cấp phép đăng nhập trong Firebase Auth (auth/unauthorized-domain). Hãy thêm "${host}" vào Firebase Console → Authentication → Settings → Authorized domains.`
+            : 'Tên miền hiện tại chưa được cấp phép đăng nhập trong Firebase Auth (auth/unauthorized-domain).'
         );
       } else if (code === 'auth/operation-not-allowed') {
         setAuthError(
@@ -1730,10 +1734,112 @@ export default function App() {
     );
   }, [assignments, activeReviewClassId, role]);
 
+  const hasActiveSelectedClass = useMemo(() => {
+    if (!selectedClassId) return false;
+    if (role === 'teacher') {
+      return teacherClasses.some((c) => c.id === selectedClassId);
+    }
+    return studentMemberships.some(
+      (m) => m.classId === selectedClassId && m.status === 'active'
+    );
+  }, [selectedClassId, role, teacherClasses, studentMemberships]);
+
   const effectiveGrammarTopics = useMemo(() => {
-    if (!selectedClassId) return FLYERS_GRAMMAR_TOPICS;
-    return mergeClassGrammarTopics(FLYERS_GRAMMAR_TOPICS, classGrammarTopics, role === 'teacher');
-  }, [selectedClassId, classGrammarTopics, role]);
+    if (role === 'teacher') {
+      if (!selectedClassId) return FLYERS_GRAMMAR_TOPICS;
+      return mergeClassGrammarTopics(FLYERS_GRAMMAR_TOPICS, classGrammarTopics, true);
+    }
+
+    const activeForGrammar =
+      route.view === 'grammar' || route.view === 'review'
+        ? Boolean(activeReviewClassInfo)
+        : hasActiveSelectedClass;
+    if (!activeForGrammar) return [];
+
+    const mergedAll = mergeClassGrammarTopics(
+      FLYERS_GRAMMAR_TOPICS,
+      classGrammarTopics,
+      true
+    );
+    const byId = new Map<string, ClassGrammarTopic>();
+
+    // Include explicitly published class grammar topics (custom or customized)
+    for (const saved of classGrammarTopics) {
+      if (saved.status === 'published') {
+        const match =
+          mergedAll.find((t) => t.id === saved.id) ||
+          mergedAll.find((t) => t.sourceBuiltInId === (saved.sourceBuiltInId || saved.id));
+        if (match) {
+          byId.set(match.id, match);
+        }
+      }
+    }
+
+    // Include grammar topics linked to or matched by this class's published lessons
+    for (const lesson of visibleReviewLessons) {
+      const matched = matchGrammarTopicForLessonText(
+        `${lesson.unitLabel || ''} ${lesson.title} ${lesson.summary || ''}\n${lesson.content}`,
+        mergedAll
+      ) as ClassGrammarTopic;
+      if (matched && matched.status === 'published') {
+        byId.set(matched.id, matched);
+      }
+    }
+
+    return Array.from(byId.values()).sort(
+      (a, b) => a.order - b.order || a.viTitle.localeCompare(b.viTitle, 'vi')
+    );
+  }, [
+    role,
+    selectedClassId,
+    classGrammarTopics,
+    route.view,
+    activeReviewClassInfo,
+    hasActiveSelectedClass,
+    visibleReviewLessons,
+  ]);
+
+  const classScopedDecks = useMemo<VocabDeck[]>(() => {
+    if (role === 'teacher') {
+      return [...customDecks, ...DEFAULT_DECKS];
+    }
+    if (!hasActiveSelectedClass && !activeReviewClassInfo) {
+      return [];
+    }
+    const decks: VocabDeck[] = [];
+    const lessonIdsWithDeck = new Set<string>();
+    for (const lesson of visibleReviewLessons) {
+      if (lesson.vocabItems.length > 0) {
+        lessonIdsWithDeck.add(lesson.id);
+        decks.push({
+          id: `lesson-${lesson.id}`,
+          title: `${lesson.unitLabel ? `${lesson.unitLabel} · ` : ''}${lesson.title}`,
+          subtitle: lesson.summary || `${lesson.vocabItems.length} từ vựng bài học`,
+          isCustom: true,
+          items: lesson.vocabItems,
+        });
+      }
+    }
+    for (const asg of scopedReviewAssignments) {
+      if (asg.items.length === 0) continue;
+      if (asg.lessonId && lessonIdsWithDeck.has(asg.lessonId)) continue;
+      decks.push({
+        id: `asg-${asg.id}`,
+        title: asg.title,
+        subtitle: asg.subtitle || `Bài tập lớp · ${asg.items.length} từ`,
+        isCustom: true,
+        items: asg.items,
+      });
+    }
+    return [...customDecks, ...decks];
+  }, [
+    role,
+    customDecks,
+    hasActiveSelectedClass,
+    activeReviewClassInfo,
+    visibleReviewLessons,
+    scopedReviewAssignments,
+  ]);
 
   const assistantGuidance = useMemo(() => {
     const activeCls =
@@ -1747,9 +1853,15 @@ export default function App() {
           (a) => a.classId === selectedClassId && (role === 'teacher' || a.status === 'open')
         )
       : [];
-    const generalAsgs = assignments.filter(
-      (a) => a.classId === 'all' && (role === 'teacher' || a.status === 'open')
-    );
+    const generalAsgs =
+      role === 'teacher' || Boolean(activeCls)
+        ? assignments.filter(
+            (a) => a.classId === 'all' && (role === 'teacher' || a.status === 'open')
+          )
+        : [];
+    const fallbackContinueDeck =
+      classScopedDecks.find((d) => d.id === lastDeckId) || classScopedDecks[0];
+
     return computeLearningPathGuidance({
       user,
       hasActiveClass: Boolean(activeCls),
@@ -1770,9 +1882,7 @@ export default function App() {
       companion,
       grammarTopics: effectiveGrammarTopics,
       grammarProgress,
-      continueDeck:
-        [...customDecks, ...DEFAULT_DECKS].find((d) => d.id === lastDeckId) ||
-        DEFAULT_DECKS[0],
+      continueDeck: fallbackContinueDeck,
     });
   }, [
     role,
@@ -1788,7 +1898,7 @@ export default function App() {
     companion,
     effectiveGrammarTopics,
     grammarProgress,
-    customDecks,
+    classScopedDecks,
     lastDeckId,
   ]);
 
@@ -1796,8 +1906,11 @@ export default function App() {
     if (activeDeck && activeDeck.items.length >= 3) return activeDeck.items;
     const lessonItems = visibleReviewLessons.flatMap((l) => l.vocabItems);
     if (lessonItems.length >= 3) return lessonItems;
-    return DEFAULT_DECKS[0]?.items || [];
-  }, [activeDeck, visibleReviewLessons]);
+    const asgItems = scopedReviewAssignments.flatMap((a) => a.items);
+    if (asgItems.length >= 3) return asgItems;
+    if (role === 'teacher') return DEFAULT_DECKS[0]?.items || [];
+    return [];
+  }, [activeDeck, visibleReviewLessons, scopedReviewAssignments, role]);
 
   const handleAssistantGuidanceAction = useCallback(() => {
     switch (assistantGuidance.actionKind) {
@@ -1853,8 +1966,9 @@ export default function App() {
     (target: import('./utils/petBridge').AssistantNavTarget) => {
       const targetDeck =
         assistantGuidance.targetDeck ||
-        [...customDecks, ...DEFAULT_DECKS].find((d) => d.id === lastDeckId) ||
-        DEFAULT_DECKS[0];
+        classScopedDecks.find((d) => d.id === lastDeckId) ||
+        classScopedDecks[0] ||
+        null;
 
       switch (target) {
         case 'next-quest':
@@ -1870,15 +1984,29 @@ export default function App() {
           });
           break;
         case 'games':
-          void import('./utils/petBridge').then(({ setActiveHomeTab }) => {
-            if (route.view !== 'home') {
-              navigateTo(returnHomeUrl);
-            }
-            setActiveHomeTab('games');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          });
+          if (targetDeck) {
+            openDeck(targetDeck, 'game');
+          } else {
+            void import('./utils/petBridge').then(({ setActiveHomeTab }) => {
+              if (route.view !== 'home') {
+                navigateTo(returnHomeUrl);
+              }
+              setActiveHomeTab(hasActiveSelectedClass ? 'games' : 'classroom');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+          }
           break;
         case 'grammar':
+          if (effectiveGrammarTopics.length === 0 && role !== 'teacher') {
+            void import('./utils/petBridge').then(({ setActiveHomeTab }) => {
+              if (route.view !== 'home') {
+                navigateTo(returnHomeUrl);
+              }
+              setActiveHomeTab('classroom');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+            break;
+          }
           navigateTo(
             buildGrammarUrl(
               assistantGuidance.targetGrammarTopicId,
@@ -1894,23 +2022,38 @@ export default function App() {
           navigateTo(buildReviewUrl('part2', undefined, false, selectedClassId || undefined));
           break;
         case 'minigame':
-          if (targetDeck) openDeck(targetDeck, 'game');
+          if (targetDeck) {
+            openDeck(targetDeck, 'game');
+          } else {
+            handleAssistantGuidanceAction();
+          }
           break;
         case 'flashcards':
-          if (targetDeck) openDeck(targetDeck, 'flashcards');
+          if (targetDeck) {
+            openDeck(targetDeck, 'flashcards');
+          } else {
+            handleAssistantGuidanceAction();
+          }
           break;
         case 'dictation':
-          if (targetDeck) openDeck(targetDeck, 'dictation');
+          if (targetDeck) {
+            openDeck(targetDeck, 'dictation');
+          } else {
+            handleAssistantGuidanceAction();
+          }
           break;
       }
     },
     [
       assistantGuidance.targetDeck,
       assistantGuidance.targetGrammarTopicId,
-      customDecks,
+      classScopedDecks,
+      effectiveGrammarTopics.length,
       handleAssistantGuidanceAction,
+      hasActiveSelectedClass,
       lastDeckId,
       returnHomeUrl,
+      role,
       route.view,
       selectedClassId,
     ]
@@ -2011,6 +2154,7 @@ export default function App() {
         onOpenAdmin={() => navigateTo(buildAdminUrl(false))}
         onOpenAppUrl={(relativeUrl) => navigateTo(relativeUrl)}
         classroomTasks={classroomEnabled ? classroomTasks : []}
+        classroomEnabled={classroomEnabled}
         hasClassroomSync={classroomEnabled && Boolean(classroomAccessToken)}
         classroomSyncBusy={classroomSyncBusy}
         onConnectClassroomSync={classroomEnabled ? handleConnectClassroomSync : undefined}
@@ -2258,6 +2402,7 @@ export default function App() {
         onOpenGrammar={(topicId) =>
           navigateTo(buildGrammarUrl(topicId, false, linkedLesson.classId))
         }
+        classroomEnabled={classroomEnabled}
         onGoHome={() => navigateTo(returnHomeUrl)}
       />
     );
@@ -2364,6 +2509,7 @@ export default function App() {
         classNameLabel={getClassNameLabel(linkedWorksheet.classId)}
         user={user}
         isTeacherPreview={isTeacherAccount}
+        classroomEnabled={classroomEnabled}
         onWorksheetSubmitted={(ws, wsScore, maxScore) => {
           setWorksheetSubmissions((prev) => ({
             ...prev,
@@ -2729,6 +2875,10 @@ export default function App() {
               answeredIds={answeredIds}
               masteryMap={masteryMap}
               companion={companion}
+              availableDecks={!route.assignmentId ? classScopedDecks : undefined}
+              onSelectDeck={
+                !route.assignmentId ? (nextDeck) => openDeck(nextDeck, mode) : undefined
+              }
               onDirectionChange={(dir) => {
                 setDirection(dir);
                 resetSession(sessionItems);

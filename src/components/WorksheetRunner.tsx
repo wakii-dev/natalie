@@ -10,6 +10,7 @@ import {
 } from '../utils/firestoreSync';
 import { ArtisticImageFrame } from './ArtisticImageFrame';
 import { BrandLogo } from './BrandLogo';
+import { sanitizeClassroomCopy } from '../utils/companion';
 import { emitLiveActivityEvent } from '../utils/petBridge';
 import worksheetQuestImg from '../assets/images/worksheet_quest_art_1797048598652.jpg';
 
@@ -18,6 +19,7 @@ interface WorksheetRunnerProps {
   classNameLabel: string;
   user: User;
   isTeacherPreview?: boolean;
+  classroomEnabled?: boolean;
   onWorksheetSubmitted?: (worksheet: ClassWorksheet, score: number, maxScore: number) => void;
   onGoHome: () => void;
 }
@@ -97,6 +99,7 @@ export function WorksheetRunner({
   classNameLabel,
   user,
   isTeacherPreview = false,
+  classroomEnabled = false,
   onWorksheetSubmitted,
   onGoHome,
 }: WorksheetRunnerProps) {
@@ -349,7 +352,7 @@ export function WorksheetRunner({
                 </h1>
                 {worksheet.instructions && (
                   <p className="mt-2.5 text-sm sm:text-base text-[#475569] leading-relaxed">
-                    {worksheet.instructions}
+                    {sanitizeClassroomCopy(worksheet.instructions, classroomEnabled)}
                   </p>
                 )}
               </div>

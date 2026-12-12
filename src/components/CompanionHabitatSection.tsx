@@ -606,7 +606,7 @@ export function CompanionHabitatSection({
                 );
               })}
             </div>
-            <p className="mt-2 text-[11px] text-[#64748B]">Đọc bài, Worksheet hoặc ôn từ</p>
+            <p className="mt-2 text-[11px] text-[#64748B]">Đọc bài, ngữ pháp, Worksheet hoặc ôn từ</p>
           </div>
         </div>
       </div>

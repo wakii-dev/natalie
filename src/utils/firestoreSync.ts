@@ -14,6 +14,17 @@ import {
   where,
 } from 'firebase/firestore';
 import { VocabDeck, VocabItem } from '../data/flyersDecks';
+import {
+  ClassGrammarTopic,
+  FLYERS_GRAMMAR_TOPICS,
+  GrammarExercise,
+  GrammarFormulaCard,
+  GrammarMistakePair,
+  GrammarSignalNote,
+  GrammarTopic,
+  GrammarTopicStatus,
+  GrammarTransformCell,
+} from '../data/flyersGrammarData';
 import { OperationType, auth, db, handleFirestoreError } from '../firebase';
 
 export type StudyDirection = 'vi-to-en' | 'en-to-vi';
@@ -56,6 +67,12 @@ function clampString(value: unknown, maxLength: number): string {
   return value.trim().slice(0, maxLength);
 }
 
+function clampInt(value: unknown, min: number, max: number, fallback = min): number {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(num)));
+}
+
 function sanitizeVocabItems(items: VocabItem[]): VocabItem[] {
   return items
     .slice(0, 300)
@@ -70,6 +87,17 @@ function sanitizeVocabItems(items: VocabItem[]): VocabItem[] {
       if (item.ipa) clean.ipa = clampString(item.ipa, 100);
       if (item.example) clean.example = clampString(item.example, 300);
       if (item.exampleVi) clean.exampleVi = clampString(item.exampleVi, 300);
+      if (Array.isArray(item.acceptedEn)) {
+        const cleanAccepted = item.acceptedEn
+          .map((alt) => clampString(alt, 200))
+          .filter(Boolean)
+          .slice(0, 10);
+        if (cleanAccepted.length > 0) clean.acceptedEn = cleanAccepted;
+      }
+      if (item.image) {
+        const cleanImage = clampString(item.image, 500);
+        if (cleanImage) clean.image = cleanImage;
+      }
       return clean;
     })
     .filter((item) => item.vi.length > 0 && item.en.length > 0);
@@ -117,16 +145,39 @@ export async function ensureUserProfile(
     }
 
     const existing = snap.data();
+    const resolvedDirection: StudyDirection =
+      existing.direction === 'en-to-vi'
+        ? 'en-to-vi'
+        : existing.direction === 'vi-to-en'
+        ? 'vi-to-en'
+        : fallbackSettings.direction;
+    const resolvedAutoSpeak =
+      typeof existing.autoSpeak === 'boolean'
+        ? existing.autoSpeak
+        : fallbackSettings.autoSpeak;
+    const resolvedLastDeck =
+      typeof existing.lastDeckId === 'string' &&
+      (existing.lastDeckId === '' || isValidFirestoreId(existing.lastDeckId))
+        ? existing.lastDeckId
+        : cleanLastDeck;
+
     const needsIdentityRefresh =
       existing.displayName !== cleanDisplayName ||
       existing.email !== cleanEmail ||
       existing.photoURL !== cleanPhoto;
+    const needsSchemaRepair =
+      existing.direction !== resolvedDirection ||
+      existing.autoSpeak !== resolvedAutoSpeak ||
+      existing.lastDeckId !== resolvedLastDeck;
 
-    if (needsIdentityRefresh) {
+    if (needsIdentityRefresh || needsSchemaRepair) {
       await updateDoc(userRef, {
         displayName: cleanDisplayName,
         email: cleanEmail,
         photoURL: cleanPhoto,
+        direction: resolvedDirection,
+        autoSpeak: resolvedAutoSpeak,
+        lastDeckId: resolvedLastDeck,
         updatedAt: serverTimestamp(),
       });
     }
@@ -136,9 +187,9 @@ export async function ensureUserProfile(
       displayName: cleanDisplayName,
       email: cleanEmail,
       photoURL: cleanPhoto,
-      direction: existing.direction === 'en-to-vi' ? 'en-to-vi' : 'vi-to-en',
-      autoSpeak: typeof existing.autoSpeak === 'boolean' ? existing.autoSpeak : true,
-      lastDeckId: typeof existing.lastDeckId === 'string' ? existing.lastDeckId : '',
+      direction: resolvedDirection,
+      autoSpeak: resolvedAutoSpeak,
+      lastDeckId: resolvedLastDeck,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, profilePath);
@@ -223,7 +274,7 @@ export async function syncDeckProgressToCloud(
     .map((id) => clampString(id, 128))
     .filter(Boolean)
     .slice(0, 500);
-  const boundedScore = Math.max(0, Math.min(10000, Math.floor(bestScore)));
+  const boundedScore = clampInt(bestScore, 0, 10000, 0);
 
   try {
     const snap = await getDoc(ref);
@@ -1057,6 +1108,28 @@ function parseLessonDoc(
   };
 }
 
+function extractCurriculumSortKey(text: string): { unit: number; session: number } {
+  const lower = text.toLowerCase();
+  let unit = 999999;
+  if (lower.includes('starter')) {
+    unit = 0;
+  } else {
+    const unitMatch = lower.match(/\bunit\s*(\d+)/i);
+    if (unitMatch) {
+      unit = Number(unitMatch[1]);
+    } else if (lower.includes('demo')) {
+      unit = 999998;
+    }
+  }
+
+  let session = 999999;
+  const sessionMatch = lower.match(/\b(?:bu[oổ]i|session|lesson)\s*(\d+)/i);
+  if (sessionMatch) {
+    session = Number(sessionMatch[1]);
+  }
+  return { unit, session };
+}
+
 export async function loadClassLessons(
   classId: string,
   isTeacherRole: boolean
@@ -1072,9 +1145,16 @@ export async function loadClassLessons(
       .map((d) => parseLessonDoc(d.id, classId, d.data() as Record<string, unknown>))
       .filter((l): l is ClassLesson => l !== null);
     list.sort((a, b) => {
-      const timeA = a.updatedAt?.toMillis() ?? a.createdAt?.toMillis() ?? 0;
-      const timeB = b.updatedAt?.toMillis() ?? b.createdAt?.toMillis() ?? 0;
-      return timeB - timeA;
+      const labelA = `${a.unitLabel} ${a.title}`;
+      const labelB = `${b.unitLabel} ${b.title}`;
+      const keyA = extractCurriculumSortKey(labelA);
+      const keyB = extractCurriculumSortKey(labelB);
+      if (keyA.unit !== keyB.unit) return keyA.unit - keyB.unit;
+      if (keyA.session !== keyB.session) return keyA.session - keyB.session;
+      const timeA = a.createdAt?.toMillis() ?? a.updatedAt?.toMillis() ?? 0;
+      const timeB = b.createdAt?.toMillis() ?? b.updatedAt?.toMillis() ?? 0;
+      if (timeA !== timeB) return timeA - timeB;
+      return labelA.localeCompare(labelB, 'vi', { numeric: true });
     });
     return list;
   } catch (error) {
@@ -1272,9 +1352,14 @@ export async function loadClassWorksheets(
       .map((d) => parseWorksheetDoc(d.id, classId, d.data() as Record<string, unknown>))
       .filter((w): w is ClassWorksheet => w !== null);
     list.sort((a, b) => {
-      const timeA = a.updatedAt?.toMillis() ?? a.createdAt?.toMillis() ?? 0;
-      const timeB = b.updatedAt?.toMillis() ?? b.createdAt?.toMillis() ?? 0;
-      return timeB - timeA;
+      const keyA = extractCurriculumSortKey(a.title);
+      const keyB = extractCurriculumSortKey(b.title);
+      if (keyA.unit !== keyB.unit) return keyA.unit - keyB.unit;
+      if (keyA.session !== keyB.session) return keyA.session - keyB.session;
+      const timeA = a.createdAt?.toMillis() ?? a.updatedAt?.toMillis() ?? 0;
+      const timeB = b.createdAt?.toMillis() ?? b.updatedAt?.toMillis() ?? 0;
+      if (timeA !== timeB) return timeA - timeB;
+      return a.title.localeCompare(b.title, 'vi', { numeric: true });
     });
     return list;
   } catch (error) {
@@ -1476,8 +1561,8 @@ export async function submitWorksheetToCloud(
     }
   }
 
-  const maxScore = Math.max(1, Math.min(5000, Math.floor(worksheet.totalPoints || 1)));
-  const boundedScore = Math.max(0, Math.min(maxScore, Math.floor(score)));
+  const maxScore = clampInt(worksheet.totalPoints, 1, 5000, 1);
+  const boundedScore = clampInt(score, 0, maxScore, 0);
   const cleanStudentName = clampString(studentUser.displayName || 'Học sinh', 100) || 'Học sinh';
   const path = `classes/${worksheet.classId}/worksheets/${worksheet.id}/submissions/${studentUser.uid}`;
   const ref = doc(
@@ -1598,7 +1683,8 @@ export async function gradeWorksheetSubmission(
   ) {
     return;
   }
-  const boundedScore = Math.max(0, Math.min(Math.max(1, maxScore), Math.floor(score)));
+  const boundedMax = clampInt(maxScore, 1, 5000, 1);
+  const boundedScore = clampInt(score, 0, boundedMax, 0);
   const cleanFeedback = clampString(teacherFeedback, 1000);
   const path = `classes/${classId}/worksheets/${worksheetId}/submissions/${studentUid}`;
   try {
@@ -1680,9 +1766,9 @@ export async function loadAssignmentsForRole(
         : query(collection(db, path), where('status', '==', 'open'), limit(100));
     });
 
-    const [rootSnap, ...classSnaps] = await Promise.all([
+    const [rootSnap, classResults] = await Promise.all([
       getDocs(rootQuery),
-      ...classQueries.map((q) => getDocs(q)),
+      Promise.allSettled(classQueries.map((q) => getDocs(q))),
     ]);
 
     const combined: TeacherAssignment[] = [];
@@ -1691,9 +1777,13 @@ export async function loadAssignmentsForRole(
       if (parsed) combined.push(parsed);
     }
 
-    classSnaps.forEach((snap, idx) => {
+    classResults.forEach((result, idx) => {
       const cid = validClassIds[idx];
-      for (const d of snap.docs) {
+      if (result.status === 'rejected') {
+        console.warn(`Skipped assignments for class ${cid}:`, result.reason);
+        return;
+      }
+      for (const d of result.value.docs) {
         const parsed = parseAssignmentDoc(d.id, d.data() as Record<string, unknown>, cid);
         if (parsed) combined.push(parsed);
       }
@@ -1911,8 +2001,8 @@ export async function syncAssignmentSubmissionToCloud(
     .filter(Boolean)
     .slice(0, 500);
   const masteredCount = Math.min(500, boundedMastered.length);
-  const totalItems = Math.max(1, Math.min(500, assignment.items.length));
-  const boundedScore = Math.max(0, Math.min(10000, Math.floor(bestScore)));
+  const totalItems = clampInt(assignment.items.length, 1, 500, 1);
+  const boundedScore = clampInt(bestScore, 0, 10000, 0);
   const cleanStudentName = clampString(studentUser.displayName || 'Học sinh', 100) || 'Học sinh';
   const completed = masteredCount >= totalItems;
 
@@ -2102,10 +2192,30 @@ function sanitizeCompanionPayload(uid: string, state: CloudCompanionState) {
   };
 }
 
+let companionCloudBlockedUid: string | null = null;
+let integrationSettingsCloudBlocked = false;
+
+function isPermissionDeniedError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const errObj = error as { code?: unknown; message?: unknown };
+  const code = typeof errObj.code === 'string' ? errObj.code.toLowerCase() : '';
+  const msg = typeof errObj.message === 'string' ? errObj.message.toLowerCase() : '';
+  return (
+    code.includes('permission-denied') ||
+    msg.includes('missing or insufficient permissions') ||
+    msg.includes('permission-denied')
+  );
+}
+
 export async function loadCompanionStateFromCloud(
   uid: string
 ): Promise<CloudCompanionState | null> {
-  if (!auth.currentUser || auth.currentUser.uid !== uid || !isValidFirestoreId(uid)) {
+  if (
+    !auth.currentUser ||
+    auth.currentUser.uid !== uid ||
+    !isValidFirestoreId(uid) ||
+    companionCloudBlockedUid === uid
+  ) {
     return null;
   }
   const path = `users/${uid}/companion/state`;
@@ -2139,6 +2249,11 @@ export async function loadCompanionStateFromCloud(
       dailyTasksDone: typeof data.dailyTasksDone === 'number' ? data.dailyTasksDone : 0,
     };
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      companionCloudBlockedUid = uid;
+      console.warn('Companion cloud sync fell back to local storage:', path);
+      return null;
+    }
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
@@ -2147,10 +2262,15 @@ export async function syncCompanionStateToCloud(
   uid: string,
   state: CloudCompanionState
 ): Promise<void> {
-  if (!auth.currentUser || auth.currentUser.uid !== uid || !auth.currentUser.emailVerified) {
+  if (
+    !auth.currentUser ||
+    auth.currentUser.uid !== uid ||
+    !auth.currentUser.emailVerified ||
+    !isValidFirestoreId(uid) ||
+    companionCloudBlockedUid === uid
+  ) {
     return;
   }
-  if (!isValidFirestoreId(uid)) return;
 
   const path = `users/${uid}/companion/state`;
   const ref = doc(db, 'users', uid, 'companion', 'state');
@@ -2181,6 +2301,11 @@ export async function syncCompanionStateToCloud(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      companionCloudBlockedUid = uid;
+      console.warn('Companion cloud write fell back to local storage:', path);
+      return;
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -2243,7 +2368,7 @@ export function writeCachedClassroomEnabled(enabled: boolean): void {
 
 export async function loadAppIntegrationSettings(): Promise<AppIntegrationSettings> {
   const fallback = readCachedClassroomEnabled();
-  if (!auth.currentUser) {
+  if (!auth.currentUser || integrationSettingsCloudBlocked) {
     return { classroomEnabled: fallback };
   }
   const path = 'appSettings/integrations';
@@ -2258,6 +2383,11 @@ export async function loadAppIntegrationSettings(): Promise<AppIntegrationSettin
     writeCachedClassroomEnabled(classroomEnabled);
     return { classroomEnabled };
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      integrationSettingsCloudBlocked = true;
+      console.warn('App integration settings fell back to local storage:', path);
+      return { classroomEnabled: fallback };
+    }
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
@@ -2271,7 +2401,8 @@ export async function saveAppIntegrationSettings(
     !auth.currentUser ||
     auth.currentUser.uid !== teacherUser.uid ||
     !teacherUser.emailVerified ||
-    !isValidFirestoreId(teacherUser.uid)
+    !isValidFirestoreId(teacherUser.uid) ||
+    integrationSettingsCloudBlocked
   ) {
     return { classroomEnabled };
   }
@@ -2296,8 +2427,481 @@ export async function saveAppIntegrationSettings(
     }
     return { classroomEnabled };
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      integrationSettingsCloudBlocked = true;
+      console.warn('App integration settings save fell back to local storage:', path);
+      return { classroomEnabled };
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+const GRAMMAR_STORAGE_PREFIX = 'flyers_class_grammar_v1_';
+
+function sanitizeGrammarFormulas(formulas: GrammarFormulaCard[]): GrammarFormulaCard[] {
+  const sanitized = formulas
+    .slice(0, 5)
+    .filter((f) => f && (f.label || f.pattern))
+    .map((f): GrammarFormulaCard => {
+      const form: GrammarFormulaCard['form'] =
+        f.form === 'negative' || f.form === 'question' ? f.form : 'affirmative';
+      return {
+        form,
+        label: clampString(f.label, 60) || 'Công thức',
+        pattern: clampString(f.pattern, 240) || 'S + V',
+        exampleEn: clampString(f.exampleEn, 240),
+        exampleVi: clampString(f.exampleVi, 240),
+      };
+    });
+
+  if (sanitized.length === 0) {
+    return [
+      {
+        form: 'affirmative',
+        label: 'Khẳng định (+)',
+        pattern: 'S + V',
+        exampleEn: 'They practice English every day.',
+        exampleVi: 'Họ luyện tiếng Anh mỗi ngày.',
+      },
+    ];
+  }
+  return sanitized;
+}
+
+function sanitizeTransformRows(rows: GrammarTransformCell[]): GrammarTransformCell[] {
+  return rows
+    .slice(0, 12)
+    .filter((r) => r && (r.subjectLabel || r.affirmative?.sentence))
+    .map((r) => ({
+      subjectLabel: clampString(r.subjectLabel, 80) || 'Chủ ngữ',
+      subjectExample: clampString(r.subjectExample, 60),
+      affirmative: {
+        sentence: clampString(r.affirmative?.sentence, 240),
+        highlight: clampString(r.affirmative?.highlight, 80),
+        vi: clampString(r.affirmative?.vi, 240),
+      },
+      negative: {
+        sentence: clampString(r.negative?.sentence, 240),
+        highlight: clampString(r.negative?.highlight, 80),
+        vi: clampString(r.negative?.vi, 240),
+      },
+      question: {
+        sentence: clampString(r.question?.sentence, 240),
+        highlight: clampString(r.question?.highlight, 80),
+        vi: clampString(r.question?.vi, 240),
+      },
+    }));
+}
+
+function sanitizeSignalWords(words: GrammarSignalNote[]): GrammarSignalNote[] {
+  return words
+    .slice(0, 20)
+    .filter((w) => w && w.word)
+    .map((w) => ({
+      word: clampString(w.word, 120),
+      meaning: clampString(w.meaning, 160),
+    }))
+    .filter((w) => w.word.length > 0);
+}
+
+function sanitizeWatchOut(pairs: GrammarMistakePair[]): GrammarMistakePair[] {
+  return pairs
+    .slice(0, 15)
+    .filter((p) => p && p.wrong && p.right)
+    .map((p) => ({
+      wrong: clampString(p.wrong, 240),
+      right: clampString(p.right, 240),
+      reason: clampString(p.reason, 320),
+    }))
+    .filter((p) => p.wrong.length > 0 && p.right.length > 0);
+}
+
+function sanitizeGrammarExercises(exercises: GrammarExercise[]): GrammarExercise[] {
+  const sanitized = exercises
+    .slice(0, 40)
+    .filter((ex) => ex && ex.prompt && ex.correctAnswer)
+    .map((ex, idx): GrammarExercise => {
+      const type: GrammarExercise['type'] =
+        ex.type === 'fill' || ex.type === 'order' ? ex.type : 'choice';
+      const clean: GrammarExercise = {
+        id: clampString(ex.id, 64) || `gram-q-${idx + 1}`,
+        type,
+        prompt: clampString(ex.prompt, 500),
+        correctAnswer: clampString(ex.correctAnswer, 300),
+        explanation: clampString(ex.explanation, 360) || 'Xem lại bảng công thức bên trên nhé.',
+      };
+      if (ex.hint) clean.hint = clampString(ex.hint, 200);
+      if (type === 'choice' && Array.isArray(ex.options)) {
+        const opts = ex.options.map((o) => clampString(o, 180)).filter(Boolean).slice(0, 6);
+        if (opts.length > 0) clean.options = opts;
+      }
+      if (type === 'order' && Array.isArray(ex.words)) {
+        const words = ex.words.map((w) => clampString(w, 80)).filter(Boolean).slice(0, 20);
+        if (words.length > 0) clean.words = words;
+      }
+      if (Array.isArray(ex.acceptedAnswers)) {
+        const accepted = ex.acceptedAnswers
+          .map((a) => clampString(a, 180))
+          .filter(Boolean)
+          .slice(0, 8);
+        if (accepted.length > 0) clean.acceptedAnswers = accepted;
+      }
+      return clean;
+    })
+    .filter((ex) => ex.prompt.length > 0 && ex.correctAnswer.length > 0);
+
+  return sanitized;
+}
+
+export function readCachedClassGrammarTopics(
+  classId: string,
+  includeDrafts = true
+): ClassGrammarTopic[] {
+  if (!classId) return [];
+  try {
+    const raw = localStorage.getItem(`${GRAMMAR_STORAGE_PREFIX}${classId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as ClassGrammarTopic[]).filter(
+      (item) => item && item.id && (includeDrafts || item.status === 'published')
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedClassGrammarTopics(classId: string, topics: ClassGrammarTopic[]): void {
+  if (!classId) return;
+  try {
+    localStorage.setItem(`${GRAMMAR_STORAGE_PREFIX}${classId}`, JSON.stringify(topics));
+  } catch {
+    // Ignore local storage errors
+  }
+}
+
+function upsertCachedGrammarTopic(topic: ClassGrammarTopic): void {
+  const existing = readCachedClassGrammarTopics(topic.classId, true);
+  const idx = existing.findIndex((t) => t.id === topic.id);
+  const next = [...existing];
+  if (idx >= 0) {
+    next[idx] = topic;
+  } else {
+    next.push(topic);
+  }
+  writeCachedClassGrammarTopics(topic.classId, next);
+}
+
+function removeCachedGrammarTopic(classId: string, topicId: string): void {
+  const existing = readCachedClassGrammarTopics(classId, true);
+  writeCachedClassGrammarTopics(
+    classId,
+    existing.filter((t) => t.id !== topicId)
+  );
+}
+
+function parseGrammarTopicDoc(
+  id: string,
+  classId: string,
+  data: Record<string, unknown>
+): ClassGrammarTopic | null {
+  if (!data.title || !data.viTitle || !Array.isArray(data.exercises)) return null;
+  const exercises = sanitizeGrammarExercises(data.exercises as GrammarExercise[]);
+  if (exercises.length === 0) return null;
+  return {
+    id: typeof data.id === 'string' ? data.id : id,
+    classId: typeof data.classId === 'string' ? data.classId : classId,
+    teacherId: typeof data.teacherId === 'string' ? data.teacherId : '',
+    teacherName: typeof data.teacherName === 'string' ? data.teacherName : 'Giáo viên',
+    sourceBuiltInId: typeof data.sourceBuiltInId === 'string' ? data.sourceBuiltInId : '',
+    order: clampInt(data.order, 1, 100, 1),
+    unitTag: typeof data.unitTag === 'string' ? data.unitTag : '',
+    title: String(data.title),
+    viTitle: String(data.viTitle),
+    levelLabel: typeof data.levelLabel === 'string' ? data.levelLabel : 'Ngữ pháp Flyers',
+    summary: typeof data.summary === 'string' ? data.summary : '',
+    xpReward: clampInt(data.xpReward, 5, 200, 30),
+    formulas: sanitizeGrammarFormulas(
+      Array.isArray(data.formulas) ? (data.formulas as GrammarFormulaCard[]) : []
+    ),
+    transformerTitle:
+      typeof data.transformerTitle === 'string'
+        ? data.transformerTitle
+        : 'Bảng biến hình mẫu câu',
+    transformerHint: typeof data.transformerHint === 'string' ? data.transformerHint : '',
+    transformerRows: sanitizeTransformRows(
+      Array.isArray(data.transformerRows)
+        ? (data.transformerRows as GrammarTransformCell[])
+        : []
+    ),
+    signalWords: sanitizeSignalWords(
+      Array.isArray(data.signalWords) ? (data.signalWords as GrammarSignalNote[]) : []
+    ),
+    watchOut: sanitizeWatchOut(
+      Array.isArray(data.watchOut) ? (data.watchOut as GrammarMistakePair[]) : []
+    ),
+    exercises,
+    status: data.status === 'draft' ? 'draft' : 'published',
+    updatedAtMs:
+      data.updatedAt instanceof Timestamp
+        ? data.updatedAt.toMillis()
+        : Date.now(),
+  };
+}
+
+export async function loadClassGrammarTopics(
+  classId: string,
+  isTeacherRole: boolean
+): Promise<{ topics: ClassGrammarTopic[]; fromLocalFallback: boolean }> {
+  const cached = readCachedClassGrammarTopics(classId, isTeacherRole);
+  if (!auth.currentUser || !isValidFirestoreId(classId)) {
+    return { topics: cached, fromLocalFallback: false };
+  }
+  const path = `classes/${classId}/grammarTopics`;
+  try {
+    const q = isTeacherRole
+      ? query(collection(db, path), limit(100))
+      : query(collection(db, path), where('status', '==', 'published'), limit(100));
+    const snap = await getDocs(q);
+    const cloudList = snap.docs
+      .map((d) => parseGrammarTopicDoc(d.id, classId, d.data() as Record<string, unknown>))
+      .filter((item): item is ClassGrammarTopic => item !== null);
+    cloudList.sort((a, b) => a.order - b.order);
+    if (isTeacherRole) {
+      writeCachedClassGrammarTopics(classId, cloudList);
+    }
+    return { topics: cloudList, fromLocalFallback: false };
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      return { topics: cached, fromLocalFallback: true };
+    }
+    throw error;
+  }
+}
+
+export async function saveClassGrammarTopicToCloud(
+  teacherUser: User,
+  classId: string,
+  payload: {
+    id: string;
+    sourceBuiltInId?: string;
+    order: number;
+    unitTag: string;
+    title: string;
+    viTitle: string;
+    levelLabel: string;
+    summary: string;
+    xpReward: number;
+    formulas: GrammarFormulaCard[];
+    transformerTitle: string;
+    transformerHint: string;
+    transformerRows: GrammarTransformCell[];
+    signalWords: GrammarSignalNote[];
+    watchOut: GrammarMistakePair[];
+    exercises: GrammarExercise[];
+    status: GrammarTopicStatus;
+  }
+): Promise<{ topic: ClassGrammarTopic; savedLocallyOnly: boolean }> {
+  if (!isValidFirestoreId(classId) || !isValidFirestoreId(payload.id)) {
+    throw new Error('Mã lớp hoặc mã chủ điểm ngữ pháp không hợp lệ.');
+  }
+
+  const cleanExercises = sanitizeGrammarExercises(payload.exercises);
+  if (cleanExercises.length === 0) {
+    throw new Error('Cần ít nhất 1 bài tập hợp lệ (có câu hỏi và đáp án đúng).');
+  }
+
+  const cleanTeacherName = clampString(teacherUser.displayName || 'Giáo viên', 100) || 'Giáo viên';
+  const cleanSourceId =
+    payload.sourceBuiltInId && isValidFirestoreId(payload.sourceBuiltInId)
+      ? payload.sourceBuiltInId
+      : '';
+
+  const localTopic: ClassGrammarTopic = {
+    id: payload.id,
+    classId,
+    teacherId: teacherUser.uid,
+    teacherName: cleanTeacherName,
+    sourceBuiltInId: cleanSourceId,
+    order: clampInt(payload.order, 1, 100, 1),
+    unitTag: clampString(payload.unitTag, 80),
+    title: clampString(payload.title, 140) || 'Grammar Topic',
+    viTitle: clampString(payload.viTitle, 140) || 'Chủ điểm ngữ pháp',
+    levelLabel: clampString(payload.levelLabel, 60) || 'Ngữ pháp Flyers',
+    summary: clampString(payload.summary, 400),
+    xpReward: clampInt(payload.xpReward, 5, 200, 30),
+    formulas: sanitizeGrammarFormulas(payload.formulas),
+    transformerTitle: clampString(payload.transformerTitle, 140) || 'Bảng biến hình mẫu câu',
+    transformerHint: clampString(payload.transformerHint, 240),
+    transformerRows: sanitizeTransformRows(payload.transformerRows),
+    signalWords: sanitizeSignalWords(payload.signalWords),
+    watchOut: sanitizeWatchOut(payload.watchOut),
+    exercises: cleanExercises,
+    status: payload.status === 'draft' ? 'draft' : 'published',
+    updatedAtMs: Date.now(),
+  };
+
+  upsertCachedGrammarTopic(localTopic);
+
+  if (
+    !auth.currentUser ||
+    auth.currentUser.uid !== teacherUser.uid ||
+    !teacherUser.emailVerified
+  ) {
+    return { topic: localTopic, savedLocallyOnly: true };
+  }
+
+  const ref = doc(db, 'classes', classId, 'grammarTopics', payload.id);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        id: localTopic.id,
+        classId: localTopic.classId,
+        teacherId: localTopic.teacherId,
+        teacherName: localTopic.teacherName,
+        sourceBuiltInId: localTopic.sourceBuiltInId || '',
+        order: localTopic.order,
+        unitTag: localTopic.unitTag,
+        title: localTopic.title,
+        viTitle: localTopic.viTitle,
+        levelLabel: localTopic.levelLabel,
+        summary: localTopic.summary,
+        xpReward: localTopic.xpReward,
+        formulas: localTopic.formulas,
+        transformerTitle: localTopic.transformerTitle,
+        transformerHint: localTopic.transformerHint,
+        transformerRows: localTopic.transformerRows,
+        signalWords: localTopic.signalWords,
+        watchOut: localTopic.watchOut,
+        exercises: localTopic.exercises,
+        status: localTopic.status,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        sourceBuiltInId: localTopic.sourceBuiltInId || '',
+        order: localTopic.order,
+        unitTag: localTopic.unitTag,
+        title: localTopic.title,
+        viTitle: localTopic.viTitle,
+        levelLabel: localTopic.levelLabel,
+        summary: localTopic.summary,
+        xpReward: localTopic.xpReward,
+        formulas: localTopic.formulas,
+        transformerTitle: localTopic.transformerTitle,
+        transformerHint: localTopic.transformerHint,
+        transformerRows: localTopic.transformerRows,
+        signalWords: localTopic.signalWords,
+        watchOut: localTopic.watchOut,
+        exercises: localTopic.exercises,
+        status: localTopic.status,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return { topic: localTopic, savedLocallyOnly: false };
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      return { topic: localTopic, savedLocallyOnly: true };
+    }
+    throw error;
+  }
+}
+
+export async function deleteClassGrammarTopicFromCloud(
+  classId: string,
+  topicId: string
+): Promise<{ deletedLocallyOnly: boolean }> {
+  removeCachedGrammarTopic(classId, topicId);
+  if (!auth.currentUser || !isValidFirestoreId(classId) || !isValidFirestoreId(topicId)) {
+    return { deletedLocallyOnly: true };
+  }
+  try {
+    await deleteDoc(doc(db, 'classes', classId, 'grammarTopics', topicId));
+    return { deletedLocallyOnly: false };
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      return { deletedLocallyOnly: true };
+    }
+    throw error;
+  }
+}
+
+export async function seedBuiltInGrammarTopicsForClass(
+  teacherUser: User,
+  classId: string
+): Promise<{ count: number; savedLocallyOnly: boolean }> {
+  let savedLocallyOnly = false;
+  for (const topic of FLYERS_GRAMMAR_TOPICS) {
+    const res = await saveClassGrammarTopicToCloud(teacherUser, classId, {
+      id: topic.id,
+      sourceBuiltInId: topic.id,
+      order: topic.order,
+      unitTag: topic.unitTag,
+      title: topic.title,
+      viTitle: topic.viTitle,
+      levelLabel: topic.levelLabel,
+      summary: topic.summary,
+      xpReward: topic.xpReward,
+      formulas: topic.formulas,
+      transformerTitle: topic.transformerTitle,
+      transformerHint: topic.transformerHint,
+      transformerRows: topic.transformerRows,
+      signalWords: topic.signalWords,
+      watchOut: topic.watchOut,
+      exercises: topic.exercises,
+      status: 'published',
+    });
+    if (res.savedLocallyOnly) {
+      savedLocallyOnly = true;
+    }
+  }
+  return { count: FLYERS_GRAMMAR_TOPICS.length, savedLocallyOnly };
+}
+
+export function buildGrammarWorksheetQuestions(topic: GrammarTopic): WorksheetQuestion[] {
+  return topic.exercises
+    .slice(0, 50)
+    .filter((ex) => ex && ex.prompt && ex.correctAnswer)
+    .map((ex, idx): WorksheetQuestion => {
+      if (ex.type === 'choice' && ex.options && ex.options.length > 0) {
+        return {
+          id: `gws-${idx + 1}`,
+          type: 'mcq',
+          prompt: clampString(ex.prompt, 500),
+          options: ex.options.map((o) => clampString(o, 200)).filter(Boolean).slice(0, 6),
+          correctAnswer: clampString(ex.correctAnswer, 300),
+          explanation: clampString(ex.explanation, 300),
+          points: 2,
+        };
+      }
+      if (ex.type === 'order') {
+        const wordHint =
+          ex.words && ex.words.length > 0
+            ? `Sắp xếp các từ sau: ${ex.words.join(' / ')}`
+            : ex.hint || 'Sắp xếp thành câu tiếng Anh hoàn chỉnh';
+        return {
+          id: `gws-${idx + 1}`,
+          type: 'sentence',
+          prompt: clampString(`${ex.prompt}\n(${wordHint})`, 500),
+          correctAnswer: clampString(ex.correctAnswer, 300),
+          hint: clampString(ex.hint || wordHint, 200),
+          explanation: clampString(ex.explanation, 300),
+          points: 2,
+        };
+      }
+      return {
+        id: `gws-${idx + 1}`,
+        type: 'fill',
+        prompt: clampString(ex.prompt, 500),
+        correctAnswer: clampString(ex.correctAnswer, 300),
+        hint: ex.hint ? clampString(ex.hint, 200) : undefined,
+        explanation: clampString(ex.explanation, 300),
+        points: 2,
+      };
+    });
+}
+
 
 

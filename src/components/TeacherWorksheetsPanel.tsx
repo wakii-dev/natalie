@@ -220,6 +220,7 @@ export function TeacherWorksheetsPanel({
         });
       }
       await refreshData(activeClass.id);
+      onWorksheetsChanged?.();
       setSeedMessage(
         `Đã tạo và giao ${STARTER_WORKSHEETS.length} Worksheet Prepare 3 cho lớp ${activeClass.name}.`
       );

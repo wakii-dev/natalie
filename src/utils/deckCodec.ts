@@ -210,8 +210,28 @@ export function buildReviewUrl(
   return `${getShareOrigin()}${relative}`;
 }
 
+export function buildGrammarUrl(
+  topicId?: string,
+  absolute = false,
+  classId?: string
+): string {
+  const params = new URLSearchParams();
+  params.set('page', 'grammar');
+  if (topicId) {
+    params.set('topic', topicId);
+  }
+  if (classId) {
+    params.set('class', classId);
+  }
+  const relative = `${getBasePath()}?${params.toString()}`;
+  if (!absolute || typeof window === 'undefined') {
+    return relative;
+  }
+  return `${getShareOrigin()}${relative}`;
+}
+
 export interface AppRoute {
-  view: 'home' | 'study' | 'lesson' | 'worksheet' | 'admin' | 'review';
+  view: 'home' | 'study' | 'lesson' | 'worksheet' | 'admin' | 'review' | 'grammar';
   deckId: string | null;
   assignmentId: string | null;
   classId: string | null;
@@ -221,6 +241,7 @@ export interface AppRoute {
   encodedData: string | null;
   reviewTab?: 'full' | 'part1' | 'part2' | 'boards';
   reviewLevel?: 'A' | 'B';
+  grammarTopicId?: string | null;
 }
 
 export function readAppRoute(): AppRoute {
@@ -243,7 +264,8 @@ export function readAppRoute(): AppRoute {
       params.get('assignment') ||
       params.get('join') ||
       (params.get('class') && (params.get('lesson') || params.get('worksheet'))) ||
-      params.get('page') === 'review'
+      params.get('page') === 'review' ||
+      params.get('page') === 'grammar'
   );
   const isAdmin = params.get('page') === 'admin' || (!hasContentQuery && path.endsWith('/admin'));
 
@@ -257,6 +279,20 @@ export function readAppRoute(): AppRoute {
       worksheetId: null,
       joinCode: null,
       encodedData: null,
+    };
+  }
+
+  if (params.get('page') === 'grammar') {
+    return {
+      view: 'grammar',
+      deckId: null,
+      assignmentId: null,
+      classId: params.get('class'),
+      lessonId: null,
+      worksheetId: null,
+      joinCode: null,
+      encodedData: null,
+      grammarTopicId: params.get('topic'),
     };
   }
 

@@ -7,12 +7,19 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  GraduationCap,
   Layers,
   Pencil,
   Plus,
   Sparkles,
   Users,
 } from 'lucide-react';
+import {
+  ClassGrammarTopic,
+  FLYERS_GRAMMAR_TOPICS,
+  matchGrammarTopicForLessonText,
+  mergeClassGrammarTopics,
+} from '../data/flyersGrammarData';
 import {
   createDemoClassWithUnit,
   seedDemoUnitForClass,
@@ -34,6 +41,7 @@ import {
   TeacherAssignment,
   WorksheetSubmission,
   loadAssignmentSubmissions,
+  loadClassGrammarTopics,
   loadClassLessons,
   loadClassMemberships,
   loadClassWorksheets,
@@ -66,6 +74,7 @@ interface TeacherCurriculumFlowPanelProps {
     classLevel?: 'A' | 'B',
     classId?: string
   ) => void;
+  onGoToGrammar?: () => void;
   onPushLessonToClassroom?: (lesson: ClassLesson) => void;
 }
 
@@ -116,10 +125,12 @@ export function TeacherCurriculumFlowPanel({
   onInspectAssignment,
   onEditAssignment,
   onOpenReview,
+  onGoToGrammar,
   onPushLessonToClassroom,
 }: TeacherCurriculumFlowPanelProps) {
   const activeClass = classes.find((c) => c.id === selectedClassId) || classes[0] || null;
   const [lessons, setLessons] = useState<ClassLesson[]>([]);
+  const [classGrammarTopics, setClassGrammarTopics] = useState<ClassGrammarTopic[]>([]);
   const [worksheets, setWorksheets] = useState<ClassWorksheet[]>([]);
   const [memberships, setMemberships] = useState<ClassMembership[]>([]);
   const [worksheetSubsMap, setWorksheetSubsMap] = useState<Record<string, WorksheetSubmission[]>>({});
@@ -133,6 +144,16 @@ export function TeacherCurriculumFlowPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+  const effectiveGrammarTopics = useMemo(
+    () => mergeClassGrammarTopics(FLYERS_GRAMMAR_TOPICS, classGrammarTopics, true),
+    [classGrammarTopics]
+  );
+
+  const publishedGrammarCount = useMemo(
+    () => effectiveGrammarTopics.filter((t) => t.status === 'published').length,
+    [effectiveGrammarTopics]
+  );
+
   const classAssignments = useMemo(() => {
     if (!activeClass) return [];
     return assignments.filter((a) => a.classId === activeClass.id);
@@ -141,14 +162,19 @@ export function TeacherCurriculumFlowPanel({
   const loadFlowData = async (classId: string, currentAssignments: TeacherAssignment[]) => {
     setLoading(true);
     try {
-      const [les, ws, members] = await Promise.all([
+      const [les, ws, members, gramRes] = await Promise.all([
         loadClassLessons(classId, true),
         loadClassWorksheets(classId, true),
         loadClassMemberships(classId),
+        loadClassGrammarTopics(classId, true).catch(() => ({
+          topics: [] as ClassGrammarTopic[],
+          fromLocalFallback: false,
+        })),
       ]);
       setLessons(les);
       setWorksheets(ws);
       setMemberships(members);
+      setClassGrammarTopics(gramRes.topics);
 
       const wsEntries = await Promise.all(
         ws.slice(0, 20).map(async (item) => {
@@ -176,6 +202,7 @@ export function TeacherCurriculumFlowPanel({
     } catch (err) {
       console.error(err);
       setLessons([]);
+      setClassGrammarTopics([]);
       setWorksheets([]);
       setMemberships([]);
       setWorksheetSubsMap({});
@@ -192,6 +219,7 @@ export function TeacherCurriculumFlowPanel({
       void loadFlowData(activeClass.id, scopedAssignments);
     } else {
       setLessons([]);
+      setClassGrammarTopics([]);
       setWorksheets([]);
       setMemberships([]);
       setWorksheetSubsMap({});
@@ -620,11 +648,21 @@ export function TeacherCurriculumFlowPanel({
               <Plus className="w-3.5 h-3.5" />
               <span>Soạn Lesson mới</span>
             </button>
+            {onGoToGrammar && (
+              <button
+                type="button"
+                onClick={onGoToGrammar}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <GraduationCap className="w-3.5 h-3.5" />
+                <span>Quản lý Ngữ pháp</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* 4-column Center Operations KPI Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t border-slate-100">
+        {/* 5-column Center Operations KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 pt-4 border-t border-slate-100">
           <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3">
             <p className="text-xs font-medium text-slate-500">Học viên đang học</p>
             <p className="mt-1 text-xl font-bold text-slate-900 tabular-nums">
@@ -643,6 +681,19 @@ export function TeacherCurriculumFlowPanel({
               </span>
             </p>
           </div>
+          <button
+            type="button"
+            onClick={onGoToGrammar}
+            className="text-left bg-slate-50 hover:bg-[#1769AA]/5 border border-slate-200 hover:border-[#1769AA]/40 rounded-lg px-4 py-3 transition-colors"
+          >
+            <p className="text-xs font-medium text-slate-500">Ngữ pháp Flyers</p>
+            <p className="mt-1 text-xl font-bold text-[#1769AA] tabular-nums">
+              {publishedGrammarCount}
+              <span className="text-xs font-normal text-slate-500 ml-1">
+                / {effectiveGrammarTopics.length} chủ điểm mở
+              </span>
+            </p>
+          </button>
           <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3">
             <p className="text-xs font-medium text-slate-500">Bài tập &amp; Worksheet</p>
             <p className="mt-1 text-xl font-bold text-slate-900 tabular-nums">
@@ -653,7 +704,7 @@ export function TeacherCurriculumFlowPanel({
             </p>
           </div>
           <div
-            className={`border rounded-lg px-4 py-3 ${
+            className={`col-span-2 lg:col-span-1 border rounded-lg px-4 py-3 ${
               pendingReviewCount > 0
                 ? 'bg-amber-50 border-amber-200'
                 : 'bg-slate-50 border-slate-200'
@@ -1027,11 +1078,18 @@ export function TeacherCurriculumFlowPanel({
                         <h3 className="mt-0.5 text-sm sm:text-base font-bold text-slate-900">
                           {lesson.title}
                         </h3>
-                        {lesson.summary && (
-                          <p className="mt-0.5 text-xs text-slate-600 line-clamp-1">
-                            {lesson.summary}
-                          </p>
-                        )}
+                        <p className="mt-0.5 text-xs text-slate-600 line-clamp-1">
+                          <span className="font-semibold text-[#1769AA]">
+                            Ngữ pháp:{' '}
+                            {
+                              matchGrammarTopicForLessonText(
+                                `${lesson.unitLabel || ''} ${lesson.title} ${lesson.summary || ''}\n${lesson.content}`,
+                                effectiveGrammarTopics
+                              ).viTitle
+                            }
+                          </span>
+                          {lesson.summary ? ` · ${lesson.summary}` : ''}
+                        </p>
                       </div>
                     </div>
 

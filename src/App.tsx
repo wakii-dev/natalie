@@ -16,6 +16,12 @@ import { LessonViewer } from './components/LessonViewer';
 import { WorksheetRunner } from './components/WorksheetRunner';
 import { FlyersReviewStudio } from './components/FlyersReviewStudio';
 import { Part1AssignmentSheet } from './components/Part1AssignmentSheet';
+import { GrammarProgressRecord, GrammarStudio } from './components/GrammarStudio';
+import {
+  ClassGrammarTopic,
+  FLYERS_GRAMMAR_TOPICS,
+  mergeClassGrammarTopics,
+} from './data/flyersGrammarData';
 import {
   createDemoClassWithUnit,
   seedDemoUnitForClass,
@@ -41,6 +47,7 @@ import {
   loadAppIntegrationSettings,
   loadAssignmentById,
   loadAssignmentsForRole,
+  loadClassGrammarTopics,
   loadClassLessonById,
   loadClassLessons,
   loadClassWorksheetById,
@@ -83,6 +90,7 @@ import {
   buildAdminUrl,
   buildAssignmentUrl,
   buildDeckUrl,
+  buildGrammarUrl,
   buildHomeUrl,
   buildLessonUrl,
   buildReviewUrl,
@@ -98,6 +106,7 @@ const STORAGE_KEYS = {
   settings: 'flyers_settings_v3',
   lastDeckId: 'flyers_last_deck_v1',
   companion: 'flyers_companion_v1',
+  grammarProgress: 'flyers_grammar_progress_v1',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -158,6 +167,7 @@ export default function App() {
   const [studentMemberships, setStudentMemberships] = useState<ClassMembership[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [classLessons, setClassLessons] = useState<ClassLesson[]>([]);
+  const [classGrammarTopics, setClassGrammarTopics] = useState<ClassGrammarTopic[]>([]);
   const [classWorksheets, setClassWorksheets] = useState<ClassWorksheet[]>([]);
   const [worksheetSubmissions, setWorksheetSubmissions] = useState<
     Record<string, WorksheetSubmission>
@@ -167,6 +177,9 @@ export default function App() {
 
   const [companion, setCompanion] = useState<CloudCompanionState>(() =>
     readStorage<CloudCompanionState>(STORAGE_KEYS.companion, DEFAULT_COMPANION_STATE)
+  );
+  const [grammarProgress, setGrammarProgress] = useState<Record<string, GrammarProgressRecord>>(
+    () => readStorage<Record<string, GrammarProgressRecord>>(STORAGE_KEYS.grammarProgress, {})
   );
 
   const [assignments, setAssignments] = useState<TeacherAssignment[]>([]);
@@ -348,7 +361,10 @@ export default function App() {
           await Promise.all([
             loadUserCloudData(nextUser.uid),
             loadAssignmentsForRole(resolvedRole === 'teacher', scopedClassIds),
-            loadCompanionStateFromCloud(nextUser.uid),
+            loadCompanionStateFromCloud(nextUser.uid).catch((companionErr) => {
+              console.warn('Companion load skipped:', companionErr);
+              return null;
+            }),
           ]);
         setAssignments(cloudAssignments);
 
@@ -417,16 +433,50 @@ export default function App() {
           !cloudCompanion ||
           JSON.stringify(mergedCompanion) !== JSON.stringify(cloudCompanion);
 
-        await Promise.all([
+        const pushResults = await Promise.allSettled([
           ...decksToUpload.map((deck) => saveCustomDeckToCloud(nextUser.uid, deck)),
           ...progressSyncPromises,
           ...(companionNeedsSync
             ? [syncCompanionStateToCloud(nextUser.uid, mergedCompanion)]
             : []),
         ]);
+        const failedPush = pushResults.find(
+          (r): r is PromiseRejectedResult => r.status === 'rejected'
+        );
+        if (failedPush) {
+          console.warn('Partial cloud push failed:', failedPush.reason);
+        }
       } catch (err) {
         console.error('Cloud sync failed:', err);
-        setAuthError('Không thể đồng bộ dữ liệu đám mây lúc này. Dữ liệu trên máy vẫn được giữ nguyên.');
+        let detail = '';
+        if (err instanceof Error) {
+          try {
+            const parsed = JSON.parse(err.message) as {
+              error?: string;
+              path?: string;
+              operationType?: string;
+            };
+            if (parsed.error && parsed.error.includes('Quota exceeded')) {
+              setAuthError(
+                'Hệ thống lưu trữ đám mây tạm hết hạn mức miễn phí hôm nay (sẽ tự mở lại vào ngày mai). Dữ liệu trên máy vẫn được giữ nguyên.'
+              );
+              return;
+            }
+            if (parsed.path) {
+              detail = ` (${parsed.operationType || 'sync'}: ${parsed.path})`;
+            }
+          } catch {
+            if (err.message.includes('Quota exceeded')) {
+              setAuthError(
+                'Hệ thống lưu trữ đám mây tạm hết hạn mức miễn phí hôm nay (sẽ tự mở lại vào ngày mai). Dữ liệu trên máy vẫn được giữ nguyên.'
+              );
+              return;
+            }
+          }
+        }
+        setAuthError(
+          `Không thể đồng bộ dữ liệu đám mây lúc này${detail}. Dữ liệu trên máy vẫn được giữ nguyên.`
+        );
       } finally {
         setSyncing(false);
       }
@@ -605,7 +655,11 @@ export default function App() {
   }, [authReady, user, syncing, role, classroomAccessToken, classroomEnabled]);
 
   useEffect(() => {
-    if (route.view === 'review' && route.classId && route.classId !== selectedClassId) {
+    if (
+      (route.view === 'review' || route.view === 'grammar') &&
+      route.classId &&
+      route.classId !== selectedClassId
+    ) {
       setSelectedClassId(route.classId);
     }
   }, [route.view, route.classId, selectedClassId]);
@@ -618,9 +672,30 @@ export default function App() {
     );
   }, [user, role, selectedClassId, studentMemberships]);
 
+  const reloadClassGrammar = useCallback(
+    async (classId: string) => {
+      if (!classId) {
+        setClassGrammarTopics([]);
+        return;
+      }
+      if (selectedClassId && classId !== selectedClassId) {
+        setSelectedClassId(classId);
+        return;
+      }
+      try {
+        const res = await loadClassGrammarTopics(classId, role === 'teacher');
+        setClassGrammarTopics(res.topics);
+      } catch {
+        setClassGrammarTopics([]);
+      }
+    },
+    [role, selectedClassId]
+  );
+
   useEffect(() => {
     if (!canAccessSelectedClass || !selectedClassId) {
       setClassLessons([]);
+      setClassGrammarTopics([]);
       setClassWorksheets([]);
       setWorksheetSubmissions({});
       setClassContentLoading(false);
@@ -632,11 +707,16 @@ export default function App() {
     void Promise.all([
       loadClassLessons(selectedClassId, role === 'teacher'),
       loadClassWorksheets(selectedClassId, role === 'teacher'),
+      loadClassGrammarTopics(selectedClassId, role === 'teacher').catch(() => ({
+        topics: [] as ClassGrammarTopic[],
+        fromLocalFallback: false,
+      })),
     ])
-      .then(async ([lessons, worksheets]) => {
+      .then(async ([lessons, worksheets, grammarRes]) => {
         if (cancelled) return;
         setClassLessons(lessons);
         setClassWorksheets(worksheets);
+        setClassGrammarTopics(grammarRes.topics);
         if (user && user.emailVerified) {
           const visibleIds = worksheets
             .filter((ws) => role === 'teacher' || ws.status === 'published')
@@ -655,6 +735,7 @@ export default function App() {
         console.error(err);
         if (!cancelled) {
           setClassLessons([]);
+          setClassGrammarTopics([]);
           setClassWorksheets([]);
           setWorksheetSubmissions({});
         }
@@ -963,6 +1044,14 @@ export default function App() {
     }
   }, [companion]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.grammarProgress, JSON.stringify(grammarProgress));
+    } catch {
+      // ignore
+    }
+  }, [grammarProgress]);
+
   const resetSession = (customSubset: VocabItem[] | null = null) => {
     setSessionItems(customSubset);
     setShuffleSeed((prev) => prev + 1);
@@ -1259,6 +1348,46 @@ export default function App() {
     [user]
   );
 
+  const handleRecordGrammarProgress = useCallback(
+    (
+      topicId: string,
+      correctCount: number,
+      totalCount: number,
+      passed: boolean,
+      xpReward?: number
+    ) => {
+      setGrammarProgress((prev) => {
+        const current = prev[topicId];
+        return {
+          ...prev,
+          [topicId]: {
+            bestCorrect: Math.max(current?.bestCorrect || 0, correctCount),
+            totalExercises: totalCount,
+            completed: Boolean(current?.completed || passed),
+          },
+        };
+      });
+      if (passed) {
+        const earnedXp =
+          typeof xpReward === 'number' && Number.isFinite(xpReward)
+            ? Math.max(5, Math.min(200, Math.round(xpReward)))
+            : 30;
+        rewardCompanion({
+          xpAmount: earnedXp,
+          taskId: `gram-${topicId}`,
+          countAsDailyTask: true,
+        });
+      } else if (correctCount > 0) {
+        rewardCompanion({
+          xpAmount: 10,
+          taskId: `gram-try-${getLocalDateKey()}`,
+          countAsDailyTask: true,
+        });
+      }
+    },
+    [rewardCompanion]
+  );
+
   const handleResult = (itemId: string, isCorrect: boolean) => {
     if (!activeDeck) return;
     setAnsweredIds((prev) => ({
@@ -1486,6 +1615,11 @@ export default function App() {
     );
   }, [assignments, activeReviewClassId, role]);
 
+  const effectiveGrammarTopics = useMemo(() => {
+    if (!selectedClassId) return FLYERS_GRAMMAR_TOPICS;
+    return mergeClassGrammarTopics(FLYERS_GRAMMAR_TOPICS, classGrammarTopics, role === 'teacher');
+  }, [selectedClassId, classGrammarTopics, role]);
+
   if (route.view === 'home' && isTeacherAccount) {
     return (
       <AdminPage
@@ -1507,6 +1641,10 @@ export default function App() {
         onOpenReview={(tab = 'full', level, classId) =>
           navigateTo(buildReviewUrl(tab, level, false, classId || selectedClassId))
         }
+        onOpenGrammar={(topicId, classId) =>
+          navigateTo(buildGrammarUrl(topicId, false, classId || selectedClassId))
+        }
+        onGrammarChanged={(classId) => void reloadClassGrammar(classId || selectedClassId)}
         onGoHome={() => navigateTo(buildHomeUrl(false))}
         classroomEnabled={classroomEnabled}
         onToggleClassroomEnabled={handleToggleClassroomEnabled}
@@ -1564,6 +1702,11 @@ export default function App() {
         onOpenReview={(tab = 'full', level, classId) =>
           navigateTo(buildReviewUrl(tab, level, false, classId || selectedClassId))
         }
+        grammarTopics={effectiveGrammarTopics}
+        grammarProgress={grammarProgress}
+        onOpenGrammar={(topicId, classId) =>
+          navigateTo(buildGrammarUrl(topicId, false, classId || selectedClassId))
+        }
         onOpenAdmin={() => navigateTo(buildAdminUrl(false))}
         onOpenAppUrl={(relativeUrl) => navigateTo(relativeUrl)}
         classroomTasks={classroomEnabled ? classroomTasks : []}
@@ -1572,6 +1715,21 @@ export default function App() {
         onConnectClassroomSync={classroomEnabled ? handleConnectClassroomSync : undefined}
         autoJoinedBanner={autoJoinedBanner}
         onDismissAutoJoinedBanner={() => setAutoJoinedBanner(null)}
+      />
+    );
+  }
+
+  if (route.view === 'grammar') {
+    return (
+      <GrammarStudio
+        initialTopicId={route.grammarTopicId}
+        activeClassName={activeReviewClassInfo?.name}
+        classLessons={visibleReviewLessons}
+        topics={effectiveGrammarTopics}
+        companion={companion}
+        grammarProgress={grammarProgress}
+        onRecordGrammarProgress={handleRecordGrammarProgress}
+        onGoHome={() => navigateTo(returnHomeUrl)}
       />
     );
   }
@@ -1622,6 +1780,10 @@ export default function App() {
         onOpenReview={(tab = 'full', level, classId) =>
           navigateTo(buildReviewUrl(tab, level, false, classId || selectedClassId))
         }
+        onOpenGrammar={(topicId, classId) =>
+          navigateTo(buildGrammarUrl(topicId, false, classId || selectedClassId))
+        }
+        onGrammarChanged={(classId) => void reloadClassGrammar(classId || selectedClassId)}
         onGoHome={() => navigateTo(buildHomeUrl(false))}
         classroomEnabled={classroomEnabled}
         onToggleClassroomEnabled={handleToggleClassroomEnabled}
@@ -1771,6 +1933,12 @@ export default function App() {
             ? (tab = 'full', level, classId) =>
                 navigateTo(buildReviewUrl(tab, level, false, classId || linkedLesson.classId))
             : undefined
+        }
+        grammarTopics={effectiveGrammarTopics}
+        grammarProgress={grammarProgress}
+        rewardedTaskIds={companion.rewardedTaskIds}
+        onOpenGrammar={(topicId) =>
+          navigateTo(buildGrammarUrl(topicId, false, linkedLesson.classId))
         }
         onGoHome={() => navigateTo(returnHomeUrl)}
       />

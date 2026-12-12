@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BookOpen,
@@ -7,14 +8,22 @@ import {
   Eye,
   EyeOff,
   FileText,
+  GraduationCap,
   Images,
   Keyboard,
+  Lightbulb,
   Play,
   Printer,
   Volume2,
   X,
 } from 'lucide-react';
 import { VocabDeck } from '../data/flyersDecks';
+import {
+  GrammarTopic,
+  extractLessonGrammarNotes,
+  matchGrammarTopicForLessonText,
+  stripLessonGrammarTag,
+} from '../data/flyersGrammarData';
 import { BOARD_PHOTOS, BoardPhoto } from '../data/flyersReviewData';
 import { ClassLesson, ClassWorksheet, TeacherAssignment } from '../utils/firestoreSync';
 import { speakEnglish } from '../utils/speech';
@@ -38,6 +47,10 @@ interface LessonViewerProps {
     classLevel?: 'A' | 'B',
     classId?: string
   ) => void;
+  grammarTopics?: GrammarTopic[];
+  grammarProgress?: Record<string, { completed?: boolean }>;
+  rewardedTaskIds?: string[];
+  onOpenGrammar?: (topicId?: string) => void;
   onGoHome: () => void;
 }
 
@@ -102,12 +115,34 @@ export function LessonViewer({
   onOpenWorksheet,
   onOpenAssignment,
   onOpenReview,
+  grammarTopics,
+  grammarProgress = {},
+  rewardedTaskIds = [],
+  onOpenGrammar,
   onGoHome,
 }: LessonViewerProps) {
   const [hideVietnamese, setHideVietnamese] = useState(false);
   const [speakingWordId, setSpeakingWordId] = useState<string | null>(null);
   const [zoomedBoard, setZoomedBoard] = useState<BoardPhoto | null>(null);
-  const lines = lesson.content.split('\n');
+  const cleanedLessonContent = useMemo(
+    () => stripLessonGrammarTag(lesson.content),
+    [lesson.content]
+  );
+  const lines = cleanedLessonContent.split('\n');
+
+  const matchedGrammarTopic = useMemo(
+    () =>
+      matchGrammarTopicForLessonText(
+        `${lesson.unitLabel || ''} ${lesson.title} ${lesson.summary || ''}\n${lesson.content}`,
+        grammarTopics
+      ),
+    [lesson.unitLabel, lesson.title, lesson.summary, lesson.content, grammarTopics]
+  );
+
+  const customGrammarNotes = useMemo(
+    () => extractLessonGrammarNotes(lesson.content),
+    [lesson.content]
+  );
 
   const relatedBoards = useMemo(() => {
     const label = `${lesson.unitLabel || ''} ${lesson.title}`.toLowerCase();
@@ -163,6 +198,12 @@ export function LessonViewer({
               className="hover:text-[#182945] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
               Nội dung bài giảng
+            </a>
+            <a
+              href="#lesson-grammar"
+              className="hover:text-[#182945] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+            >
+              Ngữ pháp
             </a>
             {lesson.vocabItems.length > 0 && (
               <a
@@ -278,12 +319,22 @@ export function LessonViewer({
             </div>
           )}
 
-          {/* 3-Step Hybrid Flow Strip connecting Offline notes -> Online Practice -> Online Testing */}
-          <div className="no-print grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#EAE2CF] border-t border-[#EAE2CF] bg-[#FBF8F1]">
-            <div className="px-5 py-3 flex items-center gap-2.5 text-xs">
+          {/* 4-Step Hybrid Flow Strip connecting Offline notes -> Grammar -> Online Practice -> Online Testing */}
+          <div className="no-print grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#EAE2CF] border-t border-[#EAE2CF] bg-[#FBF8F1]">
+            <div className="px-4 py-3 flex items-center gap-2 text-xs">
               <span className="font-mono font-bold text-[#1769AA]">01</span>
-              <span className="font-semibold text-[#182945]">Đọc ghi chú trên lớp (Offline)</span>
+              <span className="font-semibold text-[#182945]">Đọc ghi chú bài học</span>
             </div>
+            <a
+              href="#lesson-grammar"
+              className="px-4 py-3 flex items-center justify-between gap-2 text-xs text-left hover:bg-[#F3EDE0]/70 transition-colors"
+            >
+              <span className="inline-flex items-center gap-2 font-semibold text-[#1769AA]">
+                <span className="font-mono font-bold">02</span>
+                <span>Nắm công thức Ngữ pháp</span>
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#1769AA] shrink-0" />
+            </a>
             <button
               type="button"
               onClick={
@@ -292,10 +343,10 @@ export function LessonViewer({
                   : handleLaunchVocabPractice
               }
               disabled={linkedAssignments.length === 0 && lesson.vocabItems.length === 0}
-              className="px-5 py-3 flex items-center justify-between gap-2 text-xs text-left hover:bg-[#F3EDE0]/70 transition-colors disabled:opacity-50"
+              className="px-4 py-3 flex items-center justify-between gap-2 text-xs text-left hover:bg-[#F3EDE0]/70 transition-colors disabled:opacity-50"
             >
               <span className="inline-flex items-center gap-2 font-semibold text-[#158D64]">
-                <span className="font-mono font-bold">02</span>
+                <span className="font-mono font-bold">03</span>
                 <span>Luyện từ vựng online</span>
               </span>
               <ArrowRight className="w-3.5 h-3.5 text-[#158D64] shrink-0" />
@@ -304,21 +355,168 @@ export function LessonViewer({
               <button
                 type="button"
                 onClick={() => onOpenWorksheet(linkedWorksheets[0])}
-                className="px-5 py-3 flex items-center justify-between gap-2 text-xs text-left hover:bg-[#F3EDE0]/70 transition-colors"
+                className="px-4 py-3 flex items-center justify-between gap-2 text-xs text-left hover:bg-[#F3EDE0]/70 transition-colors"
               >
                 <span className="inline-flex items-center gap-2 font-semibold text-[#B45309]">
-                  <span className="font-mono font-bold">03</span>
+                  <span className="font-mono font-bold">04</span>
                   <span>Làm Worksheet kiểm tra</span>
                 </span>
                 <ArrowRight className="w-3.5 h-3.5 text-[#B45309] shrink-0" />
               </button>
             ) : (
-              <div className="px-5 py-3 flex items-center gap-2 text-xs text-[#64748B]">
-                <span className="font-mono font-bold">03</span>
-                <span>Kiểm tra tổng hợp bên dưới</span>
+              <div className="px-4 py-3 flex items-center gap-2 text-xs text-[#64748B]">
+                <span className="font-mono font-bold">04</span>
+                <span>Ôn &amp; Kiểm tra bên dưới</span>
               </div>
             )}
           </div>
+        </section>
+
+        {/* Dedicated Grammar Section inside every Lesson */}
+        <section
+          id="lesson-grammar"
+          className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-6 sm:p-8 space-y-5 shadow-xs"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-semibold text-[#1769AA]">
+                  Phần Ngữ pháp trong bài · {matchedGrammarTopic.unitTag} · +{matchedGrammarTopic.xpReward} XP
+                </p>
+                {(Boolean(grammarProgress[matchedGrammarTopic.id]?.completed) ||
+                  rewardedTaskIds.includes(`gram-${matchedGrammarTopic.id}`)) && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#E7F7EF] text-[#0F694A] border border-[#158D64]/25">
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>Đã thông thạo</span>
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-1 font-display text-xl font-bold text-[#182945] flex items-center gap-2">
+                <GraduationCap className="w-5 h-5 text-[#1769AA] shrink-0" />
+                <span>{matchedGrammarTopic.viTitle}</span>
+              </h2>
+              <p className="mt-1 text-xs sm:text-sm text-[#475569] leading-relaxed">
+                {matchedGrammarTopic.summary}
+              </p>
+            </div>
+
+            {onOpenGrammar && (() => {
+              const isGramDone =
+                Boolean(grammarProgress[matchedGrammarTopic.id]?.completed) ||
+                rewardedTaskIds.includes(`gram-${matchedGrammarTopic.id}`);
+              return (
+                <button
+                  type="button"
+                  onClick={() => onOpenGrammar(matchedGrammarTopic.id)}
+                  className={`no-print inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto ${
+                    isGramDone
+                      ? 'bg-[#E7F7EF] hover:bg-[#D5F2E3] text-[#0F694A] border border-[#158D64]/30'
+                      : 'text-white bg-[#1769AA] hover:bg-[#12558B]'
+                  }`}
+                >
+                  <Play className="w-4 h-4" />
+                  <span>
+                    {isGramDone
+                      ? `Ôn lại Ngữ pháp (${matchedGrammarTopic.exercises.length} câu)`
+                      : `Làm bài tập Ngữ pháp (${matchedGrammarTopic.exercises.length} câu)`}
+                  </span>
+                </button>
+              );
+            })()}
+          </div>
+
+          {/* Formula Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            {matchedGrammarTopic.formulas.slice(0, 3).map((card, idx) => {
+              const cardBorder =
+                card.form === 'negative'
+                  ? 'border-rose-200 bg-rose-50/40'
+                  : card.form === 'question'
+                  ? 'border-amber-200 bg-amber-50/40'
+                  : 'border-emerald-200 bg-emerald-50/40';
+              const labelColor =
+                card.form === 'negative'
+                  ? 'text-rose-700'
+                  : card.form === 'question'
+                  ? 'text-amber-800'
+                  : 'text-emerald-800';
+              return (
+                <div
+                  key={idx}
+                  className={`border rounded-2xl p-4 flex flex-col justify-between gap-3 ${cardBorder}`}
+                >
+                  <div className="space-y-1.5">
+                    <p className={`text-xs font-bold ${labelColor}`}>{card.label}</p>
+                    <p className="font-mono text-xs sm:text-sm font-bold text-[#182945] bg-white border border-[#E6DEC8] rounded-xl px-3 py-2">
+                      {card.pattern}
+                    </p>
+                  </div>
+                  {card.exampleEn && (
+                    <div className="pt-2 border-t border-[#E6DEC8]/70 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-semibold text-[#182945]">
+                          {card.exampleEn}
+                        </p>
+                        {!hideVietnamese && card.exampleVi && (
+                          <p className="mt-0.5 text-xs text-[#64748B]">{card.exampleVi}</p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSpeakWord(`gram-ex-${idx}`, card.exampleEn)}
+                        aria-label={`Nghe ví dụ ${card.exampleEn}`}
+                        className="no-print p-2 rounded-lg text-[#1769AA] bg-white border border-[#E6DEC8] hover:bg-[#E8F3FC] shrink-0"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Signal Words & Watch-out */}
+          {(matchedGrammarTopic.signalWords.length > 0 ||
+            matchedGrammarTopic.watchOut.length > 0 ||
+            customGrammarNotes.length > 0) && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {matchedGrammarTopic.signalWords.length > 0 && (
+                <div className="bg-[#FBF8F1] border border-[#E6DEC8] rounded-2xl p-4 space-y-2">
+                  <p className="text-xs font-bold text-[#1769AA] flex items-center gap-1.5">
+                    <Lightbulb className="w-4 h-4" />
+                    <span>Dấu hiệu &amp; Từ khóa nhận biết</span>
+                  </p>
+                  <ul className="space-y-1.5 text-xs text-[#334155]">
+                    {matchedGrammarTopic.signalWords.slice(0, 4).map((sw, i) => (
+                      <li key={i} className="flex items-baseline gap-2">
+                        <span className="font-mono font-semibold text-[#182945]">{sw.word}</span>
+                        {sw.meaning && <span className="text-[#64748B]">— {sw.meaning}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {matchedGrammarTopic.watchOut[0] && (
+                <div className="bg-[#FFF9F2] border border-amber-200 rounded-2xl p-4 space-y-2">
+                  <p className="text-xs font-bold text-[#B45309] flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4" />
+                    <span>Tránh lỗi sai thường gặp</span>
+                  </p>
+                  <p className="text-xs text-rose-700 line-through">
+                    ✗ {matchedGrammarTopic.watchOut[0].wrong}
+                  </p>
+                  <p className="text-xs font-semibold text-emerald-800">
+                    ✓ {matchedGrammarTopic.watchOut[0].right}
+                  </p>
+                  {matchedGrammarTopic.watchOut[0].reason && (
+                    <p className="text-xs text-[#475569]">{matchedGrammarTopic.watchOut[0].reason}</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         {lesson.vocabItems.length > 0 && (
@@ -487,7 +685,8 @@ export function LessonViewer({
         {(linkedWorksheets.length > 0 ||
           linkedAssignments.length > 0 ||
           lesson.vocabItems.length > 0 ||
-          Boolean(onOpenReview)) && (
+          Boolean(onOpenReview) ||
+          Boolean(onOpenGrammar)) && (
           <section
             id="lesson-tasks"
             className="no-print bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-6 sm:p-8 space-y-5 shadow-xs"
@@ -563,6 +762,26 @@ export function LessonViewer({
                   </button>
                 </div>
               ))}
+              {onOpenGrammar && (
+                <div className="bg-[#FBF8F1] border border-[#E6DEC8] rounded-2xl p-5 flex flex-col justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold text-[#1769AA]">
+                      Ngữ pháp trọng tâm · +{matchedGrammarTopic.xpReward} XP
+                    </p>
+                    <h3 className="mt-1.5 font-display text-base font-bold text-[#182945]">
+                      {matchedGrammarTopic.viTitle}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenGrammar(matchedGrammarTopic.id)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    <span>Học &amp; Luyện ngữ pháp bài này</span>
+                  </button>
+                </div>
+              )}
               {onOpenReview && (
                 <div className="bg-[#FBF8F1] border border-[#E6DEC8] rounded-2xl p-5 flex flex-col justify-between gap-4">
                   <div>

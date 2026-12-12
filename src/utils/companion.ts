@@ -1,5 +1,6 @@
 import { User } from 'firebase/auth';
-import { VocabDeck } from '../data/flyersDecks';
+import { VocabDeck, VocabItem } from '../data/flyersDecks';
+import { GrammarTopic, matchGrammarTopicForLessonText } from '../data/flyersGrammarData';
 import {
   ClassLesson,
   ClassWorksheet,
@@ -304,12 +305,91 @@ export type PathActionKind =
   | 'signin'
   | 'focus-join'
   | 'lesson'
+  | 'grammar'
   | 'worksheet'
   | 'assignment'
   | 'review-part1'
   | 'review-part2'
   | 'warmup-deck'
   | 'minigame';
+
+export interface GuidanceRoadmapStep {
+  id: string;
+  title: string;
+  kindLabel: string;
+  done: boolean;
+  isCurrent: boolean;
+  xpHint: number;
+  actionKind: PathActionKind;
+  targetLesson?: ClassLesson;
+  targetGrammarTopicId?: string;
+  targetWorksheet?: ClassWorksheet;
+  targetAssignment?: TeacherAssignment;
+  targetDeck?: VocabDeck;
+}
+
+export type AchievementTier = 'bronze' | 'silver' | 'gold';
+export type AchievementIconKey =
+  | 'book'
+  | 'sparkles'
+  | 'layers'
+  | 'award'
+  | 'flame'
+  | 'trophy'
+  | 'star'
+  | 'crown';
+
+export interface AchievementTitle {
+  id: string;
+  title: string;
+  requirementLabel: string;
+  progressText: string;
+  progressPercent: number;
+  unlocked: boolean;
+  tier: AchievementTier;
+  iconKey: AchievementIconKey;
+}
+
+export interface VocabSignalEntry {
+  item: VocabItem;
+  wrongCount: number;
+  correctCount: number;
+  lastPracticedAt: number;
+}
+
+export interface LearningSignalsState {
+  vocab: Record<string, VocabSignalEntry>;
+  skillWrong: {
+    typing: number;
+    dictation: number;
+    choice: number;
+    grammar: number;
+  };
+  skillTotal: {
+    typing: number;
+    dictation: number;
+    choice: number;
+    grammar: number;
+  };
+  grammarBestPercent: Record<string, number>;
+}
+
+export interface PersonalizedWeaknessProfile {
+  weakVocabItems: VocabItem[];
+  weakGrammarTopic: { topic: GrammarTopic; bestPercent: number } | null;
+  weakWorksheet: { worksheet: ClassWorksheet; scorePercent: number } | null;
+  weakestSkill: {
+    mode: 'typing' | 'dictation' | 'choice' | 'grammar';
+    label: string;
+    wrongCount: number;
+  } | null;
+  summaryLine: string;
+  ctaLabel: string;
+  actionKind: PathActionKind;
+  targetDeck?: VocabDeck;
+  targetWorksheet?: ClassWorksheet;
+  targetGrammarTopicId?: string;
+}
 
 export interface CompanionGuidance {
   mood: CompanionMood;
@@ -318,12 +398,282 @@ export interface CompanionGuidance {
   ctaLabel: string;
   actionKind: PathActionKind;
   targetLesson?: ClassLesson;
+  targetGrammarTopicId?: string;
   targetWorksheet?: ClassWorksheet;
   targetAssignment?: TeacherAssignment;
   targetDeck?: VocabDeck;
   rewardXpHint: number;
   dailyGoalDone: number;
   dailyGoalTarget: number;
+  currentUnitLabel?: string;
+  currentStepLabel?: string;
+  urgentNote?: string;
+  roadmapQueue?: GuidanceRoadmapStep[];
+  weakness?: PersonalizedWeaknessProfile | null;
+}
+
+function getDueUrgencyDays(dueDate: string | undefined, todayKey: string): number | null {
+  if (!dueDate || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return null;
+  return diffDaysBetweenKeys(todayKey, dueDate);
+}
+
+const SIGNALS_KEY_PREFIX = 'flyers_learning_signals_v1_';
+const EQUIPPED_TITLE_KEY_PREFIX = 'flyers_equipped_title_v1_';
+const SEEN_TITLES_KEY_PREFIX = 'flyers_seen_titles_v1_';
+
+function emptySignals(): LearningSignalsState {
+  return {
+    vocab: {},
+    skillWrong: { typing: 0, dictation: 0, choice: 0, grammar: 0 },
+    skillTotal: { typing: 0, dictation: 0, choice: 0, grammar: 0 },
+    grammarBestPercent: {},
+  };
+}
+
+export function readLearningSignals(uid?: string): LearningSignalsState {
+  const key = `${SIGNALS_KEY_PREFIX}${uid || 'guest'}`;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return emptySignals();
+    const parsed = JSON.parse(raw) as Partial<LearningSignalsState>;
+    return {
+      vocab: parsed.vocab && typeof parsed.vocab === 'object' ? parsed.vocab : {},
+      skillWrong: {
+        typing: parsed.skillWrong?.typing || 0,
+        dictation: parsed.skillWrong?.dictation || 0,
+        choice: parsed.skillWrong?.choice || 0,
+        grammar: parsed.skillWrong?.grammar || 0,
+      },
+      skillTotal: {
+        typing: parsed.skillTotal?.typing || 0,
+        dictation: parsed.skillTotal?.dictation || 0,
+        choice: parsed.skillTotal?.choice || 0,
+        grammar: parsed.skillTotal?.grammar || 0,
+      },
+      grammarBestPercent:
+        parsed.grammarBestPercent && typeof parsed.grammarBestPercent === 'object'
+          ? parsed.grammarBestPercent
+          : {},
+    };
+  } catch {
+    return emptySignals();
+  }
+}
+
+function writeLearningSignals(uid: string | undefined, state: LearningSignalsState): void {
+  const key = `${SIGNALS_KEY_PREFIX}${uid || 'guest'}`;
+  try {
+    localStorage.setItem(key, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function recordVocabSignal(
+  uid: string | undefined,
+  item: VocabItem,
+  isCorrect: boolean,
+  skillMode: 'typing' | 'dictation' | 'choice'
+): void {
+  const wordKey = item.en.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!wordKey) return;
+  const state = readLearningSignals(uid);
+  const prev = state.vocab[wordKey];
+  state.vocab[wordKey] = {
+    item,
+    wrongCount: Math.min(99, (prev?.wrongCount || 0) + (isCorrect ? 0 : 1)),
+    correctCount: Math.min(99, (prev?.correctCount || 0) + (isCorrect ? 1 : 0)),
+    lastPracticedAt: Date.now(),
+  };
+  state.skillTotal[skillMode] = (state.skillTotal[skillMode] || 0) + 1;
+  if (!isCorrect) {
+    state.skillWrong[skillMode] = (state.skillWrong[skillMode] || 0) + 1;
+  }
+
+  // Keep storage bounded to recent 250 unique words
+  const entries = Object.entries(state.vocab);
+  if (entries.length > 250) {
+    entries.sort((a, b) => b[1].lastPracticedAt - a[1].lastPracticedAt);
+    state.vocab = Object.fromEntries(entries.slice(0, 250));
+  }
+  writeLearningSignals(uid, state);
+}
+
+export function recordGrammarSignal(
+  uid: string | undefined,
+  topicId: string,
+  correctCount: number,
+  totalCount: number
+): void {
+  if (!topicId || totalCount <= 0) return;
+  const state = readLearningSignals(uid);
+  const pct = Math.round((correctCount / totalCount) * 100);
+  state.grammarBestPercent[topicId] = Math.max(state.grammarBestPercent[topicId] || 0, pct);
+  const missed = Math.max(0, totalCount - correctCount);
+  state.skillTotal.grammar = (state.skillTotal.grammar || 0) + totalCount;
+  state.skillWrong.grammar = (state.skillWrong.grammar || 0) + missed;
+  writeLearningSignals(uid, state);
+}
+
+export function readEquippedTitleId(uid?: string): string | null {
+  try {
+    return localStorage.getItem(`${EQUIPPED_TITLE_KEY_PREFIX}${uid || 'guest'}`);
+  } catch {
+    return null;
+  }
+}
+
+export function writeEquippedTitleId(titleId: string, uid?: string): void {
+  try {
+    localStorage.setItem(`${EQUIPPED_TITLE_KEY_PREFIX}${uid || 'guest'}`, titleId);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function readSeenTitleIds(uid?: string): string[] {
+  try {
+    const raw = localStorage.getItem(`${SEEN_TITLES_KEY_PREFIX}${uid || 'guest'}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function markTitlesSeen(titleIds: string[], uid?: string): void {
+  try {
+    const current = new Set(readSeenTitleIds(uid));
+    for (const id of titleIds) {
+      if (id) current.add(id);
+    }
+    localStorage.setItem(
+      `${SEEN_TITLES_KEY_PREFIX}${uid || 'guest'}`,
+      JSON.stringify(Array.from(current))
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function computeAchievementTitles(params: {
+  companion: CloudCompanionState;
+  masteredWordsCount: number;
+  completedGrammarCount: number;
+  worksheetSubmissions: Record<string, WorksheetSubmission>;
+  completedUnitCount: number;
+}): AchievementTitle[] {
+  const {
+    companion,
+    masteredWordsCount,
+    completedGrammarCount,
+    worksheetSubmissions,
+    completedUnitCount,
+  } = params;
+
+  const lessonsReadCount = companion.readLessonIds.length;
+  const effectiveStreak = Math.max(
+    companion.bestStreak,
+    getEffectiveStreakInfo(companion).displayStreak
+  );
+  const highScoreWorksheet = Object.values(worksheetSubmissions).some(
+    (s) => s.maxScore > 0 && s.score / s.maxScore >= 0.8
+  );
+  const maxWorksheetRatio = Object.values(worksheetSubmissions).reduce((best, s) => {
+    if (s.maxScore <= 0) return best;
+    return Math.max(best, Math.round((s.score / s.maxScore) * 100));
+  }, 0);
+
+  return [
+    {
+      id: 'khoi-hanh',
+      title: 'Người Khởi Hành',
+      requirementLabel: 'Đọc hoàn tất bài học đầu tiên trên lớp',
+      progressText: lessonsReadCount >= 1 ? 'Đã mở khóa' : `${lessonsReadCount}/1 bài học`,
+      progressPercent: Math.min(100, lessonsReadCount * 100),
+      unlocked: lessonsReadCount >= 1,
+      tier: 'bronze',
+      iconKey: 'book',
+    },
+    {
+      id: 'tho-san-tu',
+      title: 'Thợ Săn Từ Vựng',
+      requirementLabel: 'Thuộc ít nhất 15 từ vựng',
+      progressText: masteredWordsCount >= 15 ? 'Đã mở khóa' : `${masteredWordsCount}/15 từ`,
+      progressPercent: Math.min(100, Math.round((masteredWordsCount / 15) * 100)),
+      unlocked: masteredWordsCount >= 15,
+      tier: 'bronze',
+      iconKey: 'layers',
+    },
+    {
+      id: 'chien-binh-ngu-phap',
+      title: 'Chiến Binh Ngữ Pháp',
+      requirementLabel: 'Hoàn thành ít nhất 1 chủ điểm Ngữ pháp Flyers',
+      progressText:
+        completedGrammarCount >= 1 ? 'Đã mở khóa' : `${completedGrammarCount}/1 chủ điểm`,
+      progressPercent: Math.min(100, completedGrammarCount * 100),
+      unlocked: completedGrammarCount >= 1,
+      tier: 'silver',
+      iconKey: 'sparkles',
+    },
+    {
+      id: 'ngoi-sao-worksheet',
+      title: 'Ngôi Sao Worksheet',
+      requirementLabel: 'Đạt từ 80% điểm trở lên ở một phiếu Worksheet',
+      progressText: highScoreWorksheet
+        ? 'Đã mở khóa'
+        : maxWorksheetRatio > 0
+        ? `Cao nhất ${maxWorksheetRatio}% / 80%`
+        : 'Chưa có bài đạt ≥ 80%',
+      progressPercent: highScoreWorksheet
+        ? 100
+        : Math.min(99, Math.round((maxWorksheetRatio / 80) * 100)),
+      unlocked: highScoreWorksheet,
+      tier: 'silver',
+      iconKey: 'award',
+    },
+    {
+      id: 'nguoi-giu-lua',
+      title: 'Người Giữ Lửa',
+      requirementLabel: 'Duy trì chuỗi học tập 3 ngày liên tiếp',
+      progressText: effectiveStreak >= 3 ? 'Đã mở khóa' : `${effectiveStreak}/3 ngày`,
+      progressPercent: Math.min(100, Math.round((effectiveStreak / 3) * 100)),
+      unlocked: effectiveStreak >= 3,
+      tier: 'silver',
+      iconKey: 'flame',
+    },
+    {
+      id: 'chinh-phuc-buoi-hoc',
+      title: 'Chinh Phục Buổi Học',
+      requirementLabel: 'Hoàn tất đủ các bước của ít nhất 1 Unit',
+      progressText: completedUnitCount >= 1 ? 'Đã mở khóa' : `${completedUnitCount}/1 Unit`,
+      progressPercent: Math.min(100, completedUnitCount * 100),
+      unlocked: completedUnitCount >= 1,
+      tier: 'gold',
+      iconKey: 'trophy',
+    },
+    {
+      id: 'bac-thay-tu-vung',
+      title: 'Bậc Thầy Từ Vựng',
+      requirementLabel: 'Thuộc ít nhất 45 từ vựng Cambridge Flyers',
+      progressText: masteredWordsCount >= 45 ? 'Đã mở khóa' : `${masteredWordsCount}/45 từ`,
+      progressPercent: Math.min(100, Math.round((masteredWordsCount / 45) * 100)),
+      unlocked: masteredWordsCount >= 45,
+      tier: 'gold',
+      iconKey: 'star',
+    },
+    {
+      id: 'dai-su-flyers',
+      title: 'Đại Sứ Flyers',
+      requirementLabel: 'Cùng bạn đồng hành đạt Cấp 4 trở lên (≥ 320 XP)',
+      progressText: companion.xp >= 320 ? 'Đã mở khóa' : `${companion.xp}/320 XP`,
+      progressPercent: Math.min(100, Math.round((companion.xp / 320) * 100)),
+      unlocked: companion.xp >= 320,
+      tier: 'gold',
+      iconKey: 'crown',
+    },
+  ];
 }
 
 export function computeLearningPathGuidance(params: {
@@ -337,7 +687,10 @@ export function computeLearningPathGuidance(params: {
   worksheetSubmissions: Record<string, WorksheetSubmission>;
   masteryMap: Record<string, boolean>;
   companion: CloudCompanionState;
+  grammarTopics?: GrammarTopic[];
+  grammarProgress?: Record<string, { completed?: boolean; bestCorrect?: number }>;
   continueDeck?: VocabDeck;
+  learningSignals?: LearningSignalsState;
 }): CompanionGuidance {
   const {
     user,
@@ -350,7 +703,10 @@ export function computeLearningPathGuidance(params: {
     worksheetSubmissions,
     masteryMap,
     companion,
+    grammarTopics,
+    grammarProgress = {},
     continueDeck,
+    learningSignals,
   } = params;
 
   const todayKey = getLocalDateKey();
@@ -365,7 +721,7 @@ export function computeLearningPathGuidance(params: {
       mood: 'reminding',
       headline: `Chào cậu! Mình là ${name}`,
       message:
-        'Đăng nhập Google để mình lưu chuỗi ngày học, nhận bài giảng của lớp và cùng nhau thăng cấp nhé!',
+        'Đăng nhập Google để mình lưu chuỗi ngày học và dẫn cậu đi từng bước trên lớp nhé!',
       ctaLabel: 'Đăng nhập Google ngay',
       actionKind: 'signin',
       rewardXpHint: 20,
@@ -379,7 +735,7 @@ export function computeLearningPathGuidance(params: {
       mood: 'reminding',
       headline: 'Hãy vào lớp học đầu tiên!',
       message:
-        'Nhập mã lớp cô giáo gửi ở ngay bên dưới để mở bản đồ bài học, Worksheet và nhận XP đầu tiên cho mình nha.',
+        'Nhập mã lớp cô giáo gửi bên dưới để mở đúng lộ trình từng buổi và nhận +20 XP đầu tiên.',
       ctaLabel: 'Nhập mã lớp học',
       actionKind: 'focus-join',
       rewardXpHint: 20,
@@ -388,63 +744,572 @@ export function computeLearningPathGuidance(params: {
     };
   }
 
-  const nextUnreadLesson = lessons.find((l) => !companion.readLessonIds.includes(l.id));
-  const pendingWorksheets = [...worksheets]
-    .filter((ws) => !worksheetSubmissions[ws.id])
-    .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
-  const nextWorksheet = pendingWorksheets[0];
+  const normalizeWordKey = (word: string) => word.trim().toLowerCase().replace(/\s+/g, ' ');
+  const isTestAssignmentTitle = (title: string) => {
+    const lower = title.toLowerCase();
+    return (
+      lower.includes('part 1') ||
+      lower.includes('part 2') ||
+      lower.includes('kiểm tra') ||
+      lower.includes('đề tổng hợp')
+    );
+  };
 
   const allAssignments = [...classAssignments, ...generalAssignments];
-  const nextAssignment = allAssignments.find((a) => {
-    if (a.status !== 'open') return false;
-    const mastered = a.items.filter((item) => masteryMap[item.id]).length;
-    return mastered < a.items.length;
-  });
-
-  if (nextUnreadLesson) {
-    return {
-      mood: streakInfo.atRiskToday ? 'reminding' : 'happy',
-      headline: streakInfo.atRiskToday
-        ? `Giữ chuỗi ${streakInfo.displayStreak} ngày nào!`
-        : `Bước 1 của lớp ${className || ''}`.trim(),
-      message: `Mở đọc "${nextUnreadLesson.title}" để nắm từ mới trước khi làm bài tập. Học xong cậu nhận ngay +20 XP cho ${name}!`,
-      ctaLabel: 'Mở bài học ngay',
-      actionKind: 'lesson',
-      targetLesson: nextUnreadLesson,
-      rewardXpHint: 20,
-      dailyGoalDone,
-      dailyGoalTarget,
-    };
+  const practiceMasteredWords = new Set<string>();
+  for (const l of lessons) {
+    for (const v of l.vocabItems) {
+      if (masteryMap[v.id]) {
+        const key = normalizeWordKey(v.en);
+        if (key) practiceMasteredWords.add(key);
+      }
+    }
+  }
+  for (const a of allAssignments) {
+    if (!isTestAssignmentTitle(a.title)) {
+      for (const v of a.items) {
+        if (masteryMap[v.id]) {
+          const key = normalizeWordKey(v.en);
+          if (key) practiceMasteredWords.add(key);
+        }
+      }
+    }
   }
 
-  if (nextWorksheet) {
-    const dueText = nextWorksheet.dueDate ? ` (hạn ${nextWorksheet.dueDate})` : '';
-    return {
+  const isPracticeWordMastered = (item: { id: string; en: string }) => {
+    if (masteryMap[item.id]) return true;
+    const key = normalizeWordKey(item.en);
+    return Boolean(key && practiceMasteredWords.has(key));
+  };
+
+  const getMasteredCount = (a: TeacherAssignment) => {
+    const isTest = isTestAssignmentTitle(a.title);
+    return a.items.filter((item) => {
+      if (masteryMap[item.id]) return true;
+      if (isTest) return false;
+      const key = normalizeWordKey(item.en);
+      return Boolean(key && practiceMasteredWords.has(key));
+    }).length;
+  };
+
+  const availableGrammarPool = grammarTopics && grammarTopics.length > 0 ? grammarTopics : undefined;
+  const allowGrammar = !grammarTopics || grammarTopics.length > 0;
+
+  // Build ordered step queue per unit so the character always guides the student cleanly unit-by-unit
+  interface UnitQueueBundle {
+    lesson: ClassLesson;
+    unitLabel: string;
+    steps: GuidanceRoadmapStep[];
+  }
+
+  const placedWorksheetIds = new Set<string>();
+  const placedAssignmentIds = new Set<string>();
+
+  const unitBundles: UnitQueueBundle[] = lessons.map((lesson, idx) => {
+    const unitLabel = lesson.unitLabel || `Buổi ${idx + 1}`;
+    const steps: GuidanceRoadmapStep[] = [];
+
+    const lessonDone = companion.readLessonIds.includes(lesson.id);
+    steps.push({
+      id: `lesson-${lesson.id}`,
+      title: lesson.title,
+      kindLabel: '1. Bài học',
+      done: lessonDone,
+      isCurrent: false,
+      xpHint: 20,
+      actionKind: 'lesson',
+      targetLesson: lesson,
+    });
+
+    if (allowGrammar) {
+      const topic = matchGrammarTopicForLessonText(
+        `${lesson.unitLabel || ''} ${lesson.title} ${lesson.summary || ''}\n${lesson.content}`,
+        availableGrammarPool
+      );
+      const grammarDone =
+        Boolean(grammarProgress[topic.id]?.completed) ||
+        companion.rewardedTaskIds.includes(`gram-${topic.id}`);
+      steps.push({
+        id: `grammar-${lesson.id}-${topic.id}`,
+        title: `Ngữ pháp: ${topic.viTitle}`,
+        kindLabel: '2. Ngữ pháp',
+        done: grammarDone,
+        isCurrent: false,
+        xpHint: topic.xpReward,
+        actionKind: 'grammar',
+        targetGrammarTopicId: topic.id,
+      });
+    }
+
+    const linkedAssignments = classAssignments.filter((asg) => {
+      if (asg.lessonId === lesson.id && !placedAssignmentIds.has(asg.id)) {
+        placedAssignmentIds.add(asg.id);
+        return true;
+      }
+      return false;
+    });
+    const practiceAsgs = linkedAssignments.filter((a) => !isTestAssignmentTitle(a.title));
+    const testAsgs = linkedAssignments.filter((a) => isTestAssignmentTitle(a.title));
+
+    if (practiceAsgs.length > 0) {
+      for (const asg of practiceAsgs) {
+        if (asg.status !== 'open') continue;
+        const done = asg.items.length > 0 && getMasteredCount(asg) === asg.items.length;
+        steps.push({
+          id: `asg-${asg.id}`,
+          title: asg.title,
+          kindLabel: '3. Từ vựng',
+          done,
+          isCurrent: false,
+          xpHint: 30,
+          actionKind: 'assignment',
+          targetAssignment: asg,
+        });
+      }
+    } else if (lesson.vocabItems.length > 0) {
+      const vocabDone = lesson.vocabItems.every((item) => isPracticeWordMastered(item));
+      steps.push({
+        id: `lesson-vocab-${lesson.id}`,
+        title: `Luyện ${lesson.vocabItems.length} từ bài học`,
+        kindLabel: '3. Từ vựng',
+        done: vocabDone,
+        isCurrent: false,
+        xpHint: 30,
+        actionKind: 'warmup-deck',
+        targetDeck: {
+          id: `lesson-${lesson.id}`,
+          title: `${lesson.unitLabel ? `${lesson.unitLabel} · ` : ''}${lesson.title}`,
+          subtitle: lesson.summary || `Từ vựng bài học · ${lesson.vocabItems.length} từ`,
+          isCustom: true,
+          items: lesson.vocabItems,
+        },
+      });
+    }
+
+    const unitWorksheets = worksheets.filter((ws) => {
+      if (ws.lessonId === lesson.id && !placedWorksheetIds.has(ws.id)) {
+        placedWorksheetIds.add(ws.id);
+        return true;
+      }
+      return false;
+    });
+
+    for (const ws of unitWorksheets) {
+      steps.push({
+        id: `ws-${ws.id}`,
+        title: ws.title,
+        kindLabel: '4. Kiểm tra',
+        done: Boolean(worksheetSubmissions[ws.id]),
+        isCurrent: false,
+        xpHint: 35,
+        actionKind: 'worksheet',
+        targetWorksheet: ws,
+      });
+    }
+
+    for (const asg of testAsgs) {
+      if (asg.status !== 'open') continue;
+      const done = asg.items.length > 0 && getMasteredCount(asg) === asg.items.length;
+      steps.push({
+        id: `asg-test-${asg.id}`,
+        title: asg.title,
+        kindLabel: '4. Kiểm tra',
+        done,
+        isCurrent: false,
+        xpHint: 30,
+        actionKind: 'assignment',
+        targetAssignment: asg,
+      });
+    }
+
+    return { lesson, unitLabel, steps };
+  });
+
+  // Check for urgent deadlines (overdue or due within 2 days) on pending worksheets/assignments
+  const urgentWorksheets = worksheets
+    .filter((ws) => !worksheetSubmissions[ws.id])
+    .map((ws) => ({ ws, daysLeft: getDueUrgencyDays(ws.dueDate, todayKey) }))
+    .filter((entry): entry is { ws: ClassWorksheet; daysLeft: number } => entry.daysLeft !== null && entry.daysLeft <= 2)
+    .sort((a, b) => a.daysLeft - b.daysLeft);
+
+  const urgentAssignments = allAssignments
+    .filter((asg) => asg.status === 'open' && getMasteredCount(asg) < asg.items.length)
+    .map((asg) => ({ asg, daysLeft: getDueUrgencyDays(asg.dueDate, todayKey) }))
+    .filter((entry): entry is { asg: TeacherAssignment; daysLeft: number } => entry.daysLeft !== null && entry.daysLeft <= 2)
+    .sort((a, b) => a.daysLeft - b.daysLeft);
+
+  const activeBundle =
+    unitBundles.find((b) => b.steps.some((s) => !s.done)) ||
+    unitBundles[unitBundles.length - 1] ||
+    null;
+
+  const activeBundleIndex = activeBundle ? unitBundles.indexOf(activeBundle) : unitBundles.length - 1;
+  const scopedBundles =
+    activeBundleIndex >= 0 ? unitBundles.slice(0, activeBundleIndex + 1) : unitBundles;
+  const signals = learningSignals || readLearningSignals(user.uid);
+
+  // Personalized weakness engine strictly scoped to unlocked/current Units of the active class
+  const weaknessProfile: PersonalizedWeaknessProfile | null = (() => {
+    const scopedLessonIds = new Set(scopedBundles.map((b) => b.lesson.id));
+    const vocabPoolMap = new Map<string, VocabItem>();
+    for (const bundle of scopedBundles) {
+      for (const item of bundle.lesson.vocabItems) {
+        const k = normalizeWordKey(item.en);
+        if (k && !vocabPoolMap.has(k)) vocabPoolMap.set(k, item);
+      }
+    }
+    for (const asg of classAssignments) {
+      if (asg.lessonId && scopedLessonIds.has(asg.lessonId) && !isTestAssignmentTitle(asg.title)) {
+        for (const item of asg.items) {
+          const k = normalizeWordKey(item.en);
+          if (k && !vocabPoolMap.has(k)) vocabPoolMap.set(k, item);
+        }
+      }
+    }
+
+    const scoredWeakVocab: Array<{ item: VocabItem; score: number }> = [];
+    for (const [wordKey, item] of vocabPoolMap.entries()) {
+      const sig = signals.vocab[wordKey];
+      const wrongCount = sig?.wrongCount || 0;
+      const correctCount = sig?.correctCount || 0;
+      const isUnmastered = !isPracticeWordMastered(item);
+      if (wrongCount > 0 && (wrongCount >= correctCount || isUnmastered)) {
+        scoredWeakVocab.push({
+          item,
+          score: wrongCount * 3 + (isUnmastered ? 2 : 0),
+        });
+      }
+    }
+    scoredWeakVocab.sort((a, b) => b.score - a.score);
+    const weakVocabItems = scoredWeakVocab.map((entry) => entry.item).slice(0, 10);
+
+    // Weak submitted worksheet (< 75%) inside active class
+    let weakWorksheet: { worksheet: ClassWorksheet; scorePercent: number } | null = null;
+    for (const ws of worksheets) {
+      const sub = worksheetSubmissions[ws.id];
+      if (sub && sub.maxScore > 0) {
+        const pct = Math.round((sub.score / sub.maxScore) * 100);
+        if (pct < 75 && (!weakWorksheet || pct < weakWorksheet.scorePercent)) {
+          weakWorksheet = { worksheet: ws, scorePercent: pct };
+        }
+      }
+    }
+
+    // Weak grammar topic (< 80%) among scoped class lessons
+    let weakGrammarTopic: { topic: GrammarTopic; bestPercent: number } | null = null;
+    if (allowGrammar) {
+      for (const bundle of scopedBundles) {
+        const topic = matchGrammarTopicForLessonText(
+          `${bundle.lesson.unitLabel || ''} ${bundle.lesson.title} ${bundle.lesson.summary || ''}\n${bundle.lesson.content}`,
+          availableGrammarPool
+        );
+        const rec = grammarProgress[topic.id];
+        const recPct =
+          rec && topic.exercises.length > 0 && typeof rec.bestCorrect === 'number'
+            ? Math.round((rec.bestCorrect / topic.exercises.length) * 100)
+            : null;
+        const bestPct = Math.max(signals.grammarBestPercent[topic.id] || 0, recPct || 0);
+        const attempted = Boolean(rec && (rec.bestCorrect || 0) > 0) || Boolean(signals.grammarBestPercent[topic.id]);
+        if (attempted && bestPct < 80) {
+          if (!weakGrammarTopic || bestPct < weakGrammarTopic.bestPercent) {
+            weakGrammarTopic = { topic, bestPercent: bestPct };
+          }
+        }
+      }
+    }
+
+    const skillCandidates: Array<{
+      mode: 'typing' | 'dictation' | 'choice' | 'grammar';
+      label: string;
+      wrongCount: number;
+    }> = [
+      { mode: 'dictation', label: 'Nghe chính tả', wrongCount: signals.skillWrong.dictation },
+      { mode: 'typing', label: 'Gõ nhớ mặt chữ', wrongCount: signals.skillWrong.typing },
+      { mode: 'grammar', label: 'Ngữ pháp & đặt câu', wrongCount: signals.skillWrong.grammar },
+      { mode: 'choice', label: 'Trắc nghiệm nghĩa từ', wrongCount: signals.skillWrong.choice },
+    ];
+    skillCandidates.sort((a, b) => b.wrongCount - a.wrongCount);
+    const weakestSkill = skillCandidates[0].wrongCount >= 2 ? skillCandidates[0] : null;
+
+    if (weakWorksheet) {
+      return {
+        weakVocabItems,
+        weakGrammarTopic,
+        weakWorksheet,
+        weakestSkill,
+        summaryLine: `Phiếu "${weakWorksheet.worksheet.title}" mới đạt ${weakWorksheet.scorePercent}% — ôn lại ngay để lên ≥ 80% nhé!`,
+        ctaLabel: `Ôn lại Worksheet (${weakWorksheet.scorePercent}%)`,
+        actionKind: 'worksheet',
+        targetWorksheet: weakWorksheet.worksheet,
+      };
+    }
+
+    if (weakVocabItems.length > 0) {
+      const weakDeck: VocabDeck = {
+        id: `weak-review-${className || 'class'}`,
+        title: `Ôn ${weakVocabItems.length} từ hay sai · ${className || 'Lớp học'}`,
+        subtitle: 'Bộ từ được lọc riêng theo các câu em hay nhầm trong tiến độ lớp hiện tại.',
+        isCustom: true,
+        items: weakVocabItems,
+      };
+      return {
+        weakVocabItems,
+        weakGrammarTopic,
+        weakWorksheet: null,
+        weakestSkill,
+        summaryLine: weakestSkill
+          ? `Em còn ${weakVocabItems.length} từ trong lớp hay nhầm (${weakestSkill.label.toLowerCase()}) — ôn gọn 2 phút cho chắc nhé!`
+          : `Em có ${weakVocabItems.length} từ trong lớp hay gõ nhầm — ôn lại ngay để không mất điểm nhé!`,
+        ctaLabel: `Ôn ${weakVocabItems.length} từ còn yếu`,
+        actionKind: 'warmup-deck',
+        targetDeck: weakDeck,
+      };
+    }
+
+    if (weakGrammarTopic) {
+      return {
+        weakVocabItems: [],
+        weakGrammarTopic,
+        weakWorksheet: null,
+        weakestSkill,
+        summaryLine: `Chủ điểm "${weakGrammarTopic.topic.viTitle}" mới đạt ${weakGrammarTopic.bestPercent}% — luyện thêm vài câu để chắc kiến thức lớp nhé!`,
+        ctaLabel: `Củng cố Ngữ pháp (${weakGrammarTopic.bestPercent}%)`,
+        actionKind: 'grammar',
+        targetGrammarTopicId: weakGrammarTopic.topic.id,
+      };
+    }
+
+    return null;
+  })();
+
+  const withWeakness = (g: CompanionGuidance): CompanionGuidance => ({
+    ...g,
+    weakness: weaknessProfile,
+  });
+
+  const markQueueWithCurrent = (
+    steps: GuidanceRoadmapStep[],
+    currentId: string | undefined
+  ): GuidanceRoadmapStep[] =>
+    steps.map((s) => ({
+      ...s,
+      isCurrent: Boolean(currentId && s.id === currentId),
+    }));
+
+  if (urgentWorksheets.length > 0) {
+    const { ws, daysLeft } = urgentWorksheets[0];
+    const urgentText =
+      daysLeft < 0
+        ? `Quá hạn ${Math.abs(daysLeft)} ngày`
+        : daysLeft === 0
+        ? 'Hết hạn hôm nay'
+        : `Còn ${daysLeft} ngày hết hạn`;
+    const relatedBundle =
+      unitBundles.find((b) => b.steps.some((s) => s.targetWorksheet?.id === ws.id)) ||
+      activeBundle;
+    const queue = relatedBundle
+      ? markQueueWithCurrent(relatedBundle.steps, `ws-${ws.id}`)
+      : undefined;
+
+    return withWeakness({
       mood: 'reminding',
-      headline: `Còn Worksheet đang chờ${dueText}!`,
-      message: `Cậu đã đọc bài giảng rồi — làm nhanh "${nextWorksheet.title}" để ghi điểm và tặng ${name} thêm +35 XP nhé!`,
+      headline: `Nhắc gấp: Hoàn thành "${ws.title}"`,
+      message: `${urgentText}! Làm ngay phiếu này để nộp đúng tiến độ lớp và tặng ${name} +35 XP nhé.`,
       ctaLabel: 'Làm Worksheet ngay',
       actionKind: 'worksheet',
-      targetWorksheet: nextWorksheet,
+      targetWorksheet: ws,
       rewardXpHint: 35,
       dailyGoalDone,
       dailyGoalTarget,
-    };
+      currentUnitLabel: relatedBundle?.unitLabel || className,
+      currentStepLabel: urgentText,
+      urgentNote: urgentText,
+      roadmapQueue: queue,
+    });
   }
 
-  if (nextAssignment) {
-    const mastered = nextAssignment.items.filter((item) => masteryMap[item.id]).length;
-    return {
-      mood: streakInfo.activeToday ? 'happy' : 'reminding',
-      headline: 'Chặng 3: Luyện từ vựng lớp',
-      message: `Bài "${nextAssignment.title}" mới thuộc ${mastered}/${nextAssignment.items.length} từ. Ôn nốt để mở chặng ôn kiểm tra Part 1 nhé!`,
-      ctaLabel: 'Luyện từ vựng ngay',
+  if (urgentAssignments.length > 0) {
+    const { asg, daysLeft } = urgentAssignments[0];
+    const urgentText =
+      daysLeft < 0
+        ? `Quá hạn ${Math.abs(daysLeft)} ngày`
+        : daysLeft === 0
+        ? 'Hết hạn hôm nay'
+        : `Còn ${daysLeft} ngày hết hạn`;
+    const mastered = getMasteredCount(asg);
+    const relatedBundle =
+      unitBundles.find((b) => b.steps.some((s) => s.targetAssignment?.id === asg.id)) ||
+      activeBundle;
+    const queue = relatedBundle
+      ? markQueueWithCurrent(relatedBundle.steps, `asg-${asg.id}`)
+      : undefined;
+
+    return withWeakness({
+      mood: 'reminding',
+      headline: `Nhắc gấp: Hoàn thành "${asg.title}"`,
+      message: `${urgentText} — mới thuộc ${mastered}/${asg.items.length} từ. Ôn nốt để kịp lịch của cô giáo nhé!`,
+      ctaLabel: 'Luyện bài này ngay',
       actionKind: 'assignment',
-      targetAssignment: nextAssignment,
+      targetAssignment: asg,
       rewardXpHint: 30,
       dailyGoalDone,
       dailyGoalTarget,
-    };
+      currentUnitLabel: relatedBundle?.unitLabel || className,
+      currentStepLabel: urgentText,
+      urgentNote: urgentText,
+      roadmapQueue: queue,
+    });
+  }
+
+  // Guide step-by-step through the earliest incomplete Unit
+  if (activeBundle) {
+    const nextStepIdx = activeBundle.steps.findIndex((s) => !s.done);
+    if (nextStepIdx >= 0) {
+      const nextStep = activeBundle.steps[nextStepIdx];
+      const stepNumber = nextStepIdx + 1;
+      const totalSteps = activeBundle.steps.length;
+      const queue = markQueueWithCurrent(activeBundle.steps, nextStep.id);
+      const streakPrefix = streakInfo.atRiskToday
+        ? `Giữ chuỗi ${streakInfo.displayStreak} ngày · `
+        : '';
+
+      if (nextStep.actionKind === 'lesson' && nextStep.targetLesson) {
+        return withWeakness({
+          mood: streakInfo.atRiskToday ? 'reminding' : 'happy',
+          headline: `${streakPrefix}Đọc bài "${nextStep.targetLesson.title}"`,
+          message: `Bắt đầu ${activeBundle.unitLabel} bằng việc đọc bài giảng và nghe từ mới. Xong bước này nhận ngay +20 XP cho ${name}!`,
+          ctaLabel: 'Mở bài học ngay',
+          actionKind: 'lesson',
+          targetLesson: nextStep.targetLesson,
+          rewardXpHint: 20,
+          dailyGoalDone,
+          dailyGoalTarget,
+          currentUnitLabel: activeBundle.unitLabel,
+          currentStepLabel: `Bước ${stepNumber}/${totalSteps}`,
+          roadmapQueue: queue,
+        });
+      }
+
+      if (nextStep.actionKind === 'grammar' && nextStep.targetGrammarTopicId) {
+        return withWeakness({
+          mood: streakInfo.atRiskToday ? 'reminding' : 'happy',
+          headline: `Tiếp theo: ${nextStep.title}`,
+          message: `Đọc bài xong rồi — luyện công thức & ghép câu trong ${activeBundle.unitLabel} để nhận +${nextStep.xpHint} XP cho ${name} nhé!`,
+          ctaLabel: 'Luyện Ngữ pháp ngay',
+          actionKind: 'grammar',
+          targetGrammarTopicId: nextStep.targetGrammarTopicId,
+          rewardXpHint: nextStep.xpHint,
+          dailyGoalDone,
+          dailyGoalTarget,
+          currentUnitLabel: activeBundle.unitLabel,
+          currentStepLabel: `Bước ${stepNumber}/${totalSteps}`,
+          roadmapQueue: queue,
+        });
+      }
+
+      if (nextStep.actionKind === 'assignment' && nextStep.targetAssignment) {
+        const asg = nextStep.targetAssignment;
+        const mastered = getMasteredCount(asg);
+        return withWeakness({
+          mood: streakInfo.activeToday ? 'happy' : 'reminding',
+          headline: `Luyện từ vựng: ${asg.title}`,
+          message: `Thuộc ${mastered}/${asg.items.length} từ trong ${activeBundle.unitLabel}. Hoàn thành nốt để mở chặng kiểm tra nhé!`,
+          ctaLabel: 'Luyện từ ngay',
+          actionKind: 'assignment',
+          targetAssignment: asg,
+          rewardXpHint: 30,
+          dailyGoalDone,
+          dailyGoalTarget,
+          currentUnitLabel: activeBundle.unitLabel,
+          currentStepLabel: `Bước ${stepNumber}/${totalSteps}`,
+          roadmapQueue: queue,
+        });
+      }
+
+      if (nextStep.actionKind === 'warmup-deck' && nextStep.targetDeck) {
+        const vocabDeck = nextStep.targetDeck;
+        const mastered = vocabDeck.items.filter((i) => isPracticeWordMastered(i)).length;
+        return withWeakness({
+          mood: streakInfo.activeToday ? 'happy' : 'reminding',
+          headline: `Gõ & nhớ ${vocabDeck.items.length} từ ${activeBundle.unitLabel}`,
+          message: `Đang thuộc ${mastered}/${vocabDeck.items.length} từ trọng tâm của bài. Luyện nhanh để chuẩn bị làm kiểm tra nhé!`,
+          ctaLabel: 'Luyện từ bài học',
+          actionKind: 'warmup-deck',
+          targetDeck: vocabDeck,
+          rewardXpHint: 30,
+          dailyGoalDone,
+          dailyGoalTarget,
+          currentUnitLabel: activeBundle.unitLabel,
+          currentStepLabel: `Bước ${stepNumber}/${totalSteps}`,
+          roadmapQueue: queue,
+        });
+      }
+
+      if (nextStep.actionKind === 'worksheet' && nextStep.targetWorksheet) {
+        const ws = nextStep.targetWorksheet;
+        const dueText = ws.dueDate ? ` (hạn ${ws.dueDate})` : '';
+        return withWeakness({
+          mood: 'reminding',
+          headline: `Về đích ${activeBundle.unitLabel}: ${ws.title}`,
+          message: `Đã ôn bài và từ vựng xong${dueText} — làm Worksheet để chấm điểm và cộng +35 XP cho ${name} nhé!`,
+          ctaLabel: 'Làm Worksheet ngay',
+          actionKind: 'worksheet',
+          targetWorksheet: ws,
+          rewardXpHint: 35,
+          dailyGoalDone,
+          dailyGoalTarget,
+          currentUnitLabel: activeBundle.unitLabel,
+          currentStepLabel: `Bước ${stepNumber}/${totalSteps}`,
+          roadmapQueue: queue,
+        });
+      }
+    }
+  }
+
+  // Standalone worksheets or assignments not tied to a single unit
+  const pendingStandaloneWorksheet = [...worksheets]
+    .filter((ws) => !placedWorksheetIds.has(ws.id) && !worksheetSubmissions[ws.id])
+    .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))[0];
+
+  if (pendingStandaloneWorksheet) {
+    const dueText = pendingStandaloneWorksheet.dueDate
+      ? ` (hạn ${pendingStandaloneWorksheet.dueDate})`
+      : '';
+    return withWeakness({
+      mood: 'reminding',
+      headline: `Phiếu tổng hợp: ${pendingStandaloneWorksheet.title}`,
+      message: `Các buổi học đã xong${dueText} — làm phiếu kiểm tra tổng hợp này để ghi điểm +35 XP nhé!`,
+      ctaLabel: 'Làm Worksheet ngay',
+      actionKind: 'worksheet',
+      targetWorksheet: pendingStandaloneWorksheet,
+      rewardXpHint: 35,
+      dailyGoalDone,
+      dailyGoalTarget,
+      currentUnitLabel: 'Tổng ôn toàn lớp',
+      currentStepLabel: 'Kiểm tra tổng hợp',
+    });
+  }
+
+  const pendingStandaloneAssignment = allAssignments.find((a) => {
+    if (a.status !== 'open' || placedAssignmentIds.has(a.id)) return false;
+    return getMasteredCount(a) < a.items.length;
+  });
+
+  if (pendingStandaloneAssignment) {
+    const mastered = getMasteredCount(pendingStandaloneAssignment);
+    return withWeakness({
+      mood: streakInfo.activeToday ? 'happy' : 'reminding',
+      headline: `Ôn tổng hợp: ${pendingStandaloneAssignment.title}`,
+      message: `Còn ${pendingStandaloneAssignment.items.length - mastered} từ chưa thuộc. Luyện nốt để hoàn tất bài lớp nhé!`,
+      ctaLabel: 'Luyện bài ngay',
+      actionKind: 'assignment',
+      targetAssignment: pendingStandaloneAssignment,
+      rewardXpHint: 30,
+      dailyGoalDone,
+      dailyGoalTarget,
+      currentUnitLabel: 'Tổng ôn toàn lớp',
+      currentStepLabel: 'Bài tập mở rộng',
+    });
   }
 
   const hasClassLessons = lessons.length > 0;
@@ -452,58 +1317,84 @@ export function computeLearningPathGuidance(params: {
   const donePart2 = companion.rewardedTaskIds.some((id) => id.startsWith('review-p2-'));
 
   if (hasClassLessons && !donePart1) {
-    return {
+    return withWeakness({
       mood: streakInfo.atRiskToday ? 'reminding' : 'happy',
-      headline: 'Chặng 4: Chính tả Part 1 (2 chữ đầu)',
-      message: `Đã nắm từ vựng lớp rồi! Hãy nghe và gõ từ theo gợi ý 2 chữ cái đầu để nhận +25 XP cho ${name} nhé.`,
+      headline: 'Chặng tổng ôn: Chính tả Part 1',
+      message: `Đã hoàn thành các bài học! Nghe và gõ từ theo gợi ý 2 chữ cái đầu để nhận +25 XP cho ${name}.`,
       ctaLabel: 'Làm Part 1 (+25 XP)',
       actionKind: 'review-part1',
       rewardXpHint: 25,
       dailyGoalDone,
       dailyGoalTarget,
-    };
+      currentUnitLabel: 'Tổng ôn toàn lớp',
+      currentStepLabel: 'Part 1',
+    });
   }
 
   if (hasClassLessons && !donePart2) {
-    return {
+    return withWeakness({
       mood: streakInfo.atRiskToday ? 'reminding' : 'happy',
-      headline: 'Chặng về đích: Tổng ôn vận dụng Part 2',
-      message: `Tổng ôn điền từ vào câu, trắc nghiệm và sắp xếp câu theo đúng bài học của lớp để tặng ${name} thêm +35 XP!`,
+      headline: 'Chặng về đích: Vận dụng Part 2',
+      message: `Tổng ôn điền từ, trắc nghiệm và viết câu theo đúng nội dung lớp để tặng ${name} thêm +35 XP!`,
       ctaLabel: 'Làm Part 2 (+35 XP)',
       actionKind: 'review-part2',
       rewardXpHint: 35,
       dailyGoalDone,
       dailyGoalTarget,
-    };
+      currentUnitLabel: 'Tổng ôn toàn lớp',
+      currentStepLabel: 'Part 2',
+    });
+  }
+
+  if (weaknessProfile) {
+    return withWeakness({
+      mood: 'reminding',
+      headline: 'Ôn lại phần còn yếu trong lớp',
+      message: weaknessProfile.summaryLine,
+      ctaLabel: weaknessProfile.ctaLabel,
+      actionKind: weaknessProfile.actionKind,
+      targetDeck: weaknessProfile.targetDeck,
+      targetWorksheet: weaknessProfile.targetWorksheet,
+      targetGrammarTopicId: weaknessProfile.targetGrammarTopicId,
+      rewardXpHint: 25,
+      dailyGoalDone,
+      dailyGoalTarget,
+      currentUnitLabel: className,
+      currentStepLabel: 'Củng cố cá nhân',
+    });
   }
 
   if (dailyGoalDone >= dailyGoalTarget) {
-    return {
+    return withWeakness({
       mood: 'celebrating',
-      headline: 'Xuất sắc! Hôm nay hoàn thành hết lộ trình!',
-      message: `${name} no nê XP rồi! Cậu có thể chơi thêm Mini Game hoặc ôn thẻ từ để tích lũy kỷ lục mới.`,
+      headline: `Tuyệt vời! Hôm nay xong hết lộ trình rồi!`,
+      message: `${name} đã đủ 3/3 nhiệm vụ hôm nay. Cậu có thể chơi Mini Game thưởng hoặc tự luyện thêm kho từ.`,
       ctaLabel: 'Chơi Mini Game thưởng',
       actionKind: 'minigame',
       targetDeck: continueDeck,
       rewardXpHint: 15,
       dailyGoalDone,
       dailyGoalTarget,
-    };
+      currentUnitLabel: className,
+      currentStepLabel: 'Hoàn thành hôm nay',
+    });
   }
 
-  return {
+  return withWeakness({
     mood: streakInfo.activeToday ? 'happy' : 'sleepy',
     headline: streakInfo.activeToday
       ? 'Bài trên lớp đã xong hết rồi!'
-      : `Đánh thức ${name} bằng 5 phút ôn từ nhé!`,
+      : `Đánh thức ${name} bằng 3 phút ôn từ nhé!`,
     message: continueDeck
-      ? `Ôn nhanh bộ "${continueDeck.title}" để tăng chuỗi ${Math.max(1, streakInfo.displayStreak)} ngày và nhận thêm XP.`
-      : 'Chọn một bộ từ bên dưới để khởi động và nuôi bạn đồng hành nhé!',
+      ? `Ôn nhanh bộ "${continueDeck.title}" để giữ chuỗi ${Math.max(1, streakInfo.displayStreak)} ngày và nhận thêm XP.`
+      : 'Chọn một bộ từ ở mục Tự luyện thêm để giữ nhịp học mỗi ngày nhé!',
     ctaLabel: 'Khởi động nhanh ngay',
     actionKind: 'warmup-deck',
     targetDeck: continueDeck,
     rewardXpHint: 15,
     dailyGoalDone,
     dailyGoalTarget,
-  };
+    currentUnitLabel: className,
+    currentStepLabel: 'Ôn luyện thêm',
+  });
 }

@@ -35,6 +35,8 @@ import {
   WorksheetSubmission,
 } from '../utils/firestoreSync';
 import { computeLearningPathGuidance } from '../utils/companion';
+import { FLYERS_GRAMMAR_TOPICS, GrammarTopic } from '../data/flyersGrammarData';
+import { GrammarProgressRecord } from './GrammarStudio';
 import { PracticeMode } from './Header';
 import { BrandLogo } from './BrandLogo';
 import { CompanionHabitatSection } from './CompanionHabitatSection';
@@ -87,6 +89,9 @@ interface HomePageProps {
     classLevel?: 'A' | 'B',
     classId?: string
   ) => void;
+  grammarTopics?: GrammarTopic[];
+  grammarProgress?: Record<string, GrammarProgressRecord>;
+  onOpenGrammar?: (topicId?: string, classId?: string) => void;
   onOpenAdmin: () => void;
   onOpenAppUrl?: (relativeUrl: string) => void;
   classroomTasks?: StudentClassroomTodoItem[];
@@ -155,6 +160,9 @@ export function HomePage({
   onOpenLesson,
   onOpenWorksheet,
   onOpenReview,
+  grammarTopics,
+  grammarProgress = {},
+  onOpenGrammar,
   onOpenAdmin,
   onOpenAppUrl,
   classroomTasks = [],
@@ -164,6 +172,10 @@ export function HomePage({
   autoJoinedBanner = null,
   onDismissAutoJoinedBanner,
 }: HomePageProps) {
+  const availableGrammarTopics = useMemo(
+    () => (grammarTopics !== undefined ? grammarTopics : FLYERS_GRAMMAR_TOPICS),
+    [grammarTopics]
+  );
   const [filter, setFilter] = useState<DeckFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -318,6 +330,8 @@ export function HomePage({
         worksheetSubmissions,
         masteryMap,
         companion,
+        grammarTopics: availableGrammarTopics,
+        grammarProgress,
         continueDeck,
       }),
     [
@@ -330,6 +344,8 @@ export function HomePage({
       worksheetSubmissions,
       masteryMap,
       companion,
+      availableGrammarTopics,
+      grammarProgress,
       continueDeck,
     ]
   );
@@ -345,6 +361,9 @@ export function HomePage({
         break;
       case 'lesson':
         if (guidance.targetLesson) onOpenLesson(guidance.targetLesson);
+        break;
+      case 'grammar':
+        onOpenGrammar?.(guidance.targetGrammarTopicId, activeClassInfo?.id);
         break;
       case 'worksheet':
         if (guidance.targetWorksheet) onOpenWorksheet(guidance.targetWorksheet);
@@ -420,6 +439,12 @@ export function HomePage({
               className="hover:text-[#182945] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               Lộ trình lớp
+            </a>
+            <a
+              href="#grammar-lab"
+              className="hover:text-[#182945] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              Ngữ pháp
             </a>
             <a
               href="#quick-warmup"
@@ -649,7 +674,7 @@ export function HomePage({
                     onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
                     placeholder="Nhập mã lớp (VD: FLY-Q3VQ)"
                     aria-label="Nhập mã tham gia lớp học"
-                    className="w-48 sm:w-52 px-3.5 py-2.5 text-xs font-mono bg-[#FFFDF8] border border-[#D8CEB8] rounded-xl focus:border-[#1769AA] outline-none"
+                    className="w-56 sm:w-64 px-3.5 py-2.5 text-xs font-mono bg-[#FFFDF8] border border-[#D8CEB8] rounded-xl focus:border-[#1769AA] outline-none"
                   />
                   <button
                     type="submit"
@@ -893,6 +918,9 @@ export function HomePage({
                     )
                   }
                   onOpenReview={onOpenReview}
+                  grammarTopics={availableGrammarTopics}
+                  grammarProgress={grammarProgress}
+                  onOpenGrammar={onOpenGrammar}
                   classroomTasks={classroomTasks}
                   isPrimaryClass={classroomTabs[0]?.id === activeClassInfo.id}
                   onOpenAppUrl={onOpenAppUrl}
@@ -901,6 +929,99 @@ export function HomePage({
             </div>
           )}
         </section>
+
+        {onOpenGrammar && availableGrammarTopics.length > 0 && (
+          <section id="grammar-lab" className="space-y-5">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold text-[#158D64]">
+                  Công thức, thử đổi câu &amp; tích điểm XP theo từng chủ điểm
+                </p>
+                <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#182945]">
+                  Phòng Luyện Ngữ pháp Cambridge Flyers
+                </h2>
+                <p className="text-xs sm:text-sm text-[#475569] mt-1">
+                  Học chắc các thì, động từ V2, giới từ và cấu trúc câu quan trọng để tự tin làm bài viết và giao tiếp.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-3 self-start md:self-auto shrink-0">
+                <span className="text-xs font-semibold text-[#158D64] bg-[#E7F7EF] border border-[#158D64]/25 px-3 py-2 rounded-xl tabular-nums whitespace-nowrap">
+                  Đã thông thạo{' '}
+                  {
+                    availableGrammarTopics.filter(
+                      (topic) =>
+                        Boolean(grammarProgress[topic.id]?.completed) ||
+                        companion.rewardedTaskIds.includes(`gram-${topic.id}`)
+                    ).length
+                  }
+                  /{availableGrammarTopics.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onOpenGrammar(availableGrammarTopics[0].id, activeClassInfo?.id)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#158D64] hover:bg-[#0F7652] rounded-xl transition-colors whitespace-nowrap"
+                >
+                  <GraduationCap className="w-4 h-4" />
+                  <span>Mở Phòng Ngữ pháp</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {availableGrammarTopics.map((topic) => {
+                const record = grammarProgress[topic.id];
+                const isDone =
+                  Boolean(record?.completed) ||
+                  companion.rewardedTaskIds.includes(`gram-${topic.id}`);
+                const bestCorrect =
+                  record?.bestCorrect || (isDone ? topic.exercises.length : 0);
+
+                return (
+                  <article
+                    key={topic.id}
+                    className={`rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all duration-150 hover:-translate-y-0.5 ${
+                      isDone
+                        ? 'bg-[#F4FBF7] border-[#158D64]/35'
+                        : 'bg-[#FFFDF8] border-[#E6DEC8] hover:border-[#1769AA]/45'
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                        <span className="text-[#1769AA] truncate">{topic.unitTag}</span>
+                        {isDone ? (
+                          <span className="text-[#158D64] shrink-0">Đã xong</span>
+                        ) : (
+                          <span className="text-[#64748B] tabular-nums shrink-0">
+                            {bestCorrect}/{topic.exercises.length} câu
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="font-display text-base font-bold text-[#182945] leading-snug">
+                        {topic.viTitle}
+                      </h3>
+                      <p className="text-xs text-[#475569] line-clamp-2 leading-relaxed">
+                        {topic.summary}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenGrammar(topic.id, activeClassInfo?.id)}
+                      className={`w-full px-3.5 py-2 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                        isDone
+                          ? 'bg-[#FFFDF8] border border-[#158D64]/35 text-[#0F694A] hover:bg-[#E7F7EF]'
+                          : 'bg-[#1769AA] hover:bg-[#12558B] text-white'
+                      }`}
+                    >
+                      {isDone ? 'Ôn lại chủ điểm' : `Học & Luyện (+${topic.xpReward} XP)`}
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {user && generalAssignments.length > 0 && (
           <section id="general-assignments" className="space-y-4">

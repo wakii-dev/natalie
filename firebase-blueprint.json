@@ -1100,6 +1100,155 @@
         }
       },
       "required": ["id", "classroomEnabled", "updatedBy", "updatedAt"]
+    },
+    "ClassGrammarTopic": {
+      "title": "ClassGrammarTopic",
+      "description": "Structured grammar topic with formula cards, verb transformer rows, common mistakes, and interactive exercises published by a teacher for a classroom.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Grammar topic identifier matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "classId": {
+          "type": "string",
+          "description": "Parent classroom ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherId": {
+          "type": "string",
+          "description": "Creator teacher UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherName": {
+          "type": "string",
+          "description": "Teacher display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "sourceBuiltInId": {
+          "type": "string",
+          "description": "Optional built-in grammar topic ID being customized or overridden.",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "order": {
+          "type": "integer",
+          "description": "Display order within the classroom curriculum (1 to 100)."
+        },
+        "unitTag": {
+          "type": "string",
+          "description": "Unit or syllabus tag.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "description": "English grammar topic title.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "viTitle": {
+          "type": "string",
+          "description": "Vietnamese grammar topic title.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "levelLabel": {
+          "type": "string",
+          "description": "Level badge label.",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short topic summary and usage guidance.",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "xpReward": {
+          "type": "integer",
+          "description": "Companion XP awarded when topic quiz is passed."
+        },
+        "formulas": {
+          "type": "array",
+          "description": "Grammar formula cards (1 to 5 items)."
+        },
+        "transformerTitle": {
+          "type": "string",
+          "description": "Heading for interactive sentence transformer.",
+          "minLength": 0,
+          "maxLength": 140
+        },
+        "transformerHint": {
+          "type": "string",
+          "description": "Instruction hint for interactive sentence transformer.",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "transformerRows": {
+          "type": "array",
+          "description": "Interactive sentence transformer rows (0 to 12 items)."
+        },
+        "signalWords": {
+          "type": "array",
+          "description": "Signal words and meanings (0 to 20 items)."
+        },
+        "watchOut": {
+          "type": "array",
+          "description": "Common mistake comparison pairs (0 to 15 items)."
+        },
+        "exercises": {
+          "type": "array",
+          "description": "Interactive grammar practice exercises (1 to 40 items)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["published", "draft"],
+          "description": "Whether enrolled students can see and practice this grammar topic."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when grammar topic was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when grammar topic was updated."
+        }
+      },
+      "required": [
+        "id",
+        "classId",
+        "teacherId",
+        "teacherName",
+        "sourceBuiltInId",
+        "order",
+        "unitTag",
+        "title",
+        "viTitle",
+        "levelLabel",
+        "summary",
+        "xpReward",
+        "formulas",
+        "transformerTitle",
+        "transformerHint",
+        "transformerRows",
+        "signalWords",
+        "watchOut",
+        "exercises",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1142,6 +1291,10 @@
     "/classes/{classId}/lessons/{lessonId}": {
       "schema": { "$ref": "#/entities/ClassLesson" },
       "description": "Lesson content and key vocabulary published per classroom."
+    },
+    "/classes/{classId}/grammarTopics/{topicId}": {
+      "schema": { "$ref": "#/entities/ClassGrammarTopic" },
+      "description": "Grammar topics, rules, and interactive exercises published or customized per classroom."
     },
     "/classes/{classId}/worksheets/{worksheetId}": {
       "schema": { "$ref": "#/entities/ClassWorksheet" },

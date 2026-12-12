@@ -8,7 +8,6 @@ import {
   FileText,
   GraduationCap,
   Headphones,
-  Images,
   Keyboard,
   Layers,
   List,
@@ -26,6 +25,7 @@ import {
 } from '../utils/firestoreSync';
 import { StudentClassroomTodoItem } from '../utils/googleClassroom';
 import { CompanionGuidance } from '../utils/companion';
+import { GrammarTopic, matchGrammarTopicForLessonText } from '../data/flyersGrammarData';
 import { PracticeMode } from './Header';
 import { speakEnglish } from '../utils/speech';
 
@@ -56,6 +56,9 @@ interface ClassroomQuestMapProps {
     classLevel?: 'A' | 'B',
     classId?: string
   ) => void;
+  grammarTopics?: GrammarTopic[];
+  grammarProgress?: Record<string, { completed?: boolean; bestCorrect?: number }>;
+  onOpenGrammar?: (topicId?: string, classId?: string) => void;
   classroomTasks?: StudentClassroomTodoItem[];
   isPrimaryClass?: boolean;
   onOpenAppUrl?: (relativeUrl: string) => void;
@@ -77,6 +80,7 @@ interface FlatActivityItem {
   xpReward: number;
   ctaLabel: string;
   lesson?: ClassLesson;
+  grammarTopicId?: string;
   worksheet?: ClassWorksheet;
   submission?: WorksheetSubmission;
   assignment?: TeacherAssignment;
@@ -90,6 +94,8 @@ interface FlatActivityItem {
 interface UnitTrack {
   lesson: ClassLesson;
   lessonDone: boolean;
+  matchedGrammar: GrammarTopic | null;
+  grammarDone: boolean;
   practiceAssignments: TeacherAssignment[];
   testAssignments: TeacherAssignment[];
   unitWorksheets: ClassWorksheet[];
@@ -116,6 +122,10 @@ function isTestAssignment(assignment: TeacherAssignment): boolean {
   );
 }
 
+function normalizeWordKey(word: string): string {
+  return word.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
 export function ClassroomQuestMap({
   classInfo,
   lessons,
@@ -135,6 +145,9 @@ export function ClassroomQuestMap({
   onOpenAssignment,
   onPracticeLessonVocab,
   onOpenReview,
+  grammarTopics,
+  grammarProgress = {},
+  onOpenGrammar,
   classroomTasks = [],
   isPrimaryClass = true,
   onOpenAppUrl,
@@ -172,6 +185,7 @@ export function ClassroomQuestMap({
     showFallbackReviewPart1,
     showFallbackReviewPart2,
     phaseStats,
+    practiceMasteredWords,
     allActivities,
   } = useMemo(() => {
     const placedWorksheetIds = new Set<string>();
@@ -201,6 +215,32 @@ export function ClassroomQuestMap({
       if (m) consumedTaskKeys.add(taskKey(m));
     }
 
+    const practiceMasteredWords = new Set<string>();
+    for (const l of lessons) {
+      for (const v of l.vocabItems) {
+        if (masteryMap[v.id]) {
+          const key = normalizeWordKey(v.en);
+          if (key) practiceMasteredWords.add(key);
+        }
+      }
+    }
+    for (const a of assignments) {
+      if (!isTestAssignment(a)) {
+        for (const v of a.items) {
+          if (masteryMap[v.id]) {
+            const key = normalizeWordKey(v.en);
+            if (key) practiceMasteredWords.add(key);
+          }
+        }
+      }
+    }
+
+    const isPracticeMastered = (v: { id: string; en: string }): boolean => {
+      if (masteryMap[v.id]) return true;
+      const key = normalizeWordKey(v.en);
+      return Boolean(key && practiceMasteredWords.has(key));
+    };
+
     const tracks: UnitTrack[] = lessons.map((lesson) => {
       const unitWorksheets = worksheets.filter((ws) => {
         if (ws.lessonId === lesson.id && !placedWorksheetIds.has(ws.id)) {
@@ -227,15 +267,22 @@ export function ClassroomQuestMap({
         lesson.vocabItems.length > 0
           ? lesson.vocabItems
           : practiceAsgs.flatMap((a) => a.items);
-      const uniqueVocabIds = Array.from(new Set(vocabPool.map((v) => v.id)));
-      const vocabMastered = uniqueVocabIds.filter((id) => masteryMap[id]).length;
-      const vocabTotal = uniqueVocabIds.length;
+      const uniqueVocabMap = new Map<string, { id: string; en: string }>();
+      for (const v of vocabPool) {
+        const key = normalizeWordKey(v.en) || v.id;
+        if (!uniqueVocabMap.has(key)) {
+          uniqueVocabMap.set(key, v);
+        }
+      }
+      const uniqueVocabList = Array.from(uniqueVocabMap.values());
+      const vocabMastered = uniqueVocabList.filter((v) => isPracticeMastered(v)).length;
+      const vocabTotal = uniqueVocabList.length;
 
       const practiceDone =
         practiceAsgs.length > 0
           ? practiceAsgs.every(
               (a) =>
-                a.items.length > 0 && a.items.every((item) => Boolean(masteryMap[item.id]))
+                a.items.length > 0 && a.items.every((item) => isPracticeMastered(item))
             )
           : vocabTotal > 0 && vocabMastered === vocabTotal;
 
@@ -246,16 +293,36 @@ export function ClassroomQuestMap({
           (a) => a.items.length > 0 && a.items.every((item) => Boolean(masteryMap[item.id]))
         ).length;
 
+      const hasGrammarStep = Boolean(
+        onOpenGrammar && (!grammarTopics || grammarTopics.length > 0)
+      );
+      const matchedGrammar = hasGrammarStep
+        ? matchGrammarTopicForLessonText(
+            `${lesson.unitLabel || ''} ${lesson.title} ${lesson.summary || ''}\n${lesson.content}`,
+            grammarTopics
+          )
+        : null;
+      const grammarDone = matchedGrammar
+        ? Boolean(grammarProgress[matchedGrammar.id]?.completed) ||
+          companion.rewardedTaskIds.includes(`gram-${matchedGrammar.id}`)
+        : false;
+
       const unitTotalSteps =
-        1 + (vocabTotal > 0 || practiceAsgs.length > 0 ? 1 : 0) + checksCount;
+        1 +
+        (vocabTotal > 0 || practiceAsgs.length > 0 ? 1 : 0) +
+        (matchedGrammar ? 1 : 0) +
+        checksCount;
       const unitDoneCount =
         (lessonDone ? 1 : 0) +
         ((vocabTotal > 0 || practiceAsgs.length > 0) && practiceDone ? 1 : 0) +
+        (matchedGrammar && grammarDone ? 1 : 0) +
         checksDoneCount;
 
       return {
         lesson,
         lessonDone,
+        matchedGrammar,
+        grammarDone,
         practiceAssignments: practiceAsgs,
         testAssignments: testAsgs,
         unitWorksheets,
@@ -290,17 +357,34 @@ export function ClassroomQuestMap({
     const offlineTotal = lessons.length;
     const offlineDone = lessons.filter((l) => companion.readLessonIds.includes(l.id)).length;
 
-    const allClassVocabIds = new Set<string>();
+    const allClassVocabMap = new Map<string, { id: string; en: string }>();
     for (const l of lessons) {
-      for (const v of l.vocabItems) allClassVocabIds.add(v.id);
+      for (const v of l.vocabItems) {
+        const key = normalizeWordKey(v.en) || v.id;
+        if (!allClassVocabMap.has(key)) allClassVocabMap.set(key, v);
+      }
     }
     for (const a of assignments) {
       if (!isTestAssignment(a)) {
-        for (const v of a.items) allClassVocabIds.add(v.id);
+        for (const v of a.items) {
+          const key = normalizeWordKey(v.en) || v.id;
+          if (!allClassVocabMap.has(key)) allClassVocabMap.set(key, v);
+        }
       }
     }
-    const vocabTotalCount = allClassVocabIds.size;
-    const vocabMasteredCount = Array.from(allClassVocabIds).filter((id) => masteryMap[id]).length;
+    const vocabTotalCount = allClassVocabMap.size;
+    const vocabMasteredCount = Array.from(allClassVocabMap.values()).filter((v) =>
+      isPracticeMastered(v)
+    ).length;
+
+    const trackGrammarMap = new Map<string, boolean>();
+    for (const track of tracks) {
+      if (track.matchedGrammar && !trackGrammarMap.has(track.matchedGrammar.id)) {
+        trackGrammarMap.set(track.matchedGrammar.id, track.grammarDone);
+      }
+    }
+    const grammarTotalCount = trackGrammarMap.size;
+    const grammarDoneCount = Array.from(trackGrammarMap.values()).filter(Boolean).length;
 
     const donePart1Fallback = companion.rewardedTaskIds.some((id) =>
       id.startsWith('review-p1-')
@@ -325,6 +409,7 @@ export function ClassroomQuestMap({
 
     // Build flat activity list for List mode & overall %
     const flat: FlatActivityItem[] = [];
+    const seenGrammarTopicIds = new Set<string>();
 
     for (const track of tracks) {
       flat.push({
@@ -344,9 +429,30 @@ export function ClassroomQuestMap({
         lesson: track.lesson,
       });
 
+      if (track.matchedGrammar && !seenGrammarTopicIds.has(track.matchedGrammar.id)) {
+        seenGrammarTopicIds.add(track.matchedGrammar.id);
+        const topic = track.matchedGrammar;
+        flat.push({
+          key: `gram-${topic.id}`,
+          phase: 'practice',
+          phaseLabel: '02 · Ôn luyện (Online)',
+          kindLabel: 'Ngữ pháp',
+          title: `Ngữ pháp: ${topic.viTitle}`,
+          subtitle: topic.summary || 'Học công thức, đổi câu và làm bài tập thực hành.',
+          meta: `${topic.unitTag || 'Ngữ pháp Flyers'} · ${topic.exercises.length} câu`,
+          completed: track.grammarDone,
+          progressPercent: track.grammarDone ? 100 : 0,
+          xpReward: topic.xpReward,
+          ctaLabel: track.grammarDone
+            ? 'Ôn lại Ngữ pháp'
+            : `Luyện Ngữ pháp (+${topic.xpReward} XP)`,
+          grammarTopicId: topic.id,
+        });
+      }
+
       for (const asg of track.practiceAssignments) {
         const total = asg.items.length;
-        const mastered = asg.items.filter((i) => masteryMap[i.id]).length;
+        const mastered = asg.items.filter((i) => isPracticeMastered(i)).length;
         const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
         const done = total > 0 && mastered === total;
         flat.push({
@@ -422,7 +528,7 @@ export function ClassroomQuestMap({
 
     for (const asg of restPractice) {
       const total = asg.items.length;
-      const mastered = asg.items.filter((i) => masteryMap[i.id]).length;
+      const mastered = asg.items.filter((i) => isPracticeMastered(i)).length;
       const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
       const done = total > 0 && mastered === total;
       flat.push({
@@ -573,9 +679,12 @@ export function ClassroomQuestMap({
         offlineTotal,
         vocabMasteredCount,
         vocabTotalCount,
+        grammarDoneCount,
+        grammarTotalCount,
         testsDone,
         testsTotal,
       },
+      practiceMasteredWords,
       allActivities: flat,
     };
   }, [
@@ -591,6 +700,9 @@ export function ClassroomQuestMap({
     bestScores,
     worksheetSubmissions,
     onOpenReview,
+    onOpenGrammar,
+    grammarTopics,
+    grammarProgress,
     inferredClassLevel,
     isFlyersUnitReviewClass,
   ]);
@@ -608,6 +720,8 @@ export function ClassroomQuestMap({
   const launchActivity = (item: FlatActivityItem) => {
     if (item.lesson) {
       onOpenLesson(item.lesson);
+    } else if (item.grammarTopicId && onOpenGrammar) {
+      onOpenGrammar(item.grammarTopicId, classInfo.id);
     } else if (item.worksheet) {
       onOpenWorksheet(item.worksheet);
     } else if (item.assignment) {
@@ -668,17 +782,6 @@ export function ClassroomQuestMap({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto shrink-0">
-          {onOpenReview && isFlyersUnitReviewClass && allActivities.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onOpenReview('boards', inferredClassLevel, classInfo.id)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap"
-            >
-              <Images className="w-3.5 h-3.5 text-[#158D64]" />
-              <span>Ảnh bảng lớp (19)</span>
-            </button>
-          )}
-
           <div
             role="group"
             aria-label="Chế độ xem lộ trình lớp"
@@ -760,6 +863,9 @@ export function ClassroomQuestMap({
                 <p className="text-[11px] font-semibold text-[#64748B]">02 · Tự luyện (Online)</p>
                 <p className="text-xs sm:text-sm font-bold text-[#182945] tabular-nums">
                   {phaseStats.vocabMasteredCount}/{phaseStats.vocabTotalCount} từ trọng tâm
+                  {phaseStats.grammarTotalCount > 0
+                    ? ` · ${phaseStats.grammarDoneCount}/${phaseStats.grammarTotalCount} ngữ pháp`
+                    : ''}
                 </p>
               </div>
             </div>
@@ -921,7 +1027,11 @@ export function ClassroomQuestMap({
                             <div className="space-y-3">
                               {track.practiceAssignments.map((asg) => {
                                 const total = asg.items.length;
-                                const mastered = asg.items.filter((i) => masteryMap[i.id]).length;
+                                const mastered = asg.items.filter(
+                                  (i) =>
+                                    Boolean(masteryMap[i.id]) ||
+                                    practiceMasteredWords.has(normalizeWordKey(i.en))
+                                ).length;
                                 const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
                                 const done = total > 0 && mastered === total;
                                 const best = bestScores[asg.id] || 0;
@@ -1015,6 +1125,33 @@ export function ClassroomQuestMap({
                               </button>
                             </div>
                           )}
+
+                        {onOpenGrammar && track.matchedGrammar && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenGrammar(track.matchedGrammar!.id, classInfo.id)}
+                            className={`w-full inline-flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold rounded-xl transition-colors ${
+                              track.grammarDone
+                                ? 'bg-[#E7F7EF] hover:bg-[#D5F2E3] text-[#0F694A] border border-[#158D64]/25'
+                                : 'text-[#1769AA] bg-[#E8F3FC]/80 hover:bg-[#E8F3FC]'
+                            }`}
+                          >
+                            <span className="truncate flex items-center gap-1.5 min-w-0">
+                              {track.grammarDone && (
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[#158D64]" />
+                              )}
+                              <span className="truncate">
+                                Ngữ pháp: {track.matchedGrammar.viTitle}
+                              </span>
+                            </span>
+                            <span className="inline-flex items-center gap-1 shrink-0 text-[11px]">
+                              <span>
+                                {track.grammarDone ? 'Đã xong' : `+${track.matchedGrammar.xpReward} XP`}
+                              </span>
+                              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                            </span>
+                          </button>
+                        )}
                       </div>
 
                       {/* STEP 3: ONLINE TESTING & GRADING */}
@@ -1143,7 +1280,11 @@ export function ClassroomQuestMap({
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {standalonePracticeAssignments.map((asg) => {
                   const total = asg.items.length;
-                  const mastered = asg.items.filter((i) => masteryMap[i.id]).length;
+                  const mastered = asg.items.filter(
+                    (i) =>
+                      Boolean(masteryMap[i.id]) ||
+                      practiceMasteredWords.has(normalizeWordKey(i.en))
+                  ).length;
                   const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
                   const done = total > 0 && mastered === total;
                   return (

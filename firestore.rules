@@ -236,6 +236,54 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidClassGrammarTopic(data, classId, topicId) {
+      return data.keys().hasAll(['id', 'classId', 'teacherId', 'teacherName', 'sourceBuiltInId', 'order', 'unitTag', 'title', 'viTitle', 'levelLabel', 'summary', 'xpReward', 'formulas', 'transformerTitle', 'transformerHint', 'transformerRows', 'signalWords', 'watchOut', 'exercises', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'classId', 'teacherId', 'teacherName', 'sourceBuiltInId', 'order', 'unitTag', 'title', 'viTitle', 'levelLabel', 'summary', 'xpReward', 'formulas', 'transformerTitle', 'transformerHint', 'transformerRows', 'signalWords', 'watchOut', 'exercises', 'status', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == topicId && isValidId(data.id)
+        && data.classId is string && data.classId == classId && isValidId(data.classId)
+        && data.teacherId is string && isValidId(data.teacherId)
+        && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 100
+        && data.sourceBuiltInId is string && data.sourceBuiltInId.size() <= 128 && (data.sourceBuiltInId == '' || isValidId(data.sourceBuiltInId))
+        && data.order is int && data.order >= 1 && data.order <= 100
+        && data.unitTag is string && data.unitTag.size() <= 80
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.viTitle is string && data.viTitle.size() >= 1 && data.viTitle.size() <= 140
+        && data.levelLabel is string && data.levelLabel.size() <= 60
+        && data.summary is string && data.summary.size() <= 400
+        && data.xpReward is int && data.xpReward >= 5 && data.xpReward <= 200
+        && data.formulas is list && data.formulas.size() >= 1 && data.formulas.size() <= 5
+        && data.formulas[0] is map
+        && data.formulas[0].label is string && data.formulas[0].label.size() <= 60
+        && data.formulas[0].pattern is string && data.formulas[0].pattern.size() <= 240
+        && data.transformerTitle is string && data.transformerTitle.size() <= 140
+        && data.transformerHint is string && data.transformerHint.size() <= 240
+        && data.transformerRows is list && data.transformerRows.size() <= 12
+        && (data.transformerRows.size() == 0 || (
+          data.transformerRows[0] is map
+          && data.transformerRows[0].subjectLabel is string && data.transformerRows[0].subjectLabel.size() <= 80
+        ))
+        && data.signalWords is list && data.signalWords.size() <= 20
+        && (data.signalWords.size() == 0 || (
+          data.signalWords[0] is map
+          && data.signalWords[0].word is string && data.signalWords[0].word.size() <= 120
+        ))
+        && data.watchOut is list && data.watchOut.size() <= 15
+        && (data.watchOut.size() == 0 || (
+          data.watchOut[0] is map
+          && data.watchOut[0].wrong is string && data.watchOut[0].wrong.size() <= 240
+          && data.watchOut[0].right is string && data.watchOut[0].right.size() <= 240
+        ))
+        && data.exercises is list && data.exercises.size() >= 1 && data.exercises.size() <= 40
+        && data.exercises[0] is map
+        && data.exercises[0].id is string && data.exercises[0].id.size() >= 1 && data.exercises[0].id.size() <= 64
+        && data.exercises[0].type is string && (data.exercises[0].type == 'choice' || data.exercises[0].type == 'fill' || data.exercises[0].type == 'order')
+        && data.exercises[0].prompt is string && data.exercises[0].prompt.size() >= 1 && data.exercises[0].prompt.size() <= 500
+        && data.exercises[0].correctAnswer is string && data.exercises[0].correctAnswer.size() >= 1 && data.exercises[0].correctAnswer.size() <= 300
+        && data.status is string && (data.status == 'published' || data.status == 'draft')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidClassWorksheet(data, classId, worksheetId) {
       return data.keys().hasAll(['id', 'classId', 'lessonId', 'teacherId', 'teacherName', 'title', 'instructions', 'dueDate', 'questions', 'totalPoints', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['id', 'classId', 'lessonId', 'teacherId', 'teacherName', 'title', 'instructions', 'dueDate', 'questions', 'totalPoints', 'status', 'classroomCourseId', 'classroomCourseWorkId', 'createdAt', 'updatedAt'])
@@ -526,6 +574,51 @@ service cloud.firestore {
             || incoming().diff(existing()).affectedKeys().hasOnly(['classroomCourseId', 'classroomTopicId', 'updatedAt'])
           );
         allow delete: if isTeacher() && isValidId(classId) && isValidId(lessonId);
+      }
+
+      match /grammarTopics/{topicId} {
+        allow get: if isValidId(classId)
+          && isValidId(topicId)
+          && (isTeacher() || (isActiveClassMember(classId) && resource != null && existing().status == 'published'));
+        allow list: if isValidId(classId)
+          && (isTeacher() || (isActiveClassMember(classId) && resource.data.status == 'published'));
+        allow create: if isTeacher()
+          && isValidId(classId)
+          && isValidId(topicId)
+          && isValidClassGrammarTopic(incoming(), classId, topicId)
+          && incoming().teacherId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/classes/$(classId));
+        allow update: if isTeacher()
+          && isValidId(classId)
+          && isValidId(topicId)
+          && isValidClassGrammarTopic(incoming(), classId, topicId)
+          && incoming().id == existing().id
+          && incoming().classId == existing().classId
+          && incoming().teacherId == existing().teacherId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'sourceBuiltInId',
+            'order',
+            'unitTag',
+            'title',
+            'viTitle',
+            'levelLabel',
+            'summary',
+            'xpReward',
+            'formulas',
+            'transformerTitle',
+            'transformerHint',
+            'transformerRows',
+            'signalWords',
+            'watchOut',
+            'exercises',
+            'status',
+            'updatedAt'
+          ]);
+        allow delete: if isTeacher() && isValidId(classId) && isValidId(topicId);
       }
 
       match /worksheets/{worksheetId} {

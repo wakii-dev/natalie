@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
+  BookCheck,
   BookOpen,
   Check,
   Copy,
   ExternalLink,
   FileText,
   GraduationCap,
-  Images,
   Layers,
   LayoutGrid,
   Lock,
@@ -47,6 +47,7 @@ import {
 } from '../utils/firestoreSync';
 import { TeacherClassesPanel } from './TeacherClassesPanel';
 import { TeacherCurriculumFlowPanel } from './TeacherCurriculumFlowPanel';
+import { TeacherGrammarPanel } from './TeacherGrammarPanel';
 import { LessonPanelAction, TeacherLessonsPanel } from './TeacherLessonsPanel';
 import { TeacherWorksheetsPanel, WorksheetPanelAction } from './TeacherWorksheetsPanel';
 import { GoogleClassroomHub } from './GoogleClassroomHub';
@@ -57,6 +58,7 @@ type AdminTab =
   | 'classes'
   | 'classroom'
   | 'lessons'
+  | 'grammar'
   | 'worksheets'
   | 'assignments'
   | 'roles'
@@ -94,6 +96,8 @@ interface AdminPageProps {
     classLevel?: 'A' | 'B',
     classId?: string
   ) => void;
+  onOpenGrammar?: (topicId?: string, classId?: string) => void;
+  onGrammarChanged?: (classId?: string) => void;
   onGoHome: () => void;
   classroomEnabled?: boolean;
   onToggleClassroomEnabled?: (enabled: boolean) => Promise<void>;
@@ -129,7 +133,12 @@ const TAB_META: Record<AdminTab, { label: string; title: string; subtitle: strin
   lessons: {
     label: 'Giáo án Lesson',
     title: 'Thư viện Giáo án Lesson theo lớp',
-    subtitle: 'Soạn nội dung giảng dạy, cấu trúc ngữ pháp và danh sách từ vựng trọng tâm từng buổi.',
+    subtitle: 'Soạn nội dung giảng dạy, phần ngữ pháp trọng tâm và danh sách từ vựng từng buổi.',
+  },
+  grammar: {
+    label: 'Ngữ pháp Flyers',
+    title: 'Quản lý Chủ điểm & Bài tập Ngữ pháp Flyers',
+    subtitle: 'Tùy chỉnh công thức, bảng biến hình câu, lỗi hay sai, ẩn/mở chủ điểm và tạo nhanh Worksheet ngữ pháp.',
   },
   worksheets: {
     label: 'Phiếu Worksheet',
@@ -153,7 +162,19 @@ const TAB_META: Record<AdminTab, { label: string; title: string; subtitle: strin
   },
 };
 
-function parseDeckLines(raw: string, deckId: string): VocabItem[] {
+function parseDeckLines(
+  raw: string,
+  deckId: string,
+  existingItems: VocabItem[] = []
+): VocabItem[] {
+  const existingByEn = new Map<string, VocabItem>();
+  for (const item of existingItems) {
+    const key = item.en.trim().toLowerCase();
+    if (key && !existingByEn.has(key)) {
+      existingByEn.set(key, item);
+    }
+  }
+
   return raw
     .split('\n')
     .map((line) => line.trim())
@@ -163,14 +184,17 @@ function parseDeckLines(raw: string, deckId: string): VocabItem[] {
       if (parts.length < 2 || !parts[0] || !parts[1]) {
         return acc;
       }
+      const prev = existingByEn.get(parts[1].toLowerCase());
       acc.push({
-        id: `${deckId}-${index + 1}`,
+        id: prev?.id || `${deckId}-${index + 1}`,
         vi: parts[0],
         en: parts[1],
         pos: parts[2] || undefined,
         ipa: parts[3] || undefined,
         example: parts[4] || undefined,
         exampleVi: parts[5] || undefined,
+        acceptedEn: prev?.acceptedEn,
+        image: prev?.image,
       });
       return acc;
     }, []);
@@ -225,6 +249,8 @@ export function AdminPage({
   onOpenLesson,
   onOpenWorksheet,
   onOpenReview,
+  onOpenGrammar,
+  onGrammarChanged,
   onGoHome,
   classroomEnabled = false,
   onToggleClassroomEnabled,
@@ -256,6 +282,7 @@ export function AdminPage({
   const [dueDate, setDueDate] = useState('');
   const [status, setStatus] = useState<'open' | 'closed'>('open');
   const [rawLines, setRawLines] = useState(SAMPLE_PAIRS);
+  const [sourceVocabItems, setSourceVocabItems] = useState<VocabItem[]>([]);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -281,18 +308,6 @@ export function AdminPage({
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
 
   const activeClass = classes.find((c) => c.id === selectedClassId) || classes[0] || null;
-  const isLegacyBoardReviewClass = useMemo(() => {
-    if (!activeClass) return true;
-    const text = `${activeClass.name} ${activeClass.gradeLevel || ''} ${activeClass.description || ''}`.toLowerCase();
-    return (
-      text.includes('prepare 3') ||
-      text.includes('lớp a') ||
-      text.includes('lớp b') ||
-      text.includes('unit 1') ||
-      text.includes('unit 2') ||
-      text.includes('unit 4')
-    );
-  }, [activeClass]);
 
   const refreshClasses = async () => {
     try {
@@ -354,8 +369,8 @@ export function AdminPage({
   }, [user, role, activeTab, assignmentView, targetClassId]);
 
   const previewItems = useMemo(
-    () => parseDeckLines(rawLines, editingId || 'preview'),
-    [rawLines, editingId]
+    () => parseDeckLines(rawLines, editingId || 'preview', sourceVocabItems),
+    [rawLines, editingId, sourceVocabItems]
   );
 
   const selectedAssignment = useMemo(
@@ -406,6 +421,7 @@ export function AdminPage({
     setRecommendedMode('typing');
     setDueDate('');
     setStatus('open');
+    setSourceVocabItems([]);
     setRawLines(SAMPLE_PAIRS);
     setFormError('');
     setActiveTab('assignments');
@@ -429,6 +445,7 @@ export function AdminPage({
     setRecommendedMode('typing');
     setDueDate('');
     setStatus('open');
+    setSourceVocabItems(lesson && lesson.vocabItems.length > 0 ? lesson.vocabItems : []);
     setRawLines(
       lesson && lesson.vocabItems.length > 0
         ? serializeDeckLines(lesson.vocabItems)
@@ -448,6 +465,7 @@ export function AdminPage({
     setRecommendedMode(assignment.recommendedMode);
     setDueDate(assignment.dueDate);
     setStatus(assignment.status);
+    setSourceVocabItems(assignment.items);
     setRawLines(serializeDeckLines(assignment.items));
     setFormError('');
     setActiveTab('assignments');
@@ -463,6 +481,7 @@ export function AdminPage({
     setRecommendedMode('typing');
     setDueDate('');
     setStatus('open');
+    setSourceVocabItems(deck.items);
     setRawLines(serializeDeckLines(deck.items));
     setFormError('');
     setActiveTab('assignments');
@@ -512,7 +531,7 @@ export function AdminPage({
     }
 
     const assignmentId = editingId || slugifyId(cleanTitle);
-    const items = parseDeckLines(rawLines, assignmentId);
+    const items = parseDeckLines(rawLines, assignmentId, sourceVocabItems);
 
     if (items.length === 0) {
       setFormError('Cần ít nhất 1 cặp từ đúng định dạng: Nghĩa tiếng Việt | English');
@@ -722,6 +741,7 @@ export function AdminPage({
       ? [{ id: 'classroom' as const, label: 'Google Classroom', icon: GraduationCap }]
       : []),
     { id: 'lessons', label: 'Giáo án Lesson', icon: BookOpen },
+    { id: 'grammar', label: 'Ngữ pháp Flyers', icon: BookCheck },
     { id: 'worksheets', label: 'Phiếu Worksheet', icon: FileText },
     { id: 'assignments', label: 'Bài tập Từ vựng', icon: Layers },
     { id: 'roles', label: 'Phân quyền Trợ giảng', icon: ShieldCheck },
@@ -848,16 +868,6 @@ export function AdminPage({
                 <Printer className="w-4 h-4 shrink-0 text-[#1769AA]" />
                 <span>Phiếu Part 1–2 &amp; In A4</span>
               </button>
-              {isLegacyBoardReviewClass && (
-                <button
-                  type="button"
-                  onClick={() => onOpenReview('boards', undefined, activeClass?.id)}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 rounded-lg transition-colors whitespace-nowrap text-left"
-                >
-                  <Images className="w-4 h-4 shrink-0 text-emerald-700" />
-                  <span>Ảnh bảng lớp (19)</span>
-                </button>
-              )}
             </div>
           )}
         </div>
@@ -948,16 +958,6 @@ export function AdminPage({
                   <Printer className="w-3.5 h-3.5" />
                   <span>Phiếu Part 1–2 &amp; In A4</span>
                 </button>
-                {isLegacyBoardReviewClass && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenReview('boards', undefined, activeClass?.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <Images className="w-3.5 h-3.5" />
-                    <span>Ảnh bảng lớp (19)</span>
-                  </button>
-                )}
               </div>
             )}
             <div className="text-right">
@@ -1025,6 +1025,7 @@ export function AdminPage({
               }}
               onEditAssignment={startEditAssignment}
               onOpenReview={onOpenReview}
+              onGoToGrammar={() => setActiveTab('grammar')}
               onPushLessonToClassroom={
                 classroomEnabled
                   ? (lesson) => {
@@ -1081,7 +1082,28 @@ export function AdminPage({
               onOpenLesson={onOpenLesson}
               onCreateWorksheetForLesson={handleJumpCreateWorksheetForLesson}
               onCreateAssignmentForLesson={startAssignmentFromLesson}
+              onGoToGrammar={() => setActiveTab('grammar')}
               onLessonsChanged={() => setFlowRefreshSignal((n) => n + 1)}
+              onGoToClasses={() => setActiveTab('classes')}
+            />
+          )}
+
+          {activeTab === 'grammar' && (
+            <TeacherGrammarPanel
+              user={user}
+              classes={classes}
+              selectedClassId={selectedClassId}
+              onSelectClass={setSelectedClassId}
+              onOpenGrammar={onOpenGrammar}
+              onGrammarChanged={() => {
+                setFlowRefreshSignal((n) => n + 1);
+                onGrammarChanged?.(selectedClassId || activeClass?.id);
+              }}
+              onWorksheetCreatedFromGrammar={(wsId) => {
+                setFlowRefreshSignal((n) => n + 1);
+                setWorksheetPanelAction({ type: 'edit', worksheetId: wsId });
+                setActiveTab('worksheets');
+              }}
               onGoToClasses={() => setActiveTab('classes')}
             />
           )}

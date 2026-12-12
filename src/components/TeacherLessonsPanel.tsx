@@ -2,6 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import { BookOpen, Check, Copy, ExternalLink, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
+import {
+  ClassGrammarTopic,
+  FLYERS_GRAMMAR_TOPICS,
+  applyLessonGrammarTag,
+  buildGrammarNotesMarkdown,
+  extractLessonGrammarTopicId,
+  matchGrammarTopicForLessonText,
+  mergeClassGrammarTopics,
+  stripLessonGrammarTag,
+} from '../data/flyersGrammarData';
 import { STARTER_LESSONS, StarterLessonTemplate } from '../data/flyersStarterCurriculum';
 import { copyToClipboard } from '../utils/clipboard';
 import { buildLessonUrl } from '../utils/deckCodec';
@@ -9,6 +19,7 @@ import {
   ClassLesson,
   Classroom,
   deleteClassLessonFromCloud,
+  loadClassGrammarTopics,
   loadClassLessons,
   saveClassLessonToCloud,
 } from '../utils/firestoreSync';
@@ -27,6 +38,7 @@ interface TeacherLessonsPanelProps {
   onOpenLesson: (lesson: ClassLesson) => void;
   onCreateWorksheetForLesson?: (lesson: ClassLesson) => void;
   onCreateAssignmentForLesson?: (lesson: ClassLesson) => void;
+  onGoToGrammar?: () => void;
   onLessonsChanged?: () => void;
   onGoToClasses: () => void;
 }
@@ -46,7 +58,19 @@ const SAMPLE_VOCAB_LINES = `Phòng khách | living room | n | /ˈlɪvɪŋ ruːm/
 Tủ lạnh | fridge | n | /frɪdʒ/ | The milk is in the fridge. | Sữa ở trong tủ lạnh.
 Ban công | balcony | n | /ˈbælkəni/ | There are flowers on the balcony. | Có hoa ở ngoài ban công.`;
 
-function parseVocabLines(raw: string, prefixId: string): VocabItem[] {
+function parseVocabLines(
+  raw: string,
+  prefixId: string,
+  existingItems: VocabItem[] = []
+): VocabItem[] {
+  const existingByEn = new Map<string, VocabItem>();
+  for (const item of existingItems) {
+    const key = item.en.trim().toLowerCase();
+    if (key && !existingByEn.has(key)) {
+      existingByEn.set(key, item);
+    }
+  }
+
   return raw
     .split('\n')
     .map((line) => line.trim())
@@ -54,14 +78,17 @@ function parseVocabLines(raw: string, prefixId: string): VocabItem[] {
     .reduce<VocabItem[]>((acc, line, index) => {
       const parts = line.split('|').map((p) => p.trim());
       if (parts.length < 2 || !parts[0] || !parts[1]) return acc;
+      const prev = existingByEn.get(parts[1].toLowerCase());
       acc.push({
-        id: `${prefixId}-v-${index + 1}`,
+        id: prev?.id || `${prefixId}-v-${index + 1}`,
         vi: parts[0],
         en: parts[1],
         pos: parts[2] || undefined,
         ipa: parts[3] || undefined,
         example: parts[4] || undefined,
         exampleVi: parts[5] || undefined,
+        acceptedEn: prev?.acceptedEn,
+        image: prev?.image,
       });
       return acc;
     }, []);
@@ -101,11 +128,13 @@ export function TeacherLessonsPanel({
   onOpenLesson,
   onCreateWorksheetForLesson,
   onCreateAssignmentForLesson,
+  onGoToGrammar,
   onLessonsChanged,
   onGoToClasses,
 }: TeacherLessonsPanelProps) {
   const activeClass = classes.find((c) => c.id === selectedClassId) || classes[0] || null;
   const [lessons, setLessons] = useState<ClassLesson[]>([]);
+  const [classGrammarTopics, setClassGrammarTopics] = useState<ClassGrammarTopic[]>([]);
   const [loading, setLoading] = useState(false);
 
   const [mode, setMode] = useState<'list' | 'editor'>('list');
@@ -114,7 +143,9 @@ export function TeacherLessonsPanel({
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
   const [content, setContent] = useState('');
+  const [selectedGrammarTopicId, setSelectedGrammarTopicId] = useState<string>('');
   const [vocabLines, setVocabLines] = useState('');
+  const [editingVocabItems, setEditingVocabItems] = useState<VocabItem[]>([]);
   const [status, setStatus] = useState<'published' | 'draft'>('published');
   const [saving, setSaving] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -122,16 +153,39 @@ export function TeacherLessonsPanel({
   const [formError, setFormError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  const effectiveGrammarTopics = useMemo(
+    () => mergeClassGrammarTopics(FLYERS_GRAMMAR_TOPICS, classGrammarTopics, true),
+    [classGrammarTopics]
+  );
+
+  const resolvedPreviewGrammar = useMemo(() => {
+    if (selectedGrammarTopicId) {
+      const explicit = effectiveGrammarTopics.find((t) => t.id === selectedGrammarTopicId);
+      if (explicit) return explicit;
+    }
+    return matchGrammarTopicForLessonText(
+      `${unitLabel} ${title} ${summary}\n${content}`,
+      effectiveGrammarTopics
+    );
+  }, [selectedGrammarTopicId, effectiveGrammarTopics, unitLabel, title, summary, content]);
+
   const previewVocab = useMemo(
-    () => parseVocabLines(vocabLines, editingId || 'preview'),
-    [vocabLines, editingId]
+    () => parseVocabLines(vocabLines, editingId || 'preview', editingVocabItems),
+    [vocabLines, editingId, editingVocabItems]
   );
 
   const refreshLessons = async (classId: string) => {
     setLoading(true);
     try {
-      const list = await loadClassLessons(classId, true);
+      const [list, grammarRes] = await Promise.all([
+        loadClassLessons(classId, true),
+        loadClassGrammarTopics(classId, true).catch(() => ({
+          topics: [] as ClassGrammarTopic[],
+          fromLocalFallback: false,
+        })),
+      ]);
       setLessons(list);
+      setClassGrammarTopics(grammarRes.topics);
     } catch (err) {
       console.error(err);
       setLessons([]);
@@ -146,6 +200,7 @@ export function TeacherLessonsPanel({
       void refreshLessons(activeClass.id);
     } else {
       setLessons([]);
+      setClassGrammarTopics([]);
     }
   }, [activeClass?.id]);
 
@@ -177,7 +232,9 @@ export function TeacherLessonsPanel({
     setUnitLabel(tpl.unitLabel);
     setTitle(tpl.title);
     setSummary(tpl.summary);
-    setContent(tpl.content);
+    setContent(stripLessonGrammarTag(tpl.content));
+    setSelectedGrammarTopicId(extractLessonGrammarTopicId(tpl.content) || '');
+    setEditingVocabItems(tpl.vocabItems);
     setVocabLines(serializeVocabLines(tpl.vocabItems));
     setStatus('published');
     setFormError('');
@@ -202,6 +259,7 @@ export function TeacherLessonsPanel({
         });
       }
       await refreshLessons(activeClass.id);
+      onLessonsChanged?.();
       setSeedMessage(
         `Đã tạo và đăng ${STARTER_LESSONS.length} bài học chuẩn Prepare 3 cho lớp ${activeClass.name}.`
       );
@@ -219,6 +277,8 @@ export function TeacherLessonsPanel({
     setTitle('');
     setSummary('');
     setContent(SAMPLE_LESSON_CONTENT);
+    setSelectedGrammarTopicId('');
+    setEditingVocabItems([]);
     setVocabLines(SAMPLE_VOCAB_LINES);
     setStatus('published');
     setFormError('');
@@ -230,11 +290,23 @@ export function TeacherLessonsPanel({
     setUnitLabel(lesson.unitLabel);
     setTitle(lesson.title);
     setSummary(lesson.summary);
-    setContent(lesson.content);
+    setContent(stripLessonGrammarTag(lesson.content));
+    setSelectedGrammarTopicId(extractLessonGrammarTopicId(lesson.content) || '');
+    setEditingVocabItems(lesson.vocabItems);
     setVocabLines(serializeVocabLines(lesson.vocabItems));
     setStatus(lesson.status);
     setFormError('');
     setMode('editor');
+  };
+
+  const handleInsertGrammarIntoContent = () => {
+    const snippet = buildGrammarNotesMarkdown(resolvedPreviewGrammar);
+    setContent((prev) => {
+      const cleanPrev = prev.trim();
+      if (!cleanPrev) return snippet;
+      if (cleanPrev.includes(resolvedPreviewGrammar.viTitle)) return prev;
+      return `${cleanPrev}\n\n${snippet}`;
+    });
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -246,7 +318,8 @@ export function TeacherLessonsPanel({
     }
 
     const lessonId = editingId || makeLessonSlug(title.trim());
-    const vocabItems = parseVocabLines(vocabLines, lessonId);
+    const vocabItems = parseVocabLines(vocabLines, lessonId, editingVocabItems);
+    const taggedContent = applyLessonGrammarTag(content.trim(), selectedGrammarTopicId);
     setSaving(true);
     setFormError('');
     try {
@@ -256,7 +329,7 @@ export function TeacherLessonsPanel({
         unitLabel: unitLabel.trim(),
         title: title.trim(),
         summary: summary.trim(),
-        content: content.trim(),
+        content: taggedContent,
         vocabItems,
         status,
       });
@@ -424,6 +497,16 @@ export function TeacherLessonsPanel({
                       <div className="min-w-0">
                         <p className="text-xs text-slate-500">
                           {lesson.unitLabel || 'Bài học'} · {lesson.vocabItems.length} từ trọng tâm ·{' '}
+                          <span className="font-semibold text-[#1769AA]">
+                            Ngữ pháp:{' '}
+                            {
+                              matchGrammarTopicForLessonText(
+                                `${lesson.unitLabel || ''} ${lesson.title} ${lesson.summary || ''}\n${lesson.content}`,
+                                effectiveGrammarTopics
+                              ).viTitle
+                            }
+                          </span>{' '}
+                          ·{' '}
                           <button
                             type="button"
                             onClick={() => void handleTogglePublish(lesson)}
@@ -614,6 +697,75 @@ export function TeacherLessonsPanel({
                 onChange={(e) => setContent(e.target.value)}
                 className="mt-1 w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none leading-relaxed"
               />
+            </div>
+
+            {/* Dedicated Grammar Section inside Lesson Editor */}
+            <div className="bg-[#F5F9FF] border border-[#1769AA]/20 rounded-xl p-4 sm:p-5 space-y-3.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Phần Ngữ pháp hiển thị trong Lesson này
+                  </h3>
+                  <p className="text-xs text-slate-600">
+                    Mỗi Lesson đều có riêng 1 mục Công thức &amp; Luyện tập Ngữ pháp cho học sinh ôn ngay trong bài.
+                  </p>
+                </div>
+                {onGoToGrammar && (
+                  <button
+                    type="button"
+                    onClick={onGoToGrammar}
+                    className="text-xs font-semibold text-[#1769AA] hover:underline self-start sm:self-auto whitespace-nowrap"
+                  >
+                    Quản lý / Sửa chủ điểm Ngữ pháp →
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                <div className="flex-1">
+                  <label htmlFor="les-grammar-topic" className="block text-xs font-medium text-slate-700">
+                    Chủ điểm Ngữ pháp đính kèm
+                  </label>
+                  <select
+                    id="les-grammar-topic"
+                    value={selectedGrammarTopicId}
+                    onChange={(e) => setSelectedGrammarTopicId(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                  >
+                    <option value="">
+                      Tự động gợi ý theo tên bài ({resolvedPreviewGrammar.viTitle})
+                    </option>
+                    {effectiveGrammarTopics.map((topic) => (
+                      <option key={topic.id} value={topic.id}>
+                        #{String(topic.order).padStart(2, '0')} · {topic.viTitle}
+                        {topic.status === 'draft' ? ' (Đang ẩn)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleInsertGrammarIntoContent}
+                  className="px-3.5 py-2 text-xs font-semibold text-[#1769AA] bg-white border border-[#1769AA]/30 hover:bg-[#1769AA]/5 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  + Chèn công thức vào bài giảng
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                {resolvedPreviewGrammar.formulas.slice(0, 3).map((card, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-white border border-slate-200 rounded-lg p-3 space-y-1 text-xs"
+                  >
+                    <p className="font-bold text-[#1769AA]">{card.label}</p>
+                    <p className="font-mono text-[11px] text-slate-900">{card.pattern}</p>
+                    {card.exampleEn && (
+                      <p className="text-[11px] text-slate-600 italic">{card.exampleEn}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
 
             <div>

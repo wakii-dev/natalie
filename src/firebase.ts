@@ -13,16 +13,16 @@ import firebaseAppletConfig from '../firebase-applet-config.json';
 const rawAppletConfig = firebaseAppletConfig as Record<string, string | undefined>;
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || rawAppletConfig.apiKey || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || rawAppletConfig.authDomain || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || rawAppletConfig.projectId || '',
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || rawAppletConfig.apiKey || '',
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || rawAppletConfig.authDomain || '',
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || rawAppletConfig.projectId || '',
   storageBucket:
-    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || rawAppletConfig.storageBucket || '',
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || rawAppletConfig.storageBucket || '',
   messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || rawAppletConfig.messagingSenderId || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || rawAppletConfig.appId || '',
+    process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || rawAppletConfig.messagingSenderId || '',
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || rawAppletConfig.appId || '',
   firestoreDatabaseId:
-    import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
+    process.env.NEXT_PUBLIC_FIREBASE_FIRESTORE_DATABASE_ID ||
     rawAppletConfig.firestoreDatabaseId ||
     '',
 };

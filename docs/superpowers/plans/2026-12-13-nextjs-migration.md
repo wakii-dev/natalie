@@ -206,8 +206,8 @@ git commit -m "feat: migrate build from Vite SPA to Next.js App Router"
 > cc-driver "In this repo, port the two Express endpoints from server.ts to Next.js App Router Route Handlers. Create app/api/health/route.ts exporting GET returning { ok: true, hasGeminiKey: Boolean(process.env.GEMINI_API_KEY?.trim()) }. Create app/api/assistant/chat/route.ts exporting async function POST(req: Request). Copy ALL logic from server.ts UNCHANGED: the VALID_EMOTIONS / VALID_ACTIONS / VALID_NAV_TARGETS sets, sanitizeText, extractGeminiErrorInfo, the AssistantChatRequestBody/AssistantContextPayload/ChatHistoryTurn interfaces, context assembly, the full Vietnamese systemInstruction, the responseSchema with all 7 required fields, the retry loop (1 retry on 429/503/500/fetch with 450ms delay), the response shaping with every clamp (emotion fallback 'talk', action fallback = emotion, moodDelta clamped to ±25, suggestedAction whitelist, suggestedActionLabel only when not none), and the error mapping. Preserve model string 'gemini-4-hydrogen' and every error code and status. Transform Express to Web APIs: parse body with await req.json(); preserve server.ts's 64kb body-size guard exactly as it exists there (JSON.stringify(body).length > 64 * 1024 → same 413 status and response body server.ts produces — do NOT invent a new error code); use Response.json() for all responses including errors. Do not modify any other file. Verify: npx tsc --noEmit passes, npm run build passes, and with GEMINI_API_KEY unset, curl -s -X POST localhost:3000/api/assistant/chat -H 'Content-Type: application/json' -d '{\"message\":\"hi\"}' returns {\"code\":\"MISSING_API_KEY\"} with status 503, while curl -s localhost:3000/api/health works. Commit as 'feat(api): port assistant chat and health endpoints to Next.js route handlers'." --workdir /Users/hoivu/orca/natalie --provider claude
 > ```
 
-- [ ] **Step 1: Run the cc-driver command above**
-- [ ] **Step 2: Independent verification (solver runs this, do not trust the agent's claim)**
+- [x] **Step 1: Run the cc-driver command above** — done (commit ea41fe4; server.ts recovered by cc-driver from `b613e43^:server.ts`)
+- [x] **Step 2: Independent verification (solver runs this, do not trust the agent's claim)** — lint + build pass; curls: health `{"ok":true,"hasGeminiKey":false}`, chat POST → 503 MISSING_API_KEY; section-by-section diff vs `b613e43^:server.ts` confirmed faithful (sets, sanitize, error map, context, systemInstruction, schema 7 fields, retry 450ms, all clamps, model string)
 
 ```bash
 npm run lint && npm run build
@@ -221,7 +221,7 @@ curl -s -o /dev/null -w '%{http_code}' -X POST localhost:3000/api/assistant/chat
 ```
 Expected: `503` (MISSING_API_KEY path) without a local key. Diff the route file against `git show HEAD~1:server.ts` section by section to confirm the port is faithful (prompt text, schema, clamps, retry).
 
-- [ ] **Step 3: Commit (if cc-driver did not already commit)**
+- [x] **Step 3: Commit (if cc-driver did not already commit)** — cc-driver committed ea41fe4
 
 ```bash
 git add app/api

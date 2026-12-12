@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Shuffle, Volume2, VolumeX } from 'lucide-react';
 import { DEFAULT_DECKS, VocabDeck, VocabItem } from './data/flyersDecks';
 import { Header, PracticeMode } from './components/Header';
 import { Direction, TypingQuiz } from './components/TypingQuiz';
 import { MultipleChoiceQuiz } from './components/MultipleChoiceQuiz';
 import { FlashcardDeck } from './components/FlashcardDeck';
 import { WordBankView } from './components/WordBankView';
+import { VocabVideoPlayer } from './components/VocabVideoPlayer';
+import { GameHub } from './components/GameHub';
 import { ControlSidebar } from './components/ControlSidebar';
 import { AdminPage } from './components/AdminPage';
 import {
@@ -12,6 +15,7 @@ import {
   buildAdminUrl,
   buildDeckUrl,
   decodeDeckPayload,
+  getBasePath,
   readAppRoute,
 } from './utils/deckCodec';
 
@@ -247,7 +251,7 @@ export default function App() {
         <Header
           mode={mode}
           onModeChange={setMode}
-          onRestart={() => navigateTo('/')}
+          onRestart={() => navigateTo(getBasePath())}
         />
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
           <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
@@ -260,7 +264,7 @@ export default function App() {
             <div className="mt-6 flex items-center justify-center gap-3">
               <button
                 type="button"
-                onClick={() => navigateTo('/')}
+                onClick={() => navigateTo(getBasePath())}
                 className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
               >
                 Về bộ từ mặc định
@@ -287,16 +291,72 @@ export default function App() {
         onRestart={() => resetSession(null)}
       />
 
-      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <main className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-3.5 sm:py-8">
+        <div className="lg:hidden mb-3 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-slate-900 truncate">{activeDeck.title}</p>
+            <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+              Điểm <span className="font-semibold text-[#1769AA]">{score}</span> · Chuỗi{' '}
+              <span className="font-semibold text-slate-800">{streak}</span>
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setDirection(direction === 'vi-to-en' ? 'en-to-vi' : 'vi-to-en');
+                resetSession(sessionItems);
+              }}
+              title="Đổi chiều luyện tập"
+              className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+            >
+              {direction === 'vi-to-en' ? 'Việt → Anh' : 'Anh → Việt'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShuffled((prev) => !prev);
+                resetSession(null);
+              }}
+              title={shuffled ? 'Đang xáo trộn từ' : 'Xáo trộn thứ tự từ'}
+              aria-label="Xáo trộn thứ tự từ"
+              aria-pressed={shuffled}
+              className={`p-1.5 rounded-lg border transition-colors ${
+                shuffled
+                  ? 'bg-[#1769AA]/10 border-[#1769AA]/30 text-[#1769AA]'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Shuffle className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setAutoSpeak((prev) => !prev)}
+              title={autoSpeak ? 'Tự động đọc phát âm: Bật' : 'Tự động đọc phát âm: Tắt'}
+              aria-label="Tự động đọc phát âm"
+              aria-pressed={autoSpeak}
+              className={`p-1.5 rounded-lg border transition-colors ${
+                autoSpeak
+                  ? 'bg-[#1769AA]/10 border-[#1769AA]/30 text-[#1769AA]'
+                  : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+              }`}
+            >
+              {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
           <div className="lg:col-span-8 min-w-0">
-            {mode === 'typing' && (
+            {(mode === 'typing' || mode === 'dictation') && (
               <TypingQuiz
                 items={orderedItems}
                 deckTitle={activeDeck.title}
                 currentIndex={currentIndex}
                 direction={direction}
                 autoSpeak={autoSpeak}
+                dictationMode={mode === 'dictation'}
                 score={score}
                 answeredIds={answeredIds}
                 onIndexChange={setCurrentIndex}
@@ -342,6 +402,22 @@ export default function App() {
                 masteryMap={masteryMap}
                 onToggleMastery={handleToggleMastery}
                 onPracticeWord={handlePracticeWordFromBank}
+              />
+            )}
+
+            {mode === 'video' && (
+              <VocabVideoPlayer
+                items={orderedItems}
+                deckTitle={activeDeck.title}
+                currentIndex={currentIndex}
+                onIndexChange={setCurrentIndex}
+              />
+            )}
+
+            {mode === 'game' && (
+              <GameHub
+                items={activeDeck.items}
+                deckTitle={activeDeck.title}
               />
             )}
           </div>

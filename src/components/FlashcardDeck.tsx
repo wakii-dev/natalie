@@ -3,6 +3,7 @@ import { Check, ChevronLeft, ChevronRight, RotateCw, Volume2, X } from 'lucide-r
 import { VocabItem } from '../data/flyersDecks';
 import { speakEnglish } from '../utils/speech';
 import { Direction } from './TypingQuiz';
+import { ExampleSentence } from './ExampleSentence';
 
 interface FlashcardDeckProps {
   items: VocabItem[];
@@ -80,8 +81,8 @@ export function FlashcardDeck({
   };
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
-      <div className="flex items-center justify-between gap-4">
+    <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8">
+      <div className="flex items-center justify-between gap-2.5 sm:gap-4">
         <div className="text-xs sm:text-sm text-slate-500 flex items-center gap-2">
           <span className="font-semibold text-slate-700 tabular-nums">
             Thẻ {safeIndex + 1}/{items.length}
@@ -118,7 +119,7 @@ export function FlashcardDeck({
             toggleFlip();
           }
         }}
-        className={`mt-6 min-h-[260px] flex flex-col items-center justify-center p-8 rounded-xl border transition-colors text-center select-none ${
+        className={`mt-4 sm:mt-6 min-h-[210px] sm:min-h-[260px] flex flex-col items-center justify-center p-5 sm:p-8 rounded-xl border transition-colors text-center select-none ${
           flipped
             ? 'bg-slate-50 border-[#1769AA]/40'
             : 'bg-white border-slate-200 hover:border-slate-300'
@@ -134,64 +135,75 @@ export function FlashcardDeck({
             : 'Tiếng Anh (nhấn để lật)'}
         </p>
 
-        <h2 className="mt-3 text-3xl sm:text-4xl font-bold text-slate-900 [text-wrap:balance]">
+        <h2 className="mt-3 text-2xl sm:text-4xl font-bold text-slate-900 [text-wrap:balance]">
           {flipped ? backText : frontText}
         </h2>
 
+        {currentItem.image && (direction === 'vi-to-en' || flipped) && (
+          <img
+            src={currentItem.image}
+            alt={currentItem.vi}
+            className="mt-3.5 w-28 h-28 sm:w-36 sm:h-36 object-contain rounded-xl border border-slate-200 bg-white p-1.5"
+          />
+        )}
+
         {flipped && currentItem.ipa && (
-          <p className="mt-2 text-sm font-mono text-[#1769AA]">{currentItem.ipa}</p>
+          <p className="mt-2.5 text-sm font-mono text-[#1769AA]">{currentItem.ipa}</p>
         )}
 
-        {flipped && currentItem.example && (
-          <p className="mt-4 max-w-md text-sm text-slate-600">{currentItem.example}</p>
+        {flipped && (
+          <ExampleSentence
+            item={currentItem}
+            centered
+            className="mt-4 max-w-md text-slate-600"
+          />
         )}
 
-        <div className="mt-6 inline-flex items-center gap-1.5 text-xs text-slate-400">
+        <div className="mt-5 sm:mt-6 inline-flex items-center gap-1.5 text-xs text-slate-400">
           <RotateCw className="w-3.5 h-3.5" />
-          <span>Nhấn thẻ hoặc phím Space để lật</span>
+          <span className="sm:hidden">Nhấn vào thẻ để lật</span>
+          <span className="hidden sm:inline">Nhấn thẻ hoặc phím Space để lật</span>
         </div>
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-4 sm:mt-6 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-between gap-2 sm:gap-3">
         <button
           type="button"
           onClick={() => onIndexChange((safeIndex - 1 + items.length) % items.length)}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          className="order-3 sm:order-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
           <ChevronLeft className="w-4 h-4" />
           Thẻ trước
         </button>
 
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              onMarkMastery(currentItem.id, false);
-              onIndexChange((safeIndex + 1) % items.length);
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            <X className="w-4 h-4" />
-            Cần ôn lại
-          </button>
+        <button
+          type="button"
+          onClick={() => {
+            onMarkMastery(currentItem.id, false);
+            onIndexChange((safeIndex + 1) % items.length);
+          }}
+          className="order-1 sm:order-2 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+        >
+          <X className="w-4 h-4" />
+          Cần ôn lại
+        </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              onMarkMastery(currentItem.id, true);
-              onIndexChange((safeIndex + 1) % items.length);
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            <Check className="w-4 h-4" />
-            Đã thuộc
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            onMarkMastery(currentItem.id, true);
+            onIndexChange((safeIndex + 1) % items.length);
+          }}
+          className="order-2 sm:order-3 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+        >
+          <Check className="w-4 h-4" />
+          Đã thuộc
+        </button>
 
         <button
           type="button"
           onClick={() => onIndexChange((safeIndex + 1) % items.length)}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          className="order-4 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
           Thẻ tiếp
           <ChevronRight className="w-4 h-4" />

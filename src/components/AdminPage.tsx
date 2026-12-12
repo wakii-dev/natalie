@@ -11,8 +11,7 @@ interface AdminPageProps {
   onOpenDeckLink: (deck: VocabDeck) => void;
 }
 
-const SAMPLE_PAIRS = `Nghĩa tiếng Việt | English
-ví dụ: Phòng khách | living room
+const SAMPLE_PAIRS = `Phòng khách | living room | n | /ˈlɪvɪŋ ruːm/ | My family watches TV in the living room. | Gia đình tôi xem TV trong phòng khách.
 Ban công | balcony
 Tủ lạnh | fridge`;
 
@@ -33,6 +32,7 @@ function parseDeckLines(raw: string, deckId: string): VocabItem[] {
         pos: parts[2] || undefined,
         ipa: parts[3] || undefined,
         example: parts[4] || undefined,
+        exampleVi: parts[5] || undefined,
       });
       return acc;
     }, []);
@@ -42,14 +42,17 @@ function serializeDeckLines(items: VocabItem[]): string {
   return items
     .map((item) => {
       const cols = [item.vi, item.en];
-      if (item.pos || item.ipa || item.example) {
+      if (item.pos || item.ipa || item.example || item.exampleVi) {
         cols.push(item.pos || '');
       }
-      if (item.ipa || item.example) {
+      if (item.ipa || item.example || item.exampleVi) {
         cols.push(item.ipa || '');
       }
-      if (item.example) {
-        cols.push(item.example);
+      if (item.example || item.exampleVi) {
+        cols.push(item.example || '');
+      }
+      if (item.exampleVi) {
+        cols.push(item.exampleVi);
       }
       return cols.join(' | ');
     })
@@ -78,9 +81,7 @@ export function AdminPage({
   const [editingDeckId, setEditingDeckId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
-  const [rawLines, setRawLines] = useState(
-    'Phòng khách | living room\nBan công | balcony\nTủ lạnh | fridge'
-  );
+  const [rawLines, setRawLines] = useState(SAMPLE_PAIRS);
   const [formError, setFormError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [lastSavedDeck, setLastSavedDeck] = useState<VocabDeck | null>(null);
@@ -122,7 +123,7 @@ export function AdminPage({
     setEditingDeckId(null);
     setTitle('');
     setSubtitle('');
-    setRawLines('Phòng khách | living room\nBan công | balcony\nTủ lạnh | fridge');
+    setRawLines(SAMPLE_PAIRS);
     setFormError('');
     setLastSavedDeck(null);
     setActiveTab('editor');
@@ -494,8 +495,9 @@ export function AdminPage({
                   placeholder={SAMPLE_PAIRS}
                   className="mt-1.5 w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
                 />
-                <p className="mt-1.5 text-xs text-slate-500">
-                  Định dạng: <code className="font-mono">Nghĩa tiếng Việt | English</code> (có thể thêm <code className="font-mono">| từ loại | IPA | câu ví dụ</code>).
+                <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
+                  Định dạng: <code className="font-mono">Nghĩa tiếng Việt | English</code> (có thể thêm{' '}
+                  <code className="font-mono">| từ loại | IPA | câu ví dụ | nghĩa câu ví dụ</code>).
                 </p>
               </div>
 
@@ -543,8 +545,25 @@ export function AdminPage({
                           {idx + 1}.
                         </span>
                         <div className="min-w-0">
-                          <p className="font-semibold text-slate-900 truncate">{item.en}</p>
+                          <div className="flex items-baseline gap-2 flex-wrap">
+                            <p className="font-semibold text-slate-900">{item.en}</p>
+                            {item.ipa && (
+                              <span className="font-mono text-[11px] text-slate-500">
+                                {item.ipa}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-slate-600">{item.vi}</p>
+                          {item.example && (
+                            <p className="mt-1 text-[11px] text-slate-500">
+                              {item.example}
+                            </p>
+                          )}
+                          {item.exampleVi && (
+                            <p className="text-[11px] text-slate-400">
+                              {item.exampleVi}
+                            </p>
+                          )}
                         </div>
                       </div>
                       {item.pos && (

@@ -1,3 +1,5 @@
+import { LOOK1_IMAGES } from './look1Images';
+
 export interface VocabItem {
   id: string;
   vi: string;
@@ -6,6 +8,8 @@ export interface VocabItem {
   pos?: string;
   ipa?: string;
   example?: string;
+  exampleVi?: string;
+  image?: string;
 }
 
 export interface VocabDeck {
@@ -24,6 +28,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'phr',
     ipa: '/taɪps əv ˈhaʊzɪz/',
     example: 'We learned about different types of houses around the world.',
+    exampleVi: 'Chúng tôi đã học về các loại nhà ở khác nhau trên khắp thế giới.',
   },
   {
     id: 'mp-2',
@@ -32,6 +37,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'adj',
     ipa: '/ˈmɒdən/',
     example: 'They live in a bright, modern apartment.',
+    exampleVi: 'Họ sống trong một căn hộ hiện đại và sáng sủa.',
   },
   {
     id: 'mp-3',
@@ -40,6 +46,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈmɒdən haʊs/',
     example: 'A modern house often has large glass windows.',
+    exampleVi: 'Một ngôi nhà hiện đại thường có những ô cửa kính lớn.',
   },
   {
     id: 'mp-4',
@@ -49,6 +56,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈkɒtɪdʒ haʊs/',
     example: 'My grandparents have a cosy cottage house in the countryside.',
+    exampleVi: 'Ông bà tôi có một ngôi nhà nhỏ ấm cúng ở vùng quê.',
   },
   {
     id: 'mp-5',
@@ -57,6 +65,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈbʌŋɡələʊ/',
     example: 'A bungalow has no stairs because all rooms are on one floor.',
+    exampleVi: 'Nhà 1 tầng không có cầu thang vì tất cả các phòng đều nằm trên một tầng.',
   },
   {
     id: 'mp-6',
@@ -65,6 +74,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈwʊdən haʊs/',
     example: 'We stayed in a warm wooden house near the forest.',
+    exampleVi: 'Chúng tôi đã ở trong một ngôi nhà gỗ ấm áp gần khu rừng.',
   },
   {
     id: 'mp-7',
@@ -73,6 +83,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈməʊbaɪl haʊs/',
     example: 'A mobile house can be moved from place to place.',
+    exampleVi: 'Một ngôi nhà di động có thể được di chuyển từ nơi này sang nơi khác.',
   },
   {
     id: 'mp-8',
@@ -81,6 +92,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ʌnˈjuːʒuəl haʊs/',
     example: 'That upside-down building is an unusual house.',
+    exampleVi: 'Tòa nhà lộn ngược đó là một ngôi nhà khác thường.',
   },
   {
     id: 'mp-9',
@@ -89,6 +101,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'adj',
     ipa: '/ˈnɔːməl/',
     example: 'From the street, it looks like a normal family home.',
+    exampleVi: 'Nhìn từ ngoài đường, nó trông giống một ngôi nhà gia đình bình thường.',
   },
   {
     id: 'mp-10',
@@ -97,6 +110,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'adj',
     ipa: '/ˈjuːʒuəl/',
     example: 'We met at our usual table by the window.',
+    exampleVi: 'Chúng tôi gặp nhau ở chiếc bàn quen thuộc bên cạnh cửa sổ.',
   },
   {
     id: 'mp-11',
@@ -105,6 +119,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈvɪlə/',
     example: 'They rented a sunny villa with a swimming pool.',
+    exampleVi: 'Họ đã thuê một căn biệt thự đầy nắng có hồ bơi.',
   },
   {
     id: 'mp-12',
@@ -113,6 +128,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈfɑːmhaʊs/',
     example: 'The old stone farmhouse stands next to the barn.',
+    exampleVi: 'Ngôi nhà nông trại bằng đá cũ nằm cạnh nhà kho.',
   },
   {
     id: 'mp-13',
@@ -121,6 +137,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈpenthaʊs/',
     example: 'You can see the whole city from that top-floor penthouse.',
+    exampleVi: 'Bạn có thể nhìn thấy toàn thành phố từ căn hộ cao cấp trên tầng thượng đó.',
   },
   {
     id: 'mp-14',
@@ -129,6 +146,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/dɪˈtætʃt haʊs/',
     example: 'A detached house does not touch any other house.',
+    exampleVi: 'Một ngôi nhà riêng biệt không chạm vào bất kỳ ngôi nhà nào khác.',
   },
   {
     id: 'mp-15',
@@ -138,6 +156,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˌsemi dɪˈtætʃt haʊs/',
     example: 'Our semi-detached house shares one wall with our neighbour.',
+    exampleVi: 'Ngôi nhà liền kề một bên của chúng tôi chung một bức tường với nhà hàng xóm.',
   },
   {
     id: 'mp-16',
@@ -146,6 +165,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈterəst haʊs/',
     example: 'Many families in London live in a terraced house.',
+    exampleVi: 'Nhiều gia đình ở Luân Đôn sống trong một ngôi nhà liền kề thành dãy.',
   },
   {
     id: 'mp-17',
@@ -154,6 +174,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈhɔːlweɪ/',
     example: 'Please leave your wet shoes in the hallway.',
+    exampleVi: 'Vui lòng để giày ướt của bạn ở ngoài hành lang.',
   },
   {
     id: 'mp-18',
@@ -162,6 +183,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈentrəns/',
     example: 'Let us wait near the main entrance.',
+    exampleVi: 'Hãy đợi ở gần lối vào chính nhé.',
   },
   {
     id: 'mp-19',
@@ -170,6 +192,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈeksɪt/',
     example: 'Follow the green sign to find the exit.',
+    exampleVi: 'Hãy đi theo biển chỉ dẫn màu xanh để tìm lối ra.',
   },
   {
     id: 'mp-20',
@@ -178,6 +201,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/steəz/',
     example: 'Walk carefully when you go down the stairs.',
+    exampleVi: 'Hãy bước đi cẩn thận khi bạn đi xuống cầu thang.',
   },
   {
     id: 'mp-21',
@@ -186,6 +210,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈɡraʊnd flɔː(r)/',
     example: 'The kitchen and living room are on the ground floor.',
+    exampleVi: 'Phòng bếp và phòng khách nằm ở tầng trệt.',
   },
   {
     id: 'mp-22',
@@ -194,6 +219,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈsteəkeɪs/',
     example: 'There is a wide wooden staircase in the hall.',
+    exampleVi: 'Có một chiếc cầu thang bộ bằng gỗ rộng ở sảnh.',
   },
   {
     id: 'mp-23',
@@ -202,6 +228,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈætɪk/',
     example: 'We keep old toys and suitcases in the attic.',
+    exampleVi: 'Chúng tôi cất đồ chơi cũ và va li ở trên gác mái.',
   },
   {
     id: 'mp-24',
@@ -210,6 +237,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈsiːlɪŋ/',
     example: 'The bedroom ceiling is painted sky blue.',
+    exampleVi: 'Trần nhà phòng ngủ được sơn màu xanh da trời.',
   },
   {
     id: 'mp-25',
@@ -218,6 +246,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/fens/',
     example: 'We painted the garden fence white last weekend.',
+    exampleVi: 'Cuối tuần trước chúng tôi đã sơn hàng rào vườn màu trắng.',
   },
   {
     id: 'mp-26',
@@ -226,6 +255,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈtʃɪmni/',
     example: 'Smoke rose gently from the brick chimney.',
+    exampleVi: 'Khói bay lên nhẹ nhàng từ chiếc ống khói bằng gạch.',
   },
   {
     id: 'mp-27',
@@ -234,6 +264,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈsiːlɪŋ laɪt/',
     example: 'Turn on the ceiling light so we can read clearly.',
+    exampleVi: 'Hãy bật đèn trần lên để chúng ta có thể đọc rõ.',
   },
   {
     id: 'mp-28',
@@ -242,6 +273,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈwʊdən flɔː(r)/',
     example: 'The living room has a polished wooden floor.',
+    exampleVi: 'Phòng khách có một mặt sàn gỗ được đánh bóng.',
   },
   {
     id: 'mp-29',
@@ -250,6 +282,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈkɜːtən/',
     example: 'Draw the curtain to keep out the bright sun.',
+    exampleVi: 'Hãy kéo rèm cửa lại để che bớt ánh nắng chói chang.',
   },
   {
     id: 'mp-30',
@@ -258,6 +291,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈkɑːpɪt/',
     example: 'A soft blue carpet covers the bedroom floor.',
+    exampleVi: 'Một tấm thảm màu xanh mềm mại phủ kín sàn phòng ngủ.',
   },
   {
     id: 'mp-31',
@@ -267,6 +301,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/rʌɡ/ · /mæt/',
     example: 'Put a warm rug in front of the sofa.',
+    exampleVi: 'Hãy trải một tấm thảm nhỏ ấm áp ở phía trước ghế sô pha.',
   },
   {
     id: 'mp-32',
@@ -276,6 +311,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈwɔːdrəʊb/ · /ˈklɑːzɪt/',
     example: 'Hang your winter coat inside the wardrobe.',
+    exampleVi: 'Hãy treo áo khoác mùa đông của bạn vào trong tủ quần áo.',
   },
   {
     id: 'mp-33',
@@ -284,6 +320,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈkɒfi ˌteɪbl/',
     example: 'There are two magazines on the coffee table.',
+    exampleVi: 'Có hai quyển tạp chí đặt trên bàn trà.',
   },
   {
     id: 'mp-34',
@@ -293,6 +330,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/bɑːθ/ · /ˈbɑːθtʌb/',
     example: 'The bathroom has both a shower and a bathtub.',
+    exampleVi: 'Phòng tắm có cả vòi hoa sen và bồn tắm.',
   },
   {
     id: 'mp-35',
@@ -301,6 +339,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈwɒʃɪŋ məˈʃiːn/',
     example: 'Put the dirty shirts into the washing machine.',
+    exampleVi: 'Hãy bỏ những chiếc áo bẩn vào trong máy giặt.',
   },
   {
     id: 'mp-36',
@@ -309,6 +348,7 @@ export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈdɪʃwɒʃə(r)/',
     example: 'After dinner, we load the plates into the dishwasher.',
+    exampleVi: 'Sau bữa tối, chúng tôi xếp đĩa vào trong máy rửa bát.',
   },
 ];
 
@@ -320,6 +360,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'v',
     ipa: '/lʊk ˈsɪmələ tuː/',
     example: 'Your new backpack looks similar to mine.',
+    exampleVi: 'Chiếc ba lô mới của bạn trông giống với chiếc của tôi.',
   },
   {
     id: 'mp2-2',
@@ -328,6 +369,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'v',
     ipa: '/lʊk laɪk/',
     example: 'That building looks like a giant football.',
+    exampleVi: 'Tòa nhà đó trông giống như một quả bóng đá khổng lồ.',
   },
   {
     id: 'mp2-3',
@@ -336,6 +378,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'phr',
     ipa: '/frɒm ði ˈaʊtsaɪd/',
     example: 'From the outside, the house looks quite small.',
+    exampleVi: 'Nhìn từ bên ngoài, ngôi nhà trông khá nhỏ.',
   },
   {
     id: 'mp2-4',
@@ -344,6 +387,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'phr',
     ipa: '/ɒn ði ˈɪnsaɪd/',
     example: 'On the inside, the room is bright and modern.',
+    exampleVi: 'Ở bên trong, căn phòng rất sáng sủa và hiện đại.',
   },
   {
     id: 'mp2-5',
@@ -352,6 +396,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'adj',
     ipa: '/ˈdɪfrənt/',
     example: 'Our house looks different from the other houses.',
+    exampleVi: 'Ngôi nhà của chúng tôi trông khác với những ngôi nhà khác.',
   },
   {
     id: 'mp2-6',
@@ -360,6 +405,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/aɪˈdɪə/',
     example: 'Building a treehouse is a brilliant idea.',
+    exampleVi: 'Xây một ngôi nhà trên cây là một ý tưởng tuyệt vời.',
   },
   {
     id: 'mp2-7',
@@ -369,6 +415,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ə piːs əv/',
     example: 'Can you pass me a piece of paper?',
+    exampleVi: 'Bạn có thể đưa giúp tôi một tờ giấy được không?',
   },
   {
     id: 'mp2-8',
@@ -377,6 +424,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/ˈfɜːnɪtʃə(r)/',
     example: 'They bought wooden furniture for the living room.',
+    exampleVi: 'Họ đã mua đồ nội thất bằng gỗ cho phòng khách.',
   },
   {
     id: 'mp2-9',
@@ -385,6 +433,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'det',
     ipa: '/ə lɒt əv/',
     example: 'There are a lot of windows in this house.',
+    exampleVi: 'Có rất nhiều cửa sổ trong ngôi nhà này.',
   },
   {
     id: 'mp2-10',
@@ -393,6 +442,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'adv',
     ipa: '/haʊˈevə(r)/',
     example: 'The room is tiny; however, it feels very cosy.',
+    exampleVi: 'Căn phòng rất nhỏ; tuy nhiên, nó mang lại cảm giác rất ấm cúng.',
   },
   {
     id: 'mp2-11',
@@ -401,6 +451,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'v',
     ipa: '/hæv ə lʊk æt/',
     example: 'Have a look at these photos of our new flat.',
+    exampleVi: 'Hãy xem qua những bức ảnh căn hộ mới của chúng tôi nhé.',
   },
   {
     id: 'mp2-12',
@@ -410,6 +461,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'conj',
     ipa: '/nɒt ˈəʊnli bʌt ˈɔːlsəʊ/',
     example: 'The house is not only cosy but also very bright.',
+    exampleVi: 'Ngôi nhà không chỉ ấm cúng mà còn rất sáng sủa.',
   },
   {
     id: 'mp2-13',
@@ -418,6 +470,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'adj',
     ipa: '/ˈtɔːkətɪv/',
     example: 'The talkative boy made friends with everyone.',
+    exampleVi: 'Cậu bé hoạt ngôn đó đã kết bạn với tất cả mọi người.',
   },
   {
     id: 'mp2-14',
@@ -426,14 +479,16 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'adj',
     ipa: '/dɪˈstræktɪd/',
     example: 'He got distracted by the noise outside.',
+    exampleVi: 'Cậu ấy bị phân tâm bởi tiếng ồn bên ngoài.',
   },
   {
     id: 'mp2-15',
     vi: 'như bạn có thể thấy',
     en: 'as you can see',
     pos: 'phr',
-    ipa: '/æz juː kæn siː/',
+    ipa: '/æz juː kən siː/',
     example: 'As you can see, the garden is full of flowers.',
+    exampleVi: 'Như bạn có thể thấy, khu vườn tràn ngập hoa.',
   },
   {
     id: 'mp2-16',
@@ -442,6 +497,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/piːs/',
     example: 'I enjoy the peace of the countryside.',
+    exampleVi: 'Tôi tận hưởng sự yên bình của vùng quê.',
   },
   {
     id: 'mp2-17',
@@ -450,6 +506,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'adj',
     ipa: '/ˈpiːsfl/',
     example: 'The village around our cottage is quiet and peaceful.',
+    exampleVi: 'Ngôi làng quanh căn nhà nhỏ của chúng tôi thật yên tĩnh và thanh bình.',
   },
   {
     id: 'mp2-18',
@@ -459,6 +516,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'adj',
     ipa: '/ˈfʊtbɔːl ʃeɪpt/',
     example: 'They built a unique football-shaped house.',
+    exampleVi: 'Họ đã xây một ngôi nhà có hình quả bóng đá độc đáo.',
   },
   {
     id: 'mp2-19',
@@ -467,6 +525,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/haʊs/',
     example: 'My grandparents live in a yellow house.',
+    exampleVi: 'Ông bà tôi sống trong một ngôi nhà màu vàng.',
   },
   {
     id: 'mp2-20',
@@ -475,6 +534,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'adj',
     ipa: '/ˈtaɪni/',
     example: 'There is a tiny balcony outside my window.',
+    exampleVi: 'Có một ban công bé xíu bên ngoài cửa sổ phòng tôi.',
   },
   {
     id: 'mp2-21',
@@ -484,6 +544,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'adj',
     ipa: '/ˈveri smɔːl/',
     example: 'The kitchen in the houseboat is very small.',
+    exampleVi: 'Nhà bếp trên ngôi nhà thuyền rất nhỏ.',
   },
   {
     id: 'mp2-22',
@@ -492,6 +553,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'adj',
     ipa: '/əˈtræktɪv/',
     example: 'The cottage has an attractive front garden.',
+    exampleVi: 'Ngôi nhà nhỏ có một khu vườn phía trước rất thu hút.',
   },
   {
     id: 'mp2-23',
@@ -500,6 +562,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'n',
     ipa: '/əˈtrækʃn/',
     example: 'That unusual house is a famous tourist attraction.',
+    exampleVi: 'Ngôi nhà khác thường đó là một điểm thu hút khách du lịch nổi tiếng.',
   },
   {
     id: 'mp2-24',
@@ -508,6 +571,7 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'adj',
     ipa: '/braɪt/',
     example: 'We painted the living room walls bright white.',
+    exampleVi: 'Chúng tôi sơn tường phòng khách màu trắng tươi sáng.',
   },
   {
     id: 'mp2-25',
@@ -516,64 +580,129 @@ export const MY_PLACE_DEC08_ITEMS: VocabItem[] = [
     pos: 'adj / n / v',
     ipa: '/laɪt/',
     example: 'Turn on the light because this chair is light to carry.',
+    exampleVi: 'Hãy bật đèn lên vì chiếc ghế này nhẹ nên dễ mang đi.',
   },
 ];
 
 export const AT_SCHOOL_ITEMS: VocabItem[] = [
-  { id: 'u4-1-1', vi: 'khoa học', en: 'science', pos: 'n', ipa: '/ˈsaɪəns/', example: 'We do fun experiments in science class.' },
-  { id: 'u4-1-2', vi: 'mỹ thuật', en: 'art', pos: 'n', ipa: '/ɑːt/', example: 'She loves painting landscapes in art.' },
-  { id: 'u4-1-3', vi: 'địa lý', en: 'geography', pos: 'n', ipa: '/dʒiˈɒɡrəfi/', example: 'We study maps and rivers in geography.' },
-  { id: 'u4-1-4', vi: 'lịch sử', en: 'history', pos: 'n', ipa: '/ˈhɪstəri/', example: 'History teaches us about ancient castles.' },
-  { id: 'u4-1-5', vi: 'ngôn ngữ', en: 'language', pos: 'n', ipa: '/ˈlæŋɡwɪdʒ/', example: 'English is an international language.' },
-  { id: 'u4-1-6', vi: 'âm nhạc', en: 'music', pos: 'n', ipa: '/ˈmjuːzɪk/', example: 'We sing and play the guitar in music.' },
-  { id: 'u4-1-7', vi: 'toán', en: 'maths / math', acceptedEn: ['maths', 'math', 'maths / math'], pos: 'n', ipa: '/mæθs/', example: 'He solved ten maths problems quickly.' },
-  { id: 'u4-1-8', vi: 'thể thao', en: 'sport', pos: 'n', ipa: '/spɔːt/', example: 'Swimming is my favourite sport at school.' },
-  { id: 'u4-1-9', vi: 'giáo dục thể chất (Physical Education)', en: 'P.E.', acceptedEn: ['p.e.', 'pe', 'physical education'], pos: 'n', ipa: '/ˌpiː ˈiː/', example: 'We wear trainers for P.E. on Fridays.' },
-  { id: 'u4-1-10', vi: 'võ thuật', en: 'martial arts', pos: 'n', ipa: '/ˌmɑːʃəl ˈɑːts/', example: 'Karate and judo are popular martial arts.' },
-  { id: 'u4-1-11', vi: 'công nghệ thông tin (Information Technology)', en: 'IT', acceptedEn: ['it', 'i.t.', 'information technology'], pos: 'n', ipa: '/ˌaɪ ˈtiː/', example: 'Students learn coding in the IT room.' },
-  { id: 'u4-1-12', vi: 'phim lịch sử', en: 'historical movies', pos: 'n', ipa: '/hɪˈstɒrɪkl ˈmuːviz/', example: 'We watched historical movies about kings and queens.' },
-  { id: 'u4-1-13', vi: 'ở giữa / trung tâm', en: 'middle', pos: 'adj, n', ipa: '/ˈmɪdl/', example: 'Put the desk in the middle of the room.' },
-  { id: 'u4-1-14', vi: 'nửa đêm (12:00 a.m.)', en: 'midnight', pos: 'n', ipa: '/ˈmɪdnaɪt/', example: 'Everyone was asleep at midnight.' },
-  { id: 'u4-1-15', vi: 'giữa trưa (12:00 p.m.)', en: 'midday', pos: 'n', ipa: '/ˌmɪdˈdeɪ/', example: 'We eat lunch together at midday.' },
-  { id: 'u4-1-16', vi: '... giờ mười lăm (...:15)', en: 'quarter past ...', acceptedEn: ['quarter past', 'quarter past ...'], pos: 'phr', ipa: '/ˈkwɔːtə pɑːst/', example: 'Our school bus arrives at quarter past seven.' },
-  { id: 'u4-1-17', vi: '... giờ ba mươi (...:30)', en: 'half past ...', acceptedEn: ['half past', 'half past ...'], pos: 'phr', ipa: '/hɑːf pɑːst/', example: 'The film starts at half past eight.' },
-  { id: 'u4-1-18', vi: 'đã đến giờ thức dậy', en: 'time to get up', pos: 'phr', ipa: '/taɪm tə ɡet ʌp/', example: 'Wake up! It is time to get up for school.' },
-  { id: 'u4-1-19', vi: 'lại, thêm lần nữa', en: 'again', pos: 'adv', ipa: '/əˈɡen/', example: 'Could you say that word again, please?' },
-  { id: 'u4-1-20', vi: 'chắc chắn; tất nhiên; đồng ý', en: 'sure', pos: 'adj/adv', ipa: '/ʃʊə(r)/', example: 'Are you sure this is the right classroom?' },
-  { id: 'u4-1-21', vi: 'các ngôn ngữ', en: 'languages', pos: 'n, số nhiều', ipa: '/ˈlæŋɡwɪdʒɪz/', example: 'She can speak three languages fluently.' },
+  { id: 'u4-1-1', vi: 'khoa học', en: 'science', pos: 'n', ipa: '/ˈsaɪəns/', example: 'We do fun experiments in science class.', exampleVi: 'Chúng tôi làm các thí nghiệm vui trong tiết khoa học.' },
+  { id: 'u4-1-2', vi: 'mỹ thuật', en: 'art', pos: 'n', ipa: '/ɑːt/', example: 'She loves painting landscapes in art.', exampleVi: 'Cô ấy thích vẽ tranh phong cảnh trong giờ mỹ thuật.' },
+  { id: 'u4-1-3', vi: 'địa lý', en: 'geography', pos: 'n', ipa: '/dʒiˈɒɡrəfi/', example: 'We study maps and rivers in geography.', exampleVi: 'Chúng tôi học về bản đồ và các dòng sông trong môn địa lý.' },
+  { id: 'u4-1-4', vi: 'lịch sử', en: 'history', pos: 'n', ipa: '/ˈhɪstəri/', example: 'History teaches us about ancient castles.', exampleVi: 'Môn lịch sử dạy chúng tôi về những lâu đài cổ đại.' },
+  { id: 'u4-1-5', vi: 'ngôn ngữ', en: 'language', pos: 'n', ipa: '/ˈlæŋɡwɪdʒ/', example: 'English is an international language.', exampleVi: 'Tiếng Anh là một ngôn ngữ quốc tế.' },
+  { id: 'u4-1-6', vi: 'âm nhạc', en: 'music', pos: 'n', ipa: '/ˈmjuːzɪk/', example: 'We sing and play the guitar in music.', exampleVi: 'Chúng tôi hát và chơi đàn ghi ta trong giờ âm nhạc.' },
+  { id: 'u4-1-7', vi: 'toán', en: 'maths / math', acceptedEn: ['maths', 'math', 'maths / math'], pos: 'n', ipa: '/mæθs/', example: 'He solved ten maths problems quickly.', exampleVi: 'Cậu ấy đã giải nhanh mười bài toán.' },
+  { id: 'u4-1-8', vi: 'thể thao', en: 'sport', pos: 'n', ipa: '/spɔːt/', example: 'Swimming is my favourite sport at school.', exampleVi: 'Bơi lội là môn thể thao yêu thích của tôi ở trường.' },
+  { id: 'u4-1-9', vi: 'giáo dục thể chất (Physical Education)', en: 'P.E.', acceptedEn: ['p.e.', 'pe', 'physical education'], pos: 'n', ipa: '/ˌpiː ˈiː/', example: 'We wear trainers for P.E. on Fridays.', exampleVi: 'Chúng tôi mang giày thể thao cho tiết thể dục vào thứ Sáu.' },
+  { id: 'u4-1-10', vi: 'võ thuật', en: 'martial arts', pos: 'n', ipa: '/ˌmɑːʃəl ˈɑːts/', example: 'Karate and judo are popular martial arts.', exampleVi: 'Karate và judo là những môn võ thuật phổ biến.' },
+  { id: 'u4-1-11', vi: 'công nghệ thông tin (Information Technology)', en: 'IT', acceptedEn: ['it', 'i.t.', 'information technology'], pos: 'n', ipa: '/ˌaɪ ˈtiː/', example: 'Students learn coding in the IT room.', exampleVi: 'Học sinh học lập trình trong phòng tin học.' },
+  { id: 'u4-1-12', vi: 'phim lịch sử', en: 'historical movies', pos: 'n', ipa: '/hɪˈstɒrɪkl ˈmuːviz/', example: 'We watched historical movies about kings and queens.', exampleVi: 'Chúng tôi đã xem những bộ phim lịch sử về các vị vua và hoàng hậu.' },
+  { id: 'u4-1-13', vi: 'ở giữa / trung tâm', en: 'middle', pos: 'adj, n', ipa: '/ˈmɪdl/', example: 'Put the desk in the middle of the room.', exampleVi: 'Hãy đặt chiếc bàn ở giữa căn phòng.' },
+  { id: 'u4-1-14', vi: 'nửa đêm (12:00 a.m.)', en: 'midnight', pos: 'n', ipa: '/ˈmɪdnaɪt/', example: 'Everyone was asleep at midnight.', exampleVi: 'Mọi người đều đã ngủ say lúc nửa đêm.' },
+  { id: 'u4-1-15', vi: 'giữa trưa (12:00 p.m.)', en: 'midday', pos: 'n', ipa: '/ˌmɪdˈdeɪ/', example: 'We eat lunch together at midday.', exampleVi: 'Chúng tôi ăn trưa cùng nhau vào lúc giữa trưa.' },
+  { id: 'u4-1-16', vi: '... giờ mười lăm (...:15)', en: 'quarter past ...', acceptedEn: ['quarter past', 'quarter past ...'], pos: 'phr', ipa: '/ˈkwɔːtə pɑːst/', example: 'Our school bus arrives at quarter past seven.', exampleVi: 'Xe buýt trường của chúng tôi đến lúc bảy giờ mười lăm.' },
+  { id: 'u4-1-17', vi: '... giờ ba mươi (...:30)', en: 'half past ...', acceptedEn: ['half past', 'half past ...'], pos: 'phr', ipa: '/hɑːf pɑːst/', example: 'The film starts at half past eight.', exampleVi: 'Bộ phim bắt đầu lúc tám giờ ba mươi.' },
+  { id: 'u4-1-18', vi: 'đã đến giờ thức dậy', en: 'time to get up', pos: 'phr', ipa: '/taɪm tə ɡet ʌp/', example: 'Wake up! It is time to get up for school.', exampleVi: 'Dậy thôi! Đã đến giờ thức dậy đi học rồi.' },
+  { id: 'u4-1-19', vi: 'lại, thêm lần nữa', en: 'again', pos: 'adv', ipa: '/əˈɡen/', example: 'Could you say that word again, please?', exampleVi: 'Bạn có thể nói lại từ đó thêm lần nữa không?' },
+  { id: 'u4-1-20', vi: 'chắc chắn; tất nhiên; đồng ý', en: 'sure', pos: 'adj/adv', ipa: '/ʃʊə(r)/', example: 'Are you sure this is the right classroom?', exampleVi: 'Bạn có chắc chắn đây là đúng phòng học không?' },
+  { id: 'u4-1-21', vi: 'các ngôn ngữ', en: 'languages', pos: 'n, số nhiều', ipa: '/ˈlæŋɡwɪdʒɪz/', example: 'She can speak three languages fluently.', exampleVi: 'Cô ấy có thể nói trôi chảy ba ngôn ngữ.' },
+];
+
+export const UNIT4_WRITING_ITEMS: VocabItem[] = [
+  { id: 'u4w-1', vi: 'thời khóa biểu', en: 'timetable', pos: 'n', ipa: '/ˈtaɪmteɪbl/', example: 'Look at your timetable to check today’s lessons.', exampleVi: 'Hãy xem thời khóa biểu của bạn để kiểm tra các tiết học hôm nay.' },
+  { id: 'u4w-2', vi: 'bài học / tiết học', en: 'lessons', pos: 'n', ipa: '/ˈlesnz/', example: 'We have five English lessons every week.', exampleVi: 'Chúng tôi có năm tiết học tiếng Anh mỗi tuần.' },
+  { id: 'u4w-3', vi: 'giờ nghỉ / làm vỡ, gãy / hỏng', en: 'break', pos: 'n, v', ipa: '/breɪk/', example: 'Students play games together during morning break.', exampleVi: 'Học sinh chơi trò chơi cùng nhau trong giờ nghỉ buổi sáng.' },
+  { id: 'u4w-4', vi: 'giờ nghỉ trưa', en: 'lunch break', pos: 'n', ipa: '/ˈlʌntʃ breɪk/', example: 'Our lunch break starts at twelve o’clock.', exampleVi: 'Giờ nghỉ trưa của chúng tôi bắt đầu lúc mười hai giờ.' },
+  { id: 'u4w-5', vi: 'câu lạc bộ sau giờ học', en: 'after-school clubs', acceptedEn: ['after-school clubs', 'after school clubs'], pos: 'n', ipa: '/ˌɑːftə skuːl ˈklʌbz/', example: 'Many students join after-school clubs such as chess or music.', exampleVi: 'Nhiều học sinh tham gia các câu lạc bộ sau giờ học như cờ vua hoặc âm nhạc.' },
+  { id: 'u4w-6', vi: 'bắt đầu (V1 - V2)', en: 'start - started', acceptedEn: ['start - started', 'start – started', 'start started'], pos: 'v', ipa: '/stɑːt - ˈstɑːtɪd/', example: 'School lessons start at eight, and our club started yesterday.', exampleVi: 'Các tiết học ở trường bắt đầu lúc tám giờ, và câu lạc bộ của chúng tôi đã bắt đầu hôm qua.' },
+  { id: 'u4w-7', vi: 'bắt đầu (V1 - V2 - V3)', en: 'begin - began - begun', acceptedEn: ['begin - began - begun', 'begin – began – begun', 'begin began begun'], pos: 'v', ipa: '/bɪˈɡɪn - bɪˈɡæn - bɪˈɡʌn/', example: 'Classes begin at seven thirty, and the concert has already begun.', exampleVi: 'Các lớp học bắt đầu lúc bảy giờ ba mươi, và buổi hòa nhạc đã bắt đầu rồi.' },
+  { id: 'u4w-8', vi: 'mỗi tuần / ngày', en: 'each week / day', acceptedEn: ['each week / day', 'each week/day', 'each week', 'each day'], pos: 'phr', ipa: '/iːtʃ wiːk / deɪ/', example: 'We practise reading each day and write a story each week.', exampleVi: 'Chúng tôi luyện đọc mỗi ngày và viết một câu chuyện mỗi tuần.' },
+  { id: 'u4w-9', vi: 'Bao lâu?', en: 'How long?', acceptedEn: ['how long?', 'how long'], pos: 'phr', ipa: '/haʊ lɒŋ/', example: 'How long does it take to walk to school?', exampleVi: 'Đi bộ đến trường mất bao lâu?' },
+  { id: 'u4w-10', vi: 'Giờ giải lao buổi sáng là bao lâu?', en: 'How long is morning break?', acceptedEn: ['how long is morning break?', 'how long is morning break'], pos: 'sentence', ipa: '/haʊ lɒŋ ɪz ˈmɔːnɪŋ breɪk/', example: 'How long is morning break? It is fifteen minutes.', exampleVi: 'Giờ giải lao buổi sáng là bao lâu? Là mười lăm phút.' },
+  { id: 'u4w-11', vi: 'phút', en: 'minute', pos: 'n', ipa: '/ˈmɪnɪt/', example: 'Wait a minute, I need to pack my notebook.', exampleVi: 'Đợi một phút nhé, tôi cần cất quyển vở của mình.' },
+  { id: 'u4w-12', vi: 'giờ', en: 'hour', pos: 'n', ipa: '/ˈaʊə(r)/', example: 'The science project took one hour to finish.', exampleVi: 'Dự án khoa học mất một giờ để hoàn thành.' },
+  { id: 'u4w-13', vi: '(a.m.) buổi sáng, (p.m.) buổi chiều', en: 'a.m. / p.m.', acceptedEn: ['a.m. / p.m.', 'a.m./p.m.', 'am / pm', 'am/pm', 'a.m. p.m.'], pos: 'abbr', ipa: '/ˌeɪ ˈem / ˌpiː ˈem/', example: 'School starts at 8:00 a.m. and finishes at 4:00 p.m.', exampleVi: 'Trường học bắt đầu lúc 8 giờ sáng và tan học lúc 4 giờ chiều.' },
+  { id: 'u4w-14', vi: 'cái khác', en: 'the other', pos: 'phr', ipa: '/ði ˈʌðə(r)/', example: 'This pen is blue, and the other pen is red.', exampleVi: 'Chiếc bút này màu xanh, còn cái khác màu đỏ.' },
+  { id: 'u4w-15', vi: 'một cái khác', en: 'another', pos: 'det, pron', ipa: '/əˈnʌðə(r)/', example: 'May I have another glass of water, please?', exampleVi: 'Cho tôi xin thêm một ly nước khác được không?' },
+  { id: 'u4w-16', vi: 'thứ hai; hoặc: giây', en: 'second', pos: 'ord, n', ipa: '/ˈsekənd/', example: 'Our classroom is on the second floor, and the race takes thirty seconds.', exampleVi: 'Lớp học của chúng tôi ở tầng thứ hai, và cuộc đua mất ba mươi giây.' },
+  { id: 'u4w-17', vi: 'chương trình', en: 'program / programme', acceptedEn: ['program / programme', 'program/programme', 'program', 'programme'], pos: 'n', ipa: '/ˈprəʊɡræm/', example: 'We watched a science programme about space on TV.', exampleVi: 'Chúng tôi đã xem một chương trình khoa học về vũ trụ trên TV.' },
+  { id: 'u4w-18', vi: 'quá khứ', en: 'the past', pos: 'n', ipa: '/ðə pɑːst/', example: 'In history, we learn how people lived in the past.', exampleVi: 'Trong môn lịch sử, chúng tôi học về cách con người sống trong quá khứ.' },
+  { id: 'u4w-19', vi: 'ngang qua', en: 'past', pos: 'v', ipa: '/pɑːst/', example: 'Walk past the library to reach the music room.', exampleVi: 'Hãy đi ngang qua thư viện để đến phòng âm nhạc.' },
+  { id: 'u4w-20', vi: 'bọ cánh cứng', en: 'beetle', pos: 'n', ipa: '/ˈbiːtl/', example: 'We found a shiny green beetle on a leaf.', exampleVi: 'Chúng tôi tìm thấy một con bọ cánh cứng màu xanh óng ánh trên chiếc lá.' },
+  { id: 'u4w-21', vi: 'đáng sợ', en: 'frightening - frightened', acceptedEn: ['frightening - frightened', 'frightening – frightened', 'frightening frightened'], pos: 'adj', ipa: '/ˈfraɪtnɪŋ - ˈfraɪtnd/', example: 'The thunder sounded frightening, so the puppy felt frightened.', exampleVi: 'Tiếng sấm nghe thật đáng sợ, nên chú cún cảm thấy hoảng sợ.' },
+  { id: 'u4w-22', vi: 'tuyệt vời, xuất sắc', en: 'excellent', pos: 'adj', ipa: '/ˈeksələnt/', example: 'She did an excellent job on her writing homework.', exampleVi: 'Cô ấy đã làm bài tập viết một cách xuất sắc.' },
+  { id: 'u4w-23', vi: 'tuyệt vời, kỳ diệu', en: 'fantastic', pos: 'adj', ipa: '/fænˈtæstɪk/', example: 'The school music festival was fantastic!', exampleVi: 'Lễ hội âm nhạc của trường thật tuyệt vời!' },
+  { id: 'u4w-24', vi: 'xuất sắc, rực rỡ', en: 'brilliant', pos: 'adj', ipa: '/ˈbrɪliənt/', example: 'That was a brilliant idea for our science project.', exampleVi: 'Đó là một ý tưởng xuất sắc cho dự án khoa học của chúng tôi.' },
+  { id: 'u4w-25', vi: 'thông minh, lanh lợi', en: 'smart', pos: 'adj', ipa: '/smɑːt/', example: 'The smart boy quickly thought of the right answer.', exampleVi: 'Cậu bé thông minh nhanh chóng nghĩ ra câu trả lời đúng.' },
+  { id: 'u4w-26', vi: 'thông minh, khéo léo', en: 'clever', pos: 'adj', ipa: '/ˈklevə(r)/', example: 'She is very clever at solving difficult puzzles.', exampleVi: 'Cô ấy rất thông minh trong việc giải các câu đố khó.' },
+  { id: 'u4w-27', vi: 'thông minh, sáng dạ', en: 'intelligent', pos: 'adj', ipa: '/ɪnˈtelɪdʒənt/', example: 'Dolphins are among the most intelligent animals in the sea.', exampleVi: 'Cá heo là một trong những loài động vật thông minh nhất dưới biển.' },
+  { id: 'u4w-28', vi: 'kỹ năng', en: 'skill', pos: 'n', ipa: '/skɪl/', example: 'Writing is an important skill to practise every day.', exampleVi: 'Viết là một kỹ năng quan trọng cần luyện tập mỗi ngày.' },
+  { id: 'u4w-29', vi: 'cải thiện, nâng cao', en: 'improve', pos: 'v', ipa: '/ɪmˈpruːv/', example: 'Reading English stories helps improve your vocabulary.', exampleVi: 'Đọc truyện tiếng Anh giúp cải thiện vốn từ vựng của bạn.' },
+  { id: 'u4w-30', vi: 'tham gia 1 CLB', en: 'join a club', pos: 'v', ipa: '/dʒɔɪn ə klʌb/', example: 'I want to join a club after school this term.', exampleVi: 'Học kỳ này tôi muốn tham gia 1 câu lạc bộ sau giờ học.' },
+  { id: 'u4w-31', vi: 'loại, dạng', en: 'kind of', pos: 'phr', ipa: '/kaɪnd əv/', example: 'What kind of books do you like reading?', exampleVi: 'Bạn thích đọc loại sách nào?' },
+  { id: 'u4w-32', vi: 'cuối tuần', en: 'weekend', pos: 'n', ipa: '/ˌwiːkˈend/', example: 'My family often visits Grandma at the weekend.', exampleVi: 'Gia đình tôi thường đi thăm bà vào cuối tuần.' },
+  { id: 'u4w-33', vi: 'trong tuần', en: 'in the week', pos: 'phr', ipa: '/ɪn ðə wiːk/', example: 'We are busy with schoolwork in the week.', exampleVi: 'Chúng tôi bận rộn với bài vở ở trường trong tuần.' },
+  { id: 'u4w-34', vi: 'lặp lại, làm lại', en: 'repeat', pos: 'v', ipa: '/rɪˈpiːt/', example: 'Could you repeat that sentence slowly, please?', exampleVi: 'Bạn có thể lặp lại câu đó thật chậm được không?' },
+  { id: 'u4w-35', vi: 'lại, một lần nữa', en: 'again', pos: 'adv', ipa: '/əˈɡen/', example: 'Let’s listen to the audio again to check our answers.', exampleVi: 'Hãy nghe lại đoạn âm thanh một lần nữa để kiểm tra đáp án của chúng ta.' },
+];
+
+export const LOOK1_REVISION_ITEMS: VocabItem[] = [
+  { id: 'l1r-1', vi: 'chú / bác trai / cậu', en: 'uncle', pos: 'n', ipa: '/ˈʌŋkl/', example: 'He is an uncle. He isn’t an aunt.', exampleVi: 'Ông ấy là một người chú. Ông ấy không phải là một người cô.', image: LOOK1_IMAGES.uncle },
+  { id: 'l1r-2', vi: 'cô / dì / bác gái', en: 'aunt', pos: 'n', ipa: '/ɑːnt/', example: 'She is an aunt. She isn’t an uncle.', exampleVi: 'Bà ấy là một người cô. Bà ấy không phải là một người chú.', image: LOOK1_IMAGES.aunt },
+  { id: 'l1r-3', vi: 'bạn cùng lớp', en: 'classmate', pos: 'n', ipa: '/ˈklɑːsmeɪt/', example: 'She is a classmate. She isn’t a sister.', exampleVi: 'Bạn ấy là bạn cùng lớp. Bạn ấy không phải là chị em gái.', image: LOOK1_IMAGES.classmate },
+  { id: 'l1r-4', vi: 'chị / em gái', en: 'sister', pos: 'n', ipa: '/ˈsɪstə(r)/', example: 'My little sister loves drawing pictures.', exampleVi: 'Em gái nhỏ của tôi thích vẽ tranh.', image: LOOK1_IMAGES.sister },
+  { id: 'l1r-5', vi: 'ngủ', en: 'sleep', pos: 'v', ipa: '/sliːp/', example: 'I sleep in my cosy bed at night.', exampleVi: 'Tôi ngủ trong chiếc giường ấm áp vào ban đêm.', image: LOOK1_IMAGES.sleep },
+  { id: 'l1r-6', vi: 'sáng / ánh sáng', en: 'light', pos: 'adj / n', ipa: '/laɪt/', example: 'The room is bright and light in the morning.', exampleVi: 'Căn phòng thật rạng rỡ và sáng sủa vào buổi sáng.', image: LOOK1_IMAGES.light },
+  { id: 'l1r-7', vi: 'tối / bóng tối', en: 'dark', pos: 'adj / n', ipa: '/dɑːk/', example: 'The sky is dark at night with the moon and stars.', exampleVi: 'Bầu trời tối vào ban đêm với mặt trăng và những ngôi sao.', image: LOOK1_IMAGES.dark },
+  { id: 'l1r-8', vi: 'quả táo', en: 'apple', pos: 'n', ipa: '/ˈæpl/', example: 'Aa is for apple. I eat a sweet red apple.', exampleVi: 'Chữ A là quả táo. Tôi ăn một quả táo đỏ ngọt.', image: LOOK1_IMAGES.apple },
+  { id: 'l1r-9', vi: 'em bé', en: 'baby', pos: 'n', ipa: '/ˈbeɪbi/', example: 'Bb is for baby. The baby is smiling happily.', exampleVi: 'Chữ B là em bé. Em bé đang mỉm cười vui vẻ.', image: LOOK1_IMAGES.baby },
+  { id: 'l1r-10', vi: 'con mèo', en: 'cat', pos: 'n', ipa: '/kæt/', example: 'Cc is for cat. The cute cat sits on the mat.', exampleVi: 'Chữ C là con mèo. Chú mèo dễ thương ngồi trên tấm thảm.', image: LOOK1_IMAGES.cat },
+  { id: 'l1r-11', vi: 'con chó', en: 'dog', pos: 'n', ipa: '/dɒɡ/', example: 'Dd is for dog. My dog wags its tail.', exampleVi: 'Chữ D là con chó. Chú chó của tôi vẫy đuôi.', image: LOOK1_IMAGES.dog },
+  { id: 'l1r-12', vi: 'quả trứng', en: 'egg', pos: 'n', ipa: '/eɡ/', example: 'Ee is for egg. I have an egg for breakfast.', exampleVi: 'Chữ E là quả trứng. Tôi ăn một quả trứng vào bữa sáng.', image: LOOK1_IMAGES.egg },
+  { id: 'l1r-13', vi: 'bạn bè', en: 'friend', pos: 'n', ipa: '/frend/', example: 'This is my friend. Her name is Lucy.', exampleVi: 'Đây là bạn của tôi. Tên bạn ấy là Lucy.', image: LOOK1_IMAGES.friend },
+  { id: 'l1r-14', vi: 'bé gái / cô bé', en: 'girl', pos: 'n', ipa: '/ɡɜːl/', example: 'Gg is for girl. The girl wears a pink bow.', exampleVi: 'Chữ G là bé gái. Bé gái đeo một chiếc nơ màu hồng.', image: LOOK1_IMAGES.girl },
+  { id: 'l1r-15', vi: 'con nhím', en: 'hedgehog', pos: 'n', ipa: '/ˈhedʒhɒɡ/', example: 'Hh is for hedgehog. A little hedgehog walks in the garden.', exampleVi: 'Chữ H là con nhím. Một chú nhím nhỏ đi trong khu vườn.', image: LOOK1_IMAGES.hedgehog },
+  { id: 'l1r-16', vi: 'côn trùng', en: 'insect', pos: 'n', ipa: '/ˈɪnsekt/', example: 'Ii is for insect. A ladybug is a colourful insect.', exampleVi: 'Chữ I là côn trùng. Bọ rùa là một loài côn trùng nhiều màu sắc.', image: LOOK1_IMAGES.insect },
+  { id: 'l1r-17', vi: 'con sứa', en: 'jellyfish', pos: 'n', ipa: '/ˈdʒelifɪʃ/', example: 'Jj is for jellyfish. The pink jellyfish swims in the ocean.', exampleVi: 'Chữ J là con sứa. Chú sứa màu hồng bơi dưới đại dương.', image: LOOK1_IMAGES.jellyfish },
+  { id: 'l1r-18', vi: 'con diều', en: 'kite', pos: 'n', ipa: '/kaɪt/', example: 'Kk is for kite. We fly a kite on windy days.', exampleVi: 'Chữ K là con diều. Chúng tôi thả diều vào những ngày có gió.', image: LOOK1_IMAGES.kite },
+  { id: 'l1r-19', vi: 'con sư tử', en: 'lion', pos: 'n', ipa: '/ˈlaɪən/', example: 'Ll is for lion. The lion has a big orange mane.', exampleVi: 'Chữ L là con sư tử. Chú sư tử có bờm màu cam lớn.', image: LOOK1_IMAGES.lion },
+  { id: 'l1r-20', vi: 'người đàn ông', en: 'man', pos: 'n', ipa: '/mæn/', example: 'Mm is for man. The man is wearing a blue shirt.', exampleVi: 'Chữ M là người đàn ông. Người đàn ông đang mặc áo xanh.', image: LOOK1_IMAGES.man },
+  { id: 'l1r-21', vi: 'cái mũi', en: 'nose', pos: 'n', ipa: '/nəʊz/', example: 'Nn is for nose. Point to your nose!', exampleVi: 'Chữ N là cái mũi. Hãy chỉ vào mũi của bạn!', image: LOOK1_IMAGES.nose },
+  { id: 'l1r-22', vi: 'con bạch tuộc', en: 'octopus', pos: 'n', ipa: '/ˈɒktəpəs/', example: 'Oo is for octopus. An octopus lives in the sea.', exampleVi: 'Chữ O là con bạch tuộc. Một con bạch tuộc sống ở dưới biển.', image: LOOK1_IMAGES.octopus },
+  { id: 'l1r-23', vi: 'hộp bút', en: 'pencil case', pos: 'n', ipa: '/ˈpensl keɪs/', example: 'Pp is for pencil case. Put your pencils inside your pencil case.', exampleVi: 'Chữ P là hộp bút. Hãy cất bút chì vào trong hộp bút của bạn.', image: LOOK1_IMAGES.pencilCase },
 ];
 
 export const ORIGINAL_CORE_ITEMS: VocabItem[] = [
-  { id: 'core-1', vi: 'Bắt xe buýt', en: 'catch a bus', pos: 'Cụm động từ', ipa: '/kætʃ ə bʌs/', example: 'We have to run to catch a bus to school.' },
-  { id: 'core-2', vi: 'Bắt lấy / chụp lấy', en: 'catch', pos: 'Động từ', ipa: '/kætʃ/', example: 'Can you catch the ball with one hand?' },
-  { id: 'core-3', vi: 'Đã bắt / đã chụp', en: 'caught', pos: 'Quá khứ đơn', ipa: '/kɔːt/', example: 'My dad caught a big fish yesterday.' },
-  { id: 'core-4', vi: 'Mua', en: 'buy', pos: 'Động từ', ipa: '/baɪ/', example: 'I want to buy a new comic book.' },
-  { id: 'core-5', vi: 'Đã mua', en: 'bought', pos: 'Quá khứ đơn', ipa: '/bɔːt/', example: 'She bought two tickets for the concert.' },
-  { id: 'core-6', vi: 'Bán', en: 'sell', pos: 'Động từ', ipa: '/sel/', example: 'They sell fresh fruit at the market.' },
-  { id: 'core-7', vi: 'Đã bán', en: 'sold', pos: 'Quá khứ đơn', ipa: '/səʊld/', example: 'He sold his old bicycle to his friend.' },
-  { id: 'core-8', vi: 'Đắt', en: 'expensive', pos: 'Tính từ', ipa: '/ɪkˈspensɪv/', example: 'That camera is too expensive for me.' },
-  { id: 'core-9', vi: 'Rẻ', en: 'cheap', pos: 'Tính từ', ipa: '/tʃiːp/', example: 'The train ticket was quite cheap.' },
-  { id: 'core-10', vi: 'Hạnh phúc', en: 'happy', pos: 'Tính từ', ipa: '/ˈhæpi/', example: 'Everyone felt happy after the picnic.' },
-  { id: 'core-11', vi: 'Không hạnh phúc', en: 'unhappy', pos: 'Tính từ', ipa: '/ʌnˈhæpi/', example: 'He looked unhappy because it started to rain.' },
-  { id: 'core-12', vi: 'Dễ thương / đáng yêu', en: 'cute', pos: 'Tính từ', ipa: '/kjuːt/', example: 'The little puppy in the basket is so cute.' },
-  { id: 'core-13', vi: 'Người khác / cái khác', en: 'other', pos: 'Từ hạn định', ipa: '/ˈʌðə(r)/', example: 'Put the other books on the top shelf.' },
-  { id: 'core-14', vi: 'Một vài thứ khác', en: 'some other things', pos: 'Cụm danh từ', ipa: '/sʌm ˈʌðə θɪŋz/', example: 'We packed snacks, water, and some other things.' },
-  { id: 'core-15', vi: 'Nói', en: 'say', pos: 'Động từ', ipa: '/seɪ/', example: 'Please say your name clearly.' },
-  { id: 'core-16', vi: 'Đã nói', en: 'said', pos: 'Quá khứ đơn', ipa: '/sed/', example: 'The teacher said the test was easy.' },
-  { id: 'core-17', vi: 'Vấn đề', en: 'problem', pos: 'Danh từ', ipa: '/ˈprɒbləm/', example: 'Can you help me solve this maths problem?' },
-  { id: 'core-18', vi: 'Thay đổi', en: 'change', pos: 'Động từ / Danh từ', ipa: '/tʃeɪndʒ/', example: 'The weather can change very quickly.' },
-  { id: 'core-19', vi: 'Mặc dù vậy / tuy nhiên', en: 'though', pos: 'Liên từ / Trạng từ', ipa: '/ðəʊ/', example: 'The hill was steep. We climbed it quickly, though.' },
-  { id: 'core-20', vi: 'Ở đó', en: 'there', pos: 'Trạng từ', ipa: '/ðeə(r)/', example: 'Put your heavy backpack over there.' },
-  { id: 'core-21', vi: 'Ở đây', en: 'here', pos: 'Trạng từ', ipa: '/hɪə(r)/', example: 'Come here and look at this photo.' },
-  { id: 'core-22', vi: 'Đăng bài', en: 'post', pos: 'Động từ', ipa: '/pəʊst/', example: 'Did you post the postcard to Grandma?' },
-  { id: 'core-23', vi: 'Đã đăng', en: 'posted', pos: 'Quá khứ đơn', ipa: '/ˈpəʊstɪd/', example: 'She posted a picture of our school trip.' },
-  { id: 'core-24', vi: 'Khá là', en: 'quite', pos: 'Trạng từ', ipa: '/kwaɪt/', example: 'The museum was quite crowded on Sunday.' },
-  { id: 'core-25', vi: 'Thu thập', en: 'collect', pos: 'Động từ', ipa: '/kəˈlekt/', example: 'I like to collect colourful stamps.' },
-  { id: 'core-26', vi: 'Đã thu thập', en: 'collected', pos: 'Quá khứ đơn', ipa: '/kəˈlektɪd/', example: 'We collected shells along the beach.' },
-  { id: 'core-27', vi: 'Trông dễ thương', en: 'look lovely', pos: 'Cụm động từ', ipa: '/lʊk ˈlʌvli/', example: 'The flowers in the garden look lovely.' },
-  { id: 'core-28', vi: 'Sau đó', en: 'after that', pos: 'Cụm trạng từ', ipa: '/ˈɑːftə ðæt/', example: 'We had lunch, and after that we visited the zoo.' },
-  { id: 'core-29', vi: 'Trước đó', en: 'before that', pos: 'Cụm trạng từ', ipa: '/bɪˈfɔː ðæt/', example: 'I lived in Hanoi before that.' },
-  { id: 'core-30', vi: 'Phòng tập thể thao', en: 'gym', pos: 'Danh từ', ipa: '/dʒɪm/', example: 'Students play basketball in the school gym.' },
+  { id: 'core-1', vi: 'Bắt xe buýt', en: 'catch a bus', pos: 'Cụm động từ', ipa: '/kætʃ ə bʌs/', example: 'We have to run to catch a bus to school.', exampleVi: 'Chúng tôi phải chạy để kịp bắt xe buýt đến trường.' },
+  { id: 'core-2', vi: 'Bắt lấy / chụp lấy', en: 'catch', pos: 'Động từ', ipa: '/kætʃ/', example: 'Can you catch the ball with one hand?', exampleVi: 'Bạn có thể bắt lấy quả bóng bằng một tay không?' },
+  { id: 'core-3', vi: 'Đã bắt / đã chụp', en: 'caught', pos: 'Quá khứ đơn', ipa: '/kɔːt/', example: 'My dad caught a big fish yesterday.', exampleVi: 'Hôm qua bố tôi đã bắt được một con cá lớn.' },
+  { id: 'core-4', vi: 'Mua', en: 'buy', pos: 'Động từ', ipa: '/baɪ/', example: 'I want to buy a new comic book.', exampleVi: 'Tôi muốn mua một quyển truyện tranh mới.' },
+  { id: 'core-5', vi: 'Đã mua', en: 'bought', pos: 'Quá khứ đơn', ipa: '/bɔːt/', example: 'She bought two tickets for the concert.', exampleVi: 'Cô ấy đã mua hai vé xem buổi hòa nhạc.' },
+  { id: 'core-6', vi: 'Bán', en: 'sell', pos: 'Động từ', ipa: '/sel/', example: 'They sell fresh fruit at the market.', exampleVi: 'Họ bán trái cây tươi ở ngoài chợ.' },
+  { id: 'core-7', vi: 'Đã bán', en: 'sold', pos: 'Quá khứ đơn', ipa: '/səʊld/', example: 'He sold his old bicycle to his friend.', exampleVi: 'Cậu ấy đã bán chiếc xe đạp cũ cho bạn của mình.' },
+  { id: 'core-8', vi: 'Đắt', en: 'expensive', pos: 'Tính từ', ipa: '/ɪkˈspensɪv/', example: 'That camera is too expensive for me.', exampleVi: 'Chiếc máy ảnh đó quá đắt đối với tôi.' },
+  { id: 'core-9', vi: 'Rẻ', en: 'cheap', pos: 'Tính từ', ipa: '/tʃiːp/', example: 'The train ticket was quite cheap.', exampleVi: 'Vé tàu hỏa khá là rẻ.' },
+  { id: 'core-10', vi: 'Hạnh phúc', en: 'happy', pos: 'Tính từ', ipa: '/ˈhæpi/', example: 'Everyone felt happy after the picnic.', exampleVi: 'Mọi người đều cảm thấy hạnh phúc sau buổi dã ngoại.' },
+  { id: 'core-11', vi: 'Không hạnh phúc', en: 'unhappy', pos: 'Tính từ', ipa: '/ʌnˈhæpi/', example: 'He looked unhappy because it started to rain.', exampleVi: 'Cậu ấy trông không vui vì trời bắt đầu mưa.' },
+  { id: 'core-12', vi: 'Dễ thương / đáng yêu', en: 'cute', pos: 'Tính từ', ipa: '/kjuːt/', example: 'The little puppy in the basket is so cute.', exampleVi: 'Chú cún nhỏ trong giỏ trông thật dễ thương.' },
+  { id: 'core-13', vi: 'Người khác / cái khác', en: 'other', pos: 'Từ hạn định', ipa: '/ˈʌðə(r)/', example: 'Put the other books on the top shelf.', exampleVi: 'Hãy đặt những quyển sách khác lên kệ trên cùng.' },
+  { id: 'core-14', vi: 'Một vài thứ khác', en: 'some other things', pos: 'Cụm danh từ', ipa: '/sʌm ˈʌðə θɪŋz/', example: 'We packed snacks, water, and some other things.', exampleVi: 'Chúng tôi đã đóng gói đồ ăn nhẹ, nước và một vài thứ khác.' },
+  { id: 'core-15', vi: 'Nói', en: 'say', pos: 'Động từ', ipa: '/seɪ/', example: 'Please say your name clearly.', exampleVi: 'Vui lòng nói rõ ràng tên của bạn.' },
+  { id: 'core-16', vi: 'Đã nói', en: 'said', pos: 'Quá khứ đơn', ipa: '/sed/', example: 'The teacher said the test was easy.', exampleVi: 'Cô giáo đã nói rằng bài kiểm tra rất dễ.' },
+  { id: 'core-17', vi: 'Vấn đề', en: 'problem', pos: 'Danh từ', ipa: '/ˈprɒbləm/', example: 'Can you help me solve this maths problem?', exampleVi: 'Bạn có thể giúp tôi giải bài toán này không?' },
+  { id: 'core-18', vi: 'Thay đổi', en: 'change', pos: 'Động từ / Danh từ', ipa: '/tʃeɪndʒ/', example: 'The weather can change very quickly.', exampleVi: 'Thời tiết có thể thay đổi rất nhanh chóng.' },
+  { id: 'core-19', vi: 'Mặc dù vậy / tuy nhiên', en: 'though', pos: 'Liên từ / Trạng từ', ipa: '/ðəʊ/', example: 'The hill was steep. We climbed it quickly, though.', exampleVi: 'Ngọn đồi rất dốc. Tuy nhiên, chúng tôi đã leo lên rất nhanh.' },
+  { id: 'core-20', vi: 'Ở đó', en: 'there', pos: 'Trạng từ', ipa: '/ðeə(r)/', example: 'Put your heavy backpack over there.', exampleVi: 'Hãy đặt chiếc ba lô nặng của bạn ở đằng kia.' },
+  { id: 'core-21', vi: 'Ở đây', en: 'here', pos: 'Trạng từ', ipa: '/hɪə(r)/', example: 'Come here and look at this photo.', exampleVi: 'Lại đây và xem bức ảnh này nhé.' },
+  { id: 'core-22', vi: 'Đăng bài', en: 'post', pos: 'Động từ', ipa: '/pəʊst/', example: 'Did you post the postcard to Grandma?', exampleVi: 'Bạn đã gửi tấm bưu thiếp cho bà chưa?' },
+  { id: 'core-23', vi: 'Đã đăng', en: 'posted', pos: 'Quá khứ đơn', ipa: '/ˈpəʊstɪd/', example: 'She posted a picture of our school trip.', exampleVi: 'Cô ấy đã đăng một bức ảnh về chuyến đi của trường chúng tôi.' },
+  { id: 'core-24', vi: 'Khá là', en: 'quite', pos: 'Trạng từ', ipa: '/kwaɪt/', example: 'The museum was quite crowded on Sunday.', exampleVi: 'Bảo tàng khá là đông đúc vào ngày Chủ nhật.' },
+  { id: 'core-25', vi: 'Thu thập', en: 'collect', pos: 'Động từ', ipa: '/kəˈlekt/', example: 'I like to collect colourful stamps.', exampleVi: 'Tôi thích sưu tầm những con tem nhiều màu sắc.' },
+  { id: 'core-26', vi: 'Đã thu thập', en: 'collected', pos: 'Quá khứ đơn', ipa: '/kəˈlektɪd/', example: 'We collected shells along the beach.', exampleVi: 'Chúng tôi đã thu thập vỏ sò dọc theo bãi biển.' },
+  { id: 'core-27', vi: 'Trông dễ thương', en: 'look lovely', pos: 'Cụm động từ', ipa: '/lʊk ˈlʌvli/', example: 'The flowers in the garden look lovely.', exampleVi: 'Những bông hoa trong vườn trông thật đáng yêu.' },
+  { id: 'core-28', vi: 'Sau đó', en: 'after that', pos: 'Cụm trạng từ', ipa: '/ˈɑːftə ðæt/', example: 'We had lunch, and after that we visited the zoo.', exampleVi: 'Chúng tôi đã ăn trưa, và sau đó chúng tôi đi thăm sở thú.' },
+  { id: 'core-29', vi: 'Trước đó', en: 'before that', pos: 'Cụm trạng từ', ipa: '/bɪˈfɔː ðæt/', example: 'I lived in Hanoi before that.', exampleVi: 'Trước đó tôi đã sống ở Hà Nội.' },
+  { id: 'core-30', vi: 'Phòng tập thể thao', en: 'gym', pos: 'Danh từ', ipa: '/dʒɪm/', example: 'Students play basketball in the school gym.', exampleVi: 'Học sinh chơi bóng rổ trong phòng tập thể thao của trường.' },
 ];
 
 export const DEFAULT_DECKS: VocabDeck[] = [
@@ -600,6 +729,18 @@ export const DEFAULT_DECKS: VocabDeck[] = [
     title: 'Unit 4: At School · Buổi 05/12',
     subtitle: '21 từ vựng các môn học (science, art, geography, P.E., IT...) và cụm từ chỉ thời gian',
     items: AT_SCHOOL_ITEMS,
+  },
+  {
+    id: 'unit4-writing',
+    title: 'Unit 4: Writing · Buổi 06/12',
+    subtitle: '35 từ vựng về thời khóa biểu, giờ giấc, từ mô tả và cụm từ viết bài (timetable, break, improve...)',
+    items: UNIT4_WRITING_ITEMS,
+  },
+  {
+    id: 'look1-revision-dec06',
+    title: 'Look 1: Revision · Buổi 06/12 (Có hình ảnh)',
+    subtitle: '23 từ vựng kèm hình minh họa (uncle, aunt, sleep, light, dark, Aa–Pp...)',
+    items: LOOK1_REVISION_ITEMS,
   },
   {
     id: 'flyers-original',

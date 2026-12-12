@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, RotateCcw, Volume2, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, RotateCcw, Volume2, XCircle } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
 import { speakEnglish } from '../utils/speech';
 import { Direction } from './TypingQuiz';
@@ -64,7 +64,7 @@ export function MultipleChoiceQuiz({
   onRetryMissed,
 }: MultipleChoiceQuizProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const timerRef = useRef<number | null>(null);
+  const nextBtnRef = useRef<HTMLButtonElement>(null);
 
   const isCompleted = currentIndex >= items.length;
   const currentItem = !isCompleted ? items[currentIndex] : null;
@@ -76,17 +76,7 @@ export function MultipleChoiceQuiz({
   }, [currentItem?.id, direction, items, allPoolItems]);
 
   useEffect(() => {
-    return () => {
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-    };
-  }, []);
-
-  useEffect(() => {
     setSelectedId(null);
-    if (timerRef.current) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
     if (currentItem && direction === 'en-to-vi' && autoSpeak) {
       speakEnglish(currentItem.en);
     }
@@ -105,14 +95,21 @@ export function MultipleChoiceQuiz({
       speakEnglish(currentItem.en);
     }
 
-    timerRef.current = window.setTimeout(() => {
-      onIndexChange(currentIndex + 1);
-    }, isCorrect ? 850 : 1400);
+    window.setTimeout(() => {
+      nextBtnRef.current?.focus();
+    }, 20);
   };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isCompleted || selectedId !== null) return;
+      if (isCompleted) return;
+      if (selectedId !== null) {
+        if (e.key === 'Enter' && document.activeElement !== nextBtnRef.current) {
+          e.preventDefault();
+          onIndexChange(currentIndex + 1);
+        }
+        return;
+      }
       const idx = Number(e.key) - 1;
       if (idx >= 0 && idx < options.length) {
         handleSelect(options[idx]);
@@ -120,7 +117,7 @@ export function MultipleChoiceQuiz({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isCompleted, selectedId, options]);
+  }, [isCompleted, selectedId, options, currentIndex, onIndexChange]);
 
   if (items.length === 0) {
     return (
@@ -191,8 +188,8 @@ export function MultipleChoiceQuiz({
   const progressPercent = Math.round(((currentIndex + 1) / items.length) * 100);
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
-      <div className="flex items-center justify-between gap-4">
+    <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8">
+      <div className="flex items-center justify-between gap-2.5 sm:gap-4">
         <div className="text-xs sm:text-sm text-slate-500 flex flex-wrap items-center gap-2">
           <span className="font-semibold text-slate-700 tabular-nums">
             Câu {currentIndex + 1}/{items.length}
@@ -224,7 +221,14 @@ export function MultipleChoiceQuiz({
         />
       </div>
 
-      <div className="mt-8 mb-8 text-center">
+      <div className="mt-5 mb-5 sm:mt-8 sm:mb-8 text-center">
+        {currentItem?.image && (direction === 'vi-to-en' || selectedId !== null) && (
+          <img
+            src={currentItem.image}
+            alt={currentItem.vi}
+            className="w-28 h-28 sm:w-36 sm:h-36 object-contain rounded-xl border border-slate-200 bg-white p-1.5 mx-auto mb-3.5"
+          />
+        )}
         <p className="text-xs font-medium text-slate-500">
           {direction === 'vi-to-en'
             ? 'Chọn từ tiếng Anh tương ứng'
@@ -260,13 +264,13 @@ export function MultipleChoiceQuiz({
               type="button"
               disabled={selectedId !== null}
               onClick={() => handleSelect(opt)}
-              className={`flex items-center justify-between gap-3 px-4 py-4 border rounded-xl text-left transition-colors ${cardClass}`}
+              className={`flex items-center justify-between gap-3 px-3.5 sm:px-4 py-3.5 sm:py-4 border rounded-xl text-left transition-colors ${cardClass}`}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <span className="w-7 h-7 flex items-center justify-center text-xs font-mono font-semibold rounded-md bg-slate-100 text-slate-600 shrink-0 tabular-nums">
                   {idx + 1}
                 </span>
-                <span className="font-semibold text-base truncate">
+                <span className="font-semibold text-sm sm:text-base leading-snug break-words">
                   {direction === 'vi-to-en' ? opt.en : opt.vi}
                 </span>
               </div>
@@ -282,7 +286,21 @@ export function MultipleChoiceQuiz({
         })}
       </div>
 
-      <p className="mt-6 text-center text-xs text-slate-400">
+      {selectedId !== null && (
+        <div className="mt-5 sm:mt-6 flex justify-center">
+          <button
+            ref={nextBtnRef}
+            type="button"
+            onClick={() => onIndexChange(currentIndex + 1)}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 sm:py-2.5 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            Next
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <p className="hidden sm:block mt-6 text-center text-xs text-slate-400">
         Nhấn phím <kbd className="font-mono px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">1</kbd>–
         <kbd className="font-mono px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">4</kbd> để chọn nhanh
       </p>

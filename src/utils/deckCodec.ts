@@ -3,7 +3,7 @@ import { VocabDeck, VocabItem } from '../data/flyersDecks';
 interface CompactDeckPayload {
   t: string;
   s?: string;
-  i: Array<[string, string, string?, string?, string?]>;
+  i: Array<[string, string, string?, string?, string?, string?]>;
 }
 
 export function encodeDeckPayload(deck: VocabDeck): string {
@@ -16,6 +16,7 @@ export function encodeDeckPayload(deck: VocabDeck): string {
       item.pos || '',
       item.ipa || '',
       item.example || '',
+      item.exampleVi || '',
     ]),
   };
   const json = JSON.stringify(compact);
@@ -55,6 +56,7 @@ export function decodeDeckPayload(encoded: string, deckId: string): VocabDeck | 
         pos: row[2] ? String(row[2]) : undefined,
         ipa: row[3] ? String(row[3]) : undefined,
         example: row[4] ? String(row[4]) : undefined,
+        exampleVi: row[5] ? String(row[5]) : undefined,
       }));
 
     if (items.length === 0) return null;
@@ -71,13 +73,26 @@ export function decodeDeckPayload(encoded: string, deckId: string): VocabDeck | 
   }
 }
 
+export function getBasePath(): string {
+  if (typeof window === 'undefined') return '/';
+  const path = window.location.pathname;
+  if (path.endsWith('/admin')) {
+    return path.slice(0, -'admin'.length) || '/';
+  }
+  const deckSegIndex = path.indexOf('/deck/');
+  if (deckSegIndex !== -1) {
+    return path.slice(0, deckSegIndex + 1) || '/';
+  }
+  return path || '/';
+}
+
 export function buildDeckUrl(deck: VocabDeck, absolute = true): string {
   const params = new URLSearchParams();
   params.set('deck', deck.id);
   if (deck.isCustom) {
     params.set('d', encodeDeckPayload(deck));
   }
-  const relative = `/?${params.toString()}`;
+  const relative = `${getBasePath()}?${params.toString()}`;
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
@@ -85,7 +100,7 @@ export function buildDeckUrl(deck: VocabDeck, absolute = true): string {
 }
 
 export function buildAdminUrl(absolute = false): string {
-  const relative = '/?page=admin';
+  const relative = `${getBasePath()}?page=admin`;
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
@@ -104,15 +119,16 @@ export function readAppRoute(): AppRoute {
   }
   const params = new URLSearchParams(window.location.search);
   const path = window.location.pathname.replace(/\/+$/, '');
-  const isAdmin = params.get('page') === 'admin' || path === '/admin';
+  const isAdmin = params.get('page') === 'admin' || path.endsWith('/admin');
 
   if (isAdmin) {
     return { view: 'admin', deckId: null, encodedData: null };
   }
 
   let deckId = params.get('deck');
-  if (!deckId && path.startsWith('/deck/')) {
-    deckId = decodeURIComponent(path.slice('/deck/'.length)) || null;
+  const deckSegIndex = path.indexOf('/deck/');
+  if (!deckId && deckSegIndex !== -1) {
+    deckId = decodeURIComponent(path.slice(deckSegIndex + '/deck/'.length)) || null;
   }
 
   return {

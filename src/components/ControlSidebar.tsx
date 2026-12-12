@@ -42,8 +42,8 @@ export function ControlSidebar({
   const masteredInDeck = items.filter((item) => masteryMap[item.id]).length;
 
   return (
-    <aside className="space-y-5">
-      <div className="bg-white border border-slate-200 rounded-xl p-5">
+    <aside className="space-y-4 sm:space-y-5">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-slate-900">Thành tích lượt này</h2>
           <span className="text-xs text-slate-500 tabular-nums">
@@ -69,7 +69,7 @@ export function ControlSidebar({
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4 sm:space-y-5">
         <div>
           <p className="text-xs font-medium text-slate-500">Bộ từ vựng đang học</p>
           <h2 className="mt-1 text-sm font-bold text-slate-900">{activeDeck.title}</h2>
@@ -152,7 +152,7 @@ export function ControlSidebar({
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-5">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-slate-900">Danh sách câu</h2>
           <span className="text-xs text-slate-500 tabular-nums">
@@ -160,7 +160,7 @@ export function ControlSidebar({
           </span>
         </div>
 
-        <div className="mt-3 grid grid-cols-6 gap-1.5">
+        <div className="mt-3 grid grid-cols-6 sm:grid-cols-8 lg:grid-cols-6 gap-1.5">
           {items.map((item, idx) => {
             const isCurrent = idx === currentIndex;
             const status = answeredIds[item.id];
@@ -183,7 +183,7 @@ export function ControlSidebar({
                 type="button"
                 onClick={() => onJumpToIndex(idx)}
                 title={`${idx + 1}. ${item.vi} — ${item.en}`}
-                className={`h-8 text-xs font-mono font-medium border rounded-md transition-colors tabular-nums ${btnClass}`}
+                className={`h-9 sm:h-8 text-xs font-mono font-medium border rounded-md transition-colors tabular-nums ${btnClass}`}
               >
                 {idx + 1}
               </button>

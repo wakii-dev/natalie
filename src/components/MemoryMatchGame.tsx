@@ -1,0 +1,567 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  CheckCircle2,
+  Clock,
+  Flame,
+  Layers,
+  RotateCcw,
+  Sparkles,
+  Trophy,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
+import { VocabItem } from '../data/flyersDecks';
+import { speakEnglish } from '../utils/speech';
+import {
+  playFlipCardFx,
+  playMatchPairFx,
+  playMissLetterFx,
+  playVictoryFx,
+} from '../utils/soundFx';
+
+interface MemoryMatchGameProps {
+  items: VocabItem[];
+  deckTitle: string;
+}
+
+type GameState = 'TITLE_MENU' | 'PLAYING' | 'VICTORY';
+type MatchMode = 'flip' | 'open';
+type PairSize = 4 | 6 | 8;
+
+interface MemoryCard {
+  uid: string;
+  pairId: string;
+  kind: 'en' | 'vi';
+  item: VocabItem;
+}
+
+function shuffleList<T>(arr: T[]): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function formatDuration(sec: number): string {
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return `${mins}:${rem.toString().padStart(2, '0')}`;
+}
+
+export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
+  const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
+  const [matchMode, setMatchMode] = useState<MatchMode>('flip');
+  const [pairSize, setPairSize] = useState<PairSize>(6);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+
+  const [cards, setCards] = useState<MemoryCard[]>([]);
+  const [roundItems, setRoundItems] = useState<VocabItem[]>([]);
+  const [selectedUids, setSelectedUids] = useState<string[]>([]);
+  const [matchedPairIds, setMatchedPairIds] = useState<string[]>([]);
+  const [mismatchUids, setMismatchUids] = useState<string[]>([]);
+
+  const [moves, setMoves] = useState<number>(0);
+  const [score, setScore] = useState<number>(0);
+  const [combo, setCombo] = useState<number>(0);
+  const [maxCombo, setMaxCombo] = useState<number>(0);
+  const [elapsedSec, setElapsedSec] = useState<number>(0);
+  const [lastMatchedItem, setLastMatchedItem] = useState<VocabItem | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string>('');
+
+  const lockTimeoutRef = useRef<number | null>(null);
+
+  const uniquePool = useMemo(() => {
+    const seenEn = new Set<string>();
+    const seenVi = new Set<string>();
+    const list: VocabItem[] = [];
+    for (const item of items) {
+      const enKey = item.en.trim().toLowerCase();
+      const viKey = item.vi.trim().toLowerCase();
+      if (!enKey || !viKey) continue;
+      if (seenEn.has(enKey) || seenVi.has(viKey)) continue;
+      seenEn.add(enKey);
+      seenVi.add(viKey);
+      list.push(item);
+    }
+    return list;
+  }, [items]);
+
+  const clearPendingTimeout = () => {
+    if (lockTimeoutRef.current !== null) {
+      window.clearTimeout(lockTimeoutRef.current);
+      lockTimeoutRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearPendingTimeout();
+  }, []);
+
+  useEffect(() => {
+    if (gameState !== 'PLAYING') return;
+    const timer = window.setInterval(() => {
+      setElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [gameState]);
+
+  const startGame = (chosenMode: MatchMode = matchMode, chosenPairs: PairSize = pairSize) => {
+    clearPendingTimeout();
+    const targetPairs = Math.min(chosenPairs, uniquePool.length);
+    const picked = shuffleList(uniquePool).slice(0, targetPairs);
+
+    const deckCards: MemoryCard[] = shuffleList(
+      picked.flatMap((item) => [
+        {
+          uid: `${item.id}-en`,
+          pairId: item.id,
+          kind: 'en' as const,
+          item,
+        },
+        {
+          uid: `${item.id}-vi`,
+          pairId: item.id,
+          kind: 'vi' as const,
+          item,
+        },
+      ])
+    );
+
+    setMatchMode(chosenMode);
+    setPairSize(chosenPairs);
+    setRoundItems(picked);
+    setCards(deckCards);
+    setSelectedUids([]);
+    setMatchedPairIds([]);
+    setMismatchUids([]);
+    setMoves(0);
+    setScore(0);
+    setCombo(0);
+    setMaxCombo(0);
+    setElapsedSec(0);
+    setLastMatchedItem(null);
+    setStatusMessage(
+      chosenMode === 'flip'
+        ? 'Lật 2 thẻ để tìm cặp Tiếng Anh và Tiếng Việt khớp nhau.'
+        : 'Chạm liên tiếp 1 thẻ Tiếng Anh và 1 thẻ Tiếng Việt khớp nhau càng nhanh càng tốt!'
+    );
+    setGameState('PLAYING');
+  };
+
+  const handleCardClick = (card: MemoryCard) => {
+    if (gameState !== 'PLAYING') return;
+    if (mismatchUids.length > 0) return;
+    if (matchedPairIds.includes(card.pairId)) return;
+    if (selectedUids.includes(card.uid)) {
+      if (matchMode === 'open' && selectedUids.length === 1) {
+        setSelectedUids([]);
+      }
+      return;
+    }
+
+    if (soundEnabled) {
+      playFlipCardFx();
+      if (card.kind === 'en') {
+        speakEnglish(card.item.en);
+      }
+    }
+
+    if (selectedUids.length === 0) {
+      setSelectedUids([card.uid]);
+      return;
+    }
+
+    if (selectedUids.length === 1) {
+      const firstCard = cards.find((c) => c.uid === selectedUids[0]);
+      if (!firstCard) return;
+
+      const pairSelection = [firstCard.uid, card.uid];
+      setSelectedUids(pairSelection);
+      setMoves((prev) => prev + 1);
+
+      if (firstCard.pairId === card.pairId && firstCard.kind !== card.kind) {
+        const nextCombo = combo + 1;
+        const gained = 100 + (nextCombo - 1) * 30;
+        const nextMatched = [...matchedPairIds, card.pairId];
+
+        setMatchedPairIds(nextMatched);
+        setSelectedUids([]);
+        setCombo(nextCombo);
+        setMaxCombo((prev) => Math.max(prev, nextCombo));
+        setScore((prev) => prev + gained);
+        setLastMatchedItem(card.item);
+        setStatusMessage(
+          `Ghép đúng "${card.item.en}" = "${card.item.vi}" (+${gained}đ)`
+        );
+
+        if (soundEnabled) {
+          playMatchPairFx(nextCombo);
+          if (card.kind === 'vi') {
+            speakEnglish(card.item.en);
+          }
+        }
+
+        if (nextMatched.length >= roundItems.length) {
+          const speedBonus = Math.max(0, roundItems.length * 25 - elapsedSec * 2);
+          setScore((prev) => prev + speedBonus);
+          if (soundEnabled) playVictoryFx();
+          clearPendingTimeout();
+          lockTimeoutRef.current = window.setTimeout(() => {
+            setGameState('VICTORY');
+            lockTimeoutRef.current = null;
+          }, 420);
+        }
+      } else {
+        setCombo(0);
+        setMismatchUids(pairSelection);
+        setStatusMessage('Chưa khớp! Hãy ghi nhớ vị trí thẻ và thử lại.');
+        if (soundEnabled) playMissLetterFx();
+
+        clearPendingTimeout();
+        lockTimeoutRef.current = window.setTimeout(
+          () => {
+            setSelectedUids([]);
+            setMismatchUids([]);
+            lockTimeoutRef.current = null;
+          },
+          matchMode === 'flip' ? 700 : 380
+        );
+      }
+    }
+  };
+
+  if (uniquePool.length < 2) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
+        <p className="text-sm text-slate-600">
+          Bộ từ vựng cần ít nhất 2 từ khác nhau để chơi Lật Thẻ Ghép Cặp.
+        </p>
+      </div>
+    );
+  }
+
+  if (gameState === 'TITLE_MENU') {
+    return (
+      <section className="bg-[#0B3B24] text-white border border-emerald-900 rounded-2xl p-5 sm:p-8 shadow-lg">
+        <div className="max-w-xl mx-auto text-center">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-emerald-400/15 border border-emerald-400/30 text-emerald-200 text-xs font-bold">
+            <Layers className="w-4 h-4" />
+            Game #1 · Trí Nhớ & Phản Xạ Nhanh
+          </div>
+
+          <h1 className="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight">
+            Lật Thẻ Ghép Cặp Từ Vựng
+          </h1>
+          <p className="mt-2 text-xs sm:text-sm text-emerald-100/85 leading-relaxed">
+            Tìm cặp thẻ Tiếng Anh và Tiếng Việt tương ứng. Tạo chuỗi ghép đúng liên tiếp để nhân điểm Combo!
+          </p>
+
+          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">
+            <button
+              type="button"
+              onClick={() => setMatchMode('flip')}
+              className={`p-3.5 rounded-xl border transition-colors text-left ${
+                matchMode === 'flip'
+                  ? 'bg-emerald-700/80 border-emerald-300 text-white'
+                  : 'bg-emerald-950/60 border-emerald-800 text-emerald-100 hover:bg-emerald-900/60'
+              }`}
+            >
+              <p className="text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-emerald-300" />
+                Lật thẻ trí nhớ
+              </p>
+              <p className="mt-1 text-[11px] text-emerald-100/80">
+                Các thẻ úp xuống. Ghi nhớ vị trí và lật từng cặp trùng khớp.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMatchMode('open')}
+              className={`p-3.5 rounded-xl border transition-colors text-left ${
+                matchMode === 'open'
+                  ? 'bg-emerald-700/80 border-emerald-300 text-white'
+                  : 'bg-emerald-950/60 border-emerald-800 text-emerald-100 hover:bg-emerald-900/60'
+              }`}
+            >
+              <p className="text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                <Zap className="w-4 h-4 text-amber-300" />
+                Nối cặp siêu tốc
+              </p>
+              <p className="mt-1 text-[11px] text-emerald-100/80">
+                Thẻ mở sẵn toàn bộ. Bấm ghép cặp thật nhanh để lấy thưởng tốc độ!
+              </p>
+            </button>
+          </div>
+
+          <div className="mt-5">
+            <p className="text-xs font-semibold text-emerald-200/80 mb-2">Số cặp từ vựng</p>
+            <div className="grid grid-cols-3 gap-2">
+              {([4, 6, 8] as PairSize[]).map((size) => {
+                const effective = Math.min(size, uniquePool.length);
+                const selected = pairSize === size;
+                const disabled = uniquePool.length < size && size !== 4;
+                return (
+                  <button
+                    key={size}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => setPairSize(size)}
+                    className={`p-2.5 rounded-xl border text-center transition-colors disabled:opacity-40 ${
+                      selected
+                        ? 'bg-amber-400 border-amber-300 text-slate-950'
+                        : 'bg-emerald-950/60 border-emerald-800 text-emerald-100 hover:bg-emerald-900/60'
+                    }`}
+                  >
+                    <p className="text-xs sm:text-sm font-extrabold tabular-nums">
+                      {effective} cặp
+                    </p>
+                    <p
+                      className={`mt-0.5 text-[11px] tabular-nums ${
+                        selected ? 'text-slate-800 font-semibold' : 'text-emerald-200/75'
+                      }`}
+                    >
+                      {effective * 2} thẻ bài
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => startGame(matchMode, pairSize)}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 text-sm font-extrabold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors"
+            >
+              <Sparkles className="w-4 h-4" />
+              Bắt đầu chơi
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-emerald-100 bg-emerald-950/70 hover:bg-emerald-900 rounded-xl border border-emerald-800 transition-colors"
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-4 h-4 text-emerald-300" />
+              ) : (
+                <VolumeX className="w-4 h-4 text-emerald-300" />
+              )}
+              {soundEnabled ? 'Âm thanh: Bật' : 'Âm thanh: Tắt'}
+            </button>
+          </div>
+          <p className="mt-3 text-[11px] text-emerald-200/75">Bộ từ: {deckTitle}</p>
+        </div>
+      </section>
+    );
+  }
+
+  if (gameState === 'VICTORY') {
+    const accuracy = moves > 0 ? Math.min(100, Math.round((roundItems.length / moves) * 100)) : 100;
+
+    return (
+      <section className="bg-[#0B3B24] text-white border border-emerald-900 rounded-2xl p-5 sm:p-8 shadow-lg">
+        <div className="max-w-lg mx-auto text-center">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-400/20 border border-amber-300/40 text-amber-300 flex items-center justify-center">
+            <Trophy className="w-8 h-8" />
+          </div>
+
+          <h1 className="mt-4 text-2xl sm:text-3xl font-extrabold">
+            Hoàn thành bảng thẻ!
+          </h1>
+          <p className="mt-1.5 text-xs sm:text-sm text-emerald-100/85">
+            Bạn đã ghép chính xác toàn bộ {roundItems.length} cặp từ vựng trong {formatDuration(elapsedSec)}.
+          </p>
+
+          <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-emerald-950/70 border border-emerald-800 rounded-xl p-4">
+            <div>
+              <p className="text-[11px] text-emerald-200/75">Tổng điểm</p>
+              <p className="mt-0.5 text-xl font-extrabold text-amber-300 tabular-nums">{score}</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-emerald-200/75">Số lượt</p>
+              <p className="mt-0.5 text-xl font-extrabold text-white tabular-nums">{moves}</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-emerald-200/75">Độ chính xác</p>
+              <p className="mt-0.5 text-xl font-extrabold text-emerald-300 tabular-nums">{accuracy}%</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-emerald-200/75">Combo cao nhất</p>
+              <p className="mt-0.5 text-xl font-extrabold text-sky-300 tabular-nums">x{maxCombo}</p>
+            </div>
+          </div>
+
+          <div className="mt-5 text-left bg-emerald-950/60 border border-emerald-800 rounded-xl p-3.5 max-h-48 overflow-y-auto space-y-1.5">
+            <p className="text-[11px] font-bold text-emerald-200">Từ vừa ôn tập:</p>
+            {roundItems.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2 text-xs py-1 border-b border-emerald-900/60 last:border-none"
+              >
+                <span className="font-bold text-white">{item.en}</span>
+                <span className="text-emerald-200/90 text-right">{item.vi}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => startGame(matchMode, pairSize)}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-extrabold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Chơi ván mới
+            </button>
+            <button
+              type="button"
+              onClick={() => setGameState('TITLE_MENU')}
+              className="w-full sm:w-auto px-5 py-3 text-sm font-semibold text-emerald-100 bg-emerald-950 hover:bg-emerald-900 border border-emerald-800 rounded-xl transition-colors"
+            >
+              Đổi chế độ
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const gridColsClass =
+    cards.length <= 8
+      ? 'grid-cols-2 sm:grid-cols-4'
+      : 'grid-cols-3 sm:grid-cols-4';
+
+  return (
+    <section className="bg-[#0B3B24] text-white border border-emerald-900 rounded-2xl p-3.5 sm:p-6 shadow-lg space-y-4">
+      {/* Top HUD */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-emerald-950/75 border border-emerald-800 rounded-xl px-3.5 py-2.5">
+        <div className="flex items-center gap-3 text-xs font-bold">
+          <span className="text-amber-300 tabular-nums">{score} đ</span>
+          <span className="text-emerald-200/80 tabular-nums">
+            Đã ghép: {matchedPairIds.length}/{roundItems.length}
+          </span>
+          {combo > 1 && (
+            <span className="inline-flex items-center gap-0.5 text-orange-300 tabular-nums">
+              <Flame className="w-3.5 h-3.5" />
+              Combo x{combo}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 text-xs text-emerald-100">
+          <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+            <Clock className="w-3.5 h-3.5 text-emerald-300" />
+            {formatDuration(elapsedSec)}
+          </span>
+          <span aria-hidden="true" className="text-emerald-700">·</span>
+          <span className="font-mono tabular-nums">Lượt: {moves}</span>
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((prev) => !prev)}
+            title={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
+            className="p-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-emerald-100 transition-colors"
+          >
+            {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => startGame(matchMode, pairSize)}
+            title="Chơi lại ván mới"
+            className="p-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-emerald-100 transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Status feedback banner */}
+      <div className="flex items-center justify-between gap-2 bg-emerald-950/60 border border-emerald-800/80 rounded-lg px-3 py-1.5 text-xs text-emerald-100">
+        <span className="truncate">{statusMessage}</span>
+        {lastMatchedItem && (
+          <span className="inline-flex items-center gap-1 text-emerald-300 font-semibold shrink-0">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            {lastMatchedItem.ipa || lastMatchedItem.en}
+          </span>
+        )}
+      </div>
+
+      {/* Card Grid */}
+      <div className={`grid ${gridColsClass} gap-2 sm:gap-3`}>
+        {cards.map((card) => {
+          const isMatched = matchedPairIds.includes(card.pairId);
+          const isSelected = selectedUids.includes(card.uid);
+          const isMismatch = mismatchUids.includes(card.uid);
+          const showFront = matchMode === 'open' || isMatched || isSelected;
+
+          return (
+            <motion.button
+              key={card.uid}
+              type="button"
+              disabled={isMatched}
+              onClick={() => handleCardClick(card)}
+              whileTap={!isMatched ? { scale: 0.96 } : undefined}
+              animate={isMismatch ? { x: [-4, 4, -3, 3, 0] } : { x: 0 }}
+              transition={{ duration: 0.2 }}
+              className={`min-h-[104px] sm:min-h-[120px] p-2.5 rounded-xl border-2 flex flex-col items-center justify-center text-center transition-colors select-none ${
+                isMatched
+                  ? 'bg-emerald-900/45 border-emerald-500/40 text-emerald-200/70 opacity-65 cursor-default'
+                  : isMismatch
+                  ? 'bg-rose-50 border-rose-500 text-rose-900 shadow-md'
+                  : isSelected
+                  ? 'bg-amber-50 border-amber-400 text-slate-900 shadow-md ring-2 ring-amber-300/60'
+                  : showFront
+                  ? 'bg-white border-emerald-200 text-slate-900 hover:border-amber-300 shadow-sm'
+                  : 'bg-[#145338] border-emerald-600/80 text-emerald-100 hover:bg-[#196645] hover:border-emerald-400 shadow-sm'
+              }`}
+            >
+              {!showFront ? (
+                <div className="flex flex-col items-center justify-center gap-1.5">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-950/50 border border-emerald-500/40 flex items-center justify-center text-emerald-200 font-extrabold text-sm">
+                    ?
+                  </div>
+                  <span className="text-[11px] font-semibold text-emerald-200/80">Lật thẻ</span>
+                </div>
+              ) : card.kind === 'en' ? (
+                <div className="w-full space-y-1">
+                  <div className="text-[10px] font-bold tracking-wide text-[#1769AA]">
+                    ENGLISH{card.item.pos ? ` · ${card.item.pos}` : ''}
+                  </div>
+                  <p className="text-sm sm:text-base font-extrabold leading-snug break-words [text-wrap:balance]">
+                    {card.item.en}
+                  </p>
+                  {card.item.ipa && (
+                    <p className="text-[11px] font-mono text-slate-500 truncate">
+                      {card.item.ipa}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="w-full space-y-1">
+                  {card.item.image && (
+                    <img
+                      src={card.item.image}
+                      alt={card.item.vi}
+                      className="w-11 h-11 sm:w-12 sm:h-12 object-contain mx-auto rounded-lg border border-slate-200 bg-white p-0.5"
+                    />
+                  )}
+                  <div className="text-[10px] font-bold tracking-wide text-emerald-700">
+                    TIẾNG VIỆT
+                  </div>
+                  <p className="text-xs sm:text-sm font-bold leading-snug break-words [text-wrap:balance]">
+                    {card.item.vi}
+                  </p>
+                </div>
+              )}
+            </motion.button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

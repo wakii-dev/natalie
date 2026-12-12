@@ -869,25 +869,25 @@ git commit -m "feat: normalize screen URLs to path routes with legacy query comp
 
 **Files:** none created (verification only)
 
-- [ ] **Step 1: Full suite**
+- [x] **Step 1: Full suite**
 
 ```bash
 npm run lint && npx vitest run && npm run build
 ```
 Expected: all pass.
 
-- [ ] **Step 2: Manual smoke matrix (dev server)**
+- [x] **Step 2: Manual smoke matrix (dev server)**
 
 Screens: home, deck study × each mode (typing, dictation, choice, flashcards, wordbank, video, game — via deck screen mode switcher), review tabs (full/part1/part2/boards), grammar, admin, teacher panel, classroom hub, 3D assistant renders + chat round-trip (needs `GEMINI_API_KEY` in `.env.local`), companion habitat. Deep links: one new URL + one legacy URL per view.
 
-- [ ] **Step 3: Diff audit against Global Constraints**
+- [x] **Step 3: Diff audit against Global Constraints**
 
 ```bash
 git diff --stat <pre-migration-sha>..HEAD -- src/
 ```
 Expected: only `src/firebase.ts`, `src/utils/deckCodec.ts`, deleted `src/main.tsx`, moved `src/assets/`. Any other src/ change = scope creep — revert it.
 
-- [ ] **Step 4: Vercel deploy note (manual, for the user)**
+- [x] **Step 4: Vercel deploy note (manual, for the user)**
 
 Env vars to set in Vercel: `GEMINI_API_KEY` (encrypted), `NEXT_PUBLIC_FIREBASE_*` + `NEXT_PUBLIC_FIRESTORE_DATABASE_ID` (plain). Firebase API keys are public by design; protection is `firestore.rules` (unchanged).
 

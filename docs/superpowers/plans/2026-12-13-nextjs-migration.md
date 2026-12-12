@@ -279,7 +279,7 @@ git commit -m "chore: move src/assets to public/assets for Next.js static servin
 - Consumes: `AppShell` from Task 1.
 - Produces: unchanged exported signatures in `deckCodec.ts` — `readAppRoute(): AppRoute`, `buildDeckUrl(deck, absolute?)`, `buildAssignmentUrl(assignmentId, absolute?, classId?)`, `buildLessonUrl(classId, lessonId, absolute?, practiceMode?)`, `buildWorksheetUrl(classId, worksheetId, absolute?)`, `buildJoinClassUrl(joinCode, absolute?)`, `buildHomeUrl(absolute?)`, `buildAdminUrl(absolute?)`, `buildReviewUrl(tab?, classLevel?, absolute?, classId?, unitKey?, lessonId?, studentView?)`, `buildGrammarUrl(topicId?, absolute?, classId?)`, `getBasePath()`. `AppRoute` type unchanged. 85 call sites compile untouched.
 
-- [ ] **Step 1: vitest config**
+- [x] **Step 1: vitest config**
 
 `vitest.config.ts`:
 ```ts
@@ -292,7 +292,7 @@ export default defineConfig({
 });
 ```
 
-- [ ] **Step 2: Write failing tests**
+- [x] **Step 2: Write failing tests**
 
 `src/utils/deckCodec.route.test.ts` — one table driving both URL forms to identical `AppRoute`s. `window` is stubbed per case; `readAppRoute` is the only window consumer under test (builders are called with `absolute = false`, so they never touch `window`):
 
@@ -503,7 +503,7 @@ describe('builders emit canonical path URLs', () => {
 Run: `npx vitest run src/utils/deckCodec.route.test.ts`
 Expected: FAIL — new path forms don't parse; builders still emit query URLs.
 
-- [ ] **Step 3: Implement the route state machine rewrite**
+- [x] **Step 3: Implement the route state machine rewrite**
 
 In `src/utils/deckCodec.ts`, replace `getBasePath`, `readAppRoute`, and all `build*Url` bodies. Shared helpers (new, private):
 
@@ -829,7 +829,7 @@ export function buildGrammarUrl(topicId?: string, absolute = false, classId?: st
 }
 ```
 
-- [ ] **Step 4: Route segment pages**
+- [x] **Step 4: Route segment pages**
 
 Each file is 3 lines; only the `AppShell` import depth differs:
 ```tsx
@@ -839,14 +839,14 @@ export default function Page() {
   return <AppShell />;
 }
 ```
-Relative import depths: `app/review/page.tsx` + `app/grammar/page.tsx` + `app/admin/page.tsx` → `'../app-shell'`; `app/deck/[...deckPath]/page.tsx` + `app/assignment/[assignmentId]/page.tsx` + `app/join/[code]/page.tsx` → `'../../app-shell'`; `app/class/[classId]/lesson/[lessonId]/page.tsx` + `app/class/[classId]/worksheet/[worksheetId]/page.tsx` → `'../../../app-shell'`.
+Relative import depths: `app/review/page.tsx` + `app/grammar/page.tsx` + `app/admin/page.tsx` → `'../app-shell'`; `app/deck/[...deckPath]/page.tsx` + `app/assignment/[assignmentId]/page.tsx` + `app/join/[code]/page.tsx` → `'../../app-shell'`; `app/class/[classId]/lesson/[lessonId]/page.tsx` + `app/class/[classId]/worksheet/[worksheetId]/page.tsx` → `'../../../../app-shell'` (correction during execution: plan originally said `'../../../app-shell'`, but those pages sit 4 dirs under `app/`; build caught the wrong depth).
 
-- [ ] **Step 5: Run tests**
+- [x] **Step 5: Run tests** — done (26/26 pass; note: `reviewRouteFromParams` adjusted to emit `undefined` (not `null`/`false`) for absent unit/lesson/view params so legacy-parse expectations hold, and test file imports `buildHomeUrl`)
 
 Run: `npx vitest run src/utils/deckCodec.route.test.ts`
 Expected: PASS (all path + legacy cases).
 
-- [ ] **Step 6: Types + build + deep-link smoke**
+- [x] **Step 6: Types + build + deep-link smoke**
 
 Run: `npm run lint && npm run build`
 Run: `npm run dev`, then visit:
@@ -856,7 +856,7 @@ Run: `npm run dev`, then visit:
 - `/admin` → admin renders
 - navigate home → open a deck → confirm URL becomes `/deck/<id>` and study renders
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add -A

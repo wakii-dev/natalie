@@ -636,7 +636,7 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
                 </div>
               ) : card.kind === 'en' ? (
                 <div className="w-full space-y-1">
-                  <div className="text-[10px] font-bold tracking-wide text-[#1769AA]">
+                  <div className="text-[10px] font-bold tracking-wide text-[#0284C7]">
                     ENGLISH{card.item.pos ? ` · ${card.item.pos}` : ''}
                   </div>
                   <p className="text-sm sm:text-base font-extrabold leading-snug break-words [text-wrap:balance]">

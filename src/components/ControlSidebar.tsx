@@ -66,11 +66,11 @@ export function ControlSidebar({
   })();
 
   return (
-    <aside className="space-y-4 sm:space-y-5 lg:max-h-[calc(100vh-5.75rem)] lg:overflow-y-auto lg:pr-1">
+    <aside className="atelier-sidebar-scroll space-y-4 sm:space-y-5 lg:max-h-[calc(100vh-5.75rem)] lg:overflow-y-auto lg:pr-2 pb-1">
       {companion && stageInfo && streakInfo && (
-        <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-5">
+        <div className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-4 sm:p-5 shadow-sm">
           <div className="flex items-center gap-3">
-            <div className="w-14 h-14 rounded-2xl bg-[#F5EFE2] border border-[#E6DEC8] flex items-center justify-center shrink-0">
+            <div className="w-14 h-14 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center shrink-0">
               <CompanionMascot
                 type={companion.companionType}
                 level={stageInfo.stage.level}
@@ -80,62 +80,62 @@ export function ControlSidebar({
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
-                <p className="font-display text-sm font-bold text-[#182945] truncate">
+                <p className="font-display text-sm font-extrabold text-[#0F2744] truncate">
                   {companion.companionName}
                 </p>
-                <span className="text-[11px] font-semibold text-[#1769AA] whitespace-nowrap">
+                <span className="text-[11px] font-bold text-[#0284C7] whitespace-nowrap">
                   Cấp {stageInfo.stage.level}
                 </span>
               </div>
               <div className="mt-1 flex items-center gap-3 text-xs text-[#5A6577] tabular-nums">
-                <span className="inline-flex items-center gap-1 font-semibold text-[#B45309]">
+                <span className="inline-flex items-center gap-1 font-bold text-[#B45309]">
                   <Flame className="w-3.5 h-3.5 text-[#D97706]" />
                   {streakInfo.displayStreak} ngày
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1 font-semibold text-[#1769AA]">
-                  <Star className="w-3.5 h-3.5 text-[#1769AA]" />
+                <span className="inline-flex items-center gap-1 font-bold text-[#0284C7]">
+                  <Star className="w-3.5 h-3.5 text-[#0284C7]" />
                   {companion.xp} XP
                 </span>
               </div>
             </div>
           </div>
-          <p className="mt-3 text-xs text-[#5A6577] leading-relaxed bg-[#FBF8F1] border border-[#E6DEC8] rounded-xl px-3 py-2">
+          <p className="mt-3 text-xs text-[#5A6577] leading-relaxed bg-white/90 border border-[#DCE7F5] rounded-2xl px-3 py-2">
             {cheerLine}
           </p>
         </div>
       )}
 
-      <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-5">
+      <div className="bg-white border border-[#DCE7F5] rounded-3xl p-4 sm:p-5 shadow-xs">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-sm font-bold text-[#182945]">Thành tích lượt này</h2>
-          <span className="text-xs text-[#5A6577] tabular-nums">
+          <h2 className="font-display text-sm font-extrabold text-[#0F2744]">Thành tích lượt này</h2>
+          <span className="text-xs text-[#5A6577] tabular-nums font-semibold">
             Kỷ lục: {bestScore}/{items.length}
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-3 border-t border-[#E6DEC8] pt-4">
+        <div className="mt-4 grid grid-cols-3 gap-3 border-t border-[#DCE7F5] pt-4">
           <div>
             <p className="text-xs text-[#5A6577]">Điểm số</p>
-            <p className="mt-0.5 text-xl font-bold text-[#1769AA] tabular-nums">{score}</p>
+            <p className="mt-0.5 text-xl font-extrabold text-[#0284C7] tabular-nums">{score}</p>
           </div>
           <div>
             <p className="text-xs text-[#5A6577]">Chuỗi đúng</p>
-            <p className="mt-0.5 text-xl font-bold text-[#182945] tabular-nums">{streak}</p>
+            <p className="mt-0.5 text-xl font-extrabold text-[#0F2744] tabular-nums">{streak}</p>
           </div>
           <div>
             <p className="text-xs text-[#5A6577]">Đã thuộc</p>
-            <p className="mt-0.5 text-xl font-bold text-[#158D64] tabular-nums">
+            <p className="mt-0.5 text-xl font-extrabold text-[#059669] tabular-nums">
               {masteredInDeck}/{items.length}
             </p>
           </div>
         </div>
       </div>
 
-      <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-5 space-y-4 sm:space-y-5">
+      <div className="bg-white border border-[#DCE7F5] rounded-3xl p-4 sm:p-5 space-y-4 sm:space-y-5 shadow-xs">
         <div>
-          <p className="text-xs font-medium text-[#5A6577]">Bộ từ vựng đang học</p>
-          <h2 className="mt-1 font-display text-sm font-bold text-[#182945]">{activeDeck.title}</h2>
+          <p className="text-xs font-bold text-[#64748B]">Bộ từ vựng đang học</p>
+          <h2 className="mt-1 font-display text-sm font-extrabold text-[#0F2744]">{activeDeck.title}</h2>
           {activeDeck.subtitle && (
             <p className="mt-1.5 text-xs text-[#5A6577] leading-relaxed">
               {activeDeck.subtitle}
@@ -156,7 +156,7 @@ export function ControlSidebar({
                     onSelectDeck(next);
                   }
                 }}
-                className="w-full px-3 py-2 text-xs font-semibold bg-[#FBF8F1] border border-[#D8CEB8] rounded-xl text-[#182945] focus:outline-none focus:border-[#1769AA] truncate"
+                className="w-full px-3 py-2 text-xs font-bold bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl text-[#0F2744] focus:outline-none focus:border-[#0EA5E9] truncate"
               >
                 {!availableDecks.some((d) => d.id === activeDeck.id) && (
                   <option value={activeDeck.id}>
@@ -173,16 +173,16 @@ export function ControlSidebar({
           )}
         </div>
 
-        <div className="border-t border-[#E6DEC8] pt-4">
-          <p className="font-display text-sm font-bold text-[#182945]">Chiều luyện tập</p>
-          <div className="mt-2 grid grid-cols-2 gap-1 p-1 bg-[#F5EFE2] rounded-xl">
+        <div className="border-t border-[#DCE7F5] pt-4">
+          <p className="font-display text-sm font-extrabold text-[#0F2744]">Chiều luyện tập</p>
+          <div className="mt-2 grid grid-cols-2 gap-1 p-1 bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl">
             <button
               type="button"
               onClick={() => onDirectionChange('vi-to-en')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                 direction === 'vi-to-en'
-                  ? 'bg-[#FFFDF8] text-[#182945] shadow-xs'
-                  : 'text-[#5A6577] hover:text-[#182945]'
+                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                  : 'text-[#334155] hover:text-[#0369A1]'
               }`}
             >
               Việt → Anh
@@ -190,10 +190,10 @@ export function ControlSidebar({
             <button
               type="button"
               onClick={() => onDirectionChange('en-to-vi')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                 direction === 'en-to-vi'
-                  ? 'bg-[#FFFDF8] text-[#182945] shadow-xs'
-                  : 'text-[#5A6577] hover:text-[#182945]'
+                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                  : 'text-[#334155] hover:text-[#0369A1]'
               }`}
             >
               Anh → Việt
@@ -201,14 +201,14 @@ export function ControlSidebar({
           </div>
         </div>
 
-        <div className="border-t border-[#E6DEC8] pt-4 space-y-2.5">
+        <div className="border-t border-[#DCE7F5] pt-4 space-y-2.5">
           <button
             type="button"
             onClick={onToggleShuffle}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold rounded-xl border transition-colors ${
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-bold rounded-xl border transition-colors ${
               shuffled
-                ? 'bg-[#E8F3FC] border-[#1769AA]/35 text-[#1769AA]'
-                : 'bg-[#FFFDF8] border-[#E6DEC8] text-[#182945] hover:bg-[#F5EFE2]'
+                ? 'bg-[#E0F2FE] border-[#7DD3FC] text-[#0369A1]'
+                : 'bg-[#F8FBFF] border-[#DCE7F5] text-[#0F2744] hover:border-[#BFDBFE]'
             }`}
           >
             <span className="inline-flex items-center gap-2">
@@ -221,10 +221,10 @@ export function ControlSidebar({
           <button
             type="button"
             onClick={onToggleAutoSpeak}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold rounded-xl border transition-colors ${
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-bold rounded-xl border transition-colors ${
               autoSpeak
-                ? 'bg-[#E8F3FC] border-[#1769AA]/35 text-[#1769AA]'
-                : 'bg-[#FFFDF8] border-[#E6DEC8] text-[#182945] hover:bg-[#F5EFE2]'
+                ? 'bg-[#E0F2FE] border-[#7DD3FC] text-[#0369A1]'
+                : 'bg-[#F8FBFF] border-[#DCE7F5] text-[#0F2744] hover:border-[#BFDBFE]'
             }`}
           >
             <span className="inline-flex items-center gap-2">
@@ -237,7 +237,7 @@ export function ControlSidebar({
           <button
             type="button"
             onClick={onRestart}
-            className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors"
+            className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors"
           >
             <RotateCcw className="w-4 h-4" />
             Làm lại lượt này
@@ -245,10 +245,10 @@ export function ControlSidebar({
         </div>
       </div>
 
-      <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-5">
+      <div className="bg-white border border-[#DCE7F5] rounded-3xl p-4 sm:p-5 shadow-xs">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-sm font-bold text-[#182945]">Danh sách câu</h2>
-          <span className="text-xs text-[#5A6577] tabular-nums">
+          <h2 className="font-display text-sm font-extrabold text-[#0F2744]">Danh sách câu</h2>
+          <span className="text-xs text-[#5A6577] tabular-nums font-semibold">
             {Math.min(currentIndex + 1, items.length)}/{items.length}
           </span>
         </div>
@@ -258,7 +258,7 @@ export function ControlSidebar({
             const isCurrent = idx === currentIndex;
             const status = answeredIds[item.id];
             let btnClass =
-              'bg-[#FBF8F1] text-[#5A6577] border-[#E6DEC8] hover:border-[#C9BEA4]';
+              'bg-[#F8FBFF] text-[#5A6577] border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1]';
 
             if (status === 'correct') {
               btnClass = 'bg-emerald-50 text-emerald-800 border-emerald-200';
@@ -267,7 +267,7 @@ export function ControlSidebar({
             }
 
             if (isCurrent) {
-              btnClass = 'bg-[#1769AA] text-white border-[#1769AA]';
+              btnClass = 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white border-transparent shadow-xs';
             }
 
             return (
@@ -276,7 +276,7 @@ export function ControlSidebar({
                 type="button"
                 onClick={() => onJumpToIndex(idx)}
                 title={`${idx + 1}. ${item.vi} — ${item.en}`}
-                className={`h-9 sm:h-8 text-xs font-mono font-medium border rounded-lg transition-colors tabular-nums ${btnClass}`}
+                className={`h-9 sm:h-8 text-xs font-mono font-bold border rounded-lg transition-all tabular-nums ${btnClass}`}
               >
                 {idx + 1}
               </button>

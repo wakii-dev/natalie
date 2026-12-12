@@ -626,8 +626,8 @@ export function AdminPage({
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex items-center justify-center p-4">
-        <div className="bg-white border border-slate-200 rounded-xl px-6 py-5 text-sm text-slate-600">
+      <div className="min-h-screen bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots flex items-center justify-center p-4">
+        <div className="bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-sm px-6 py-5 text-sm font-medium text-[#5A6577]">
           Đang kiểm tra quyền tài khoản...
         </div>
       </div>
@@ -636,28 +636,28 @@ export function AdminPage({
 
   if (!user) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900">
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
-            <span className="text-lg font-bold tracking-tight text-[#1769AA] whitespace-nowrap shrink-0">
+            <span className="font-display text-lg font-extrabold tracking-tight text-[#0F2744] whitespace-nowrap shrink-0">
               Cổng Quản lý Giáo viên · Prepare 3
             </span>
             <button
               type="button"
               onClick={onGoHome}
-              className="px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="px-3.5 py-2 text-xs sm:text-sm font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
               Về Cổng Học viên
             </button>
           </div>
         </header>
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-          <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
-            <Lock className="w-8 h-8 text-[#1769AA] mx-auto" />
-            <h1 className="mt-3 text-xl font-bold text-slate-900">
+          <div className="max-w-lg mx-auto bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-8 text-center">
+            <Lock className="w-9 h-9 text-[#0284C7] mx-auto" />
+            <h1 className="mt-3 font-display text-xl font-extrabold text-[#0F2744]">
               Đăng nhập tài khoản Giáo viên
             </h1>
-            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+            <p className="mt-2 text-sm text-[#5A6577] leading-relaxed">
               Vui lòng đăng nhập bằng tài khoản Google của giáo viên hoặc trợ giảng trung tâm để quản lý lớp học, giáo án Lesson, phiếu Worksheet và chấm bài.
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -669,13 +669,13 @@ export function AdminPage({
               <button
                 type="button"
                 onClick={onGoHome}
-                className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                className="px-4 py-2.5 text-sm font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors"
               >
                 Về Cổng Học viên
               </button>
             </div>
             {authError && (
-              <p className="mt-4 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+              <p className="mt-4 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
                 {authError}
               </p>
             )}
@@ -687,40 +687,40 @@ export function AdminPage({
 
   if (role !== 'teacher') {
     return (
-      <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900">
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
-            <span className="text-lg font-bold tracking-tight text-[#1769AA] whitespace-nowrap shrink-0">
+            <span className="font-display text-lg font-extrabold tracking-tight text-[#0F2744] whitespace-nowrap shrink-0">
               Prepare 3 · Trung tâm Anh ngữ
             </span>
             <button
               type="button"
               onClick={onGoHome}
-              className="px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="px-3.5 py-2 text-xs sm:text-sm font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
               Về Cổng Học viên
             </button>
           </div>
         </header>
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-          <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
-            <ShieldCheck className="w-8 h-8 text-slate-400 mx-auto" />
-            <h1 className="mt-3 text-xl font-bold text-slate-900">
+          <div className="max-w-lg mx-auto bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-8 text-center">
+            <ShieldCheck className="w-9 h-9 text-[#0284C7] mx-auto" />
+            <h1 className="mt-3 font-display text-xl font-extrabold text-[#0F2744]">
               Khu vực dành riêng cho Giáo viên
             </h1>
-            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-              Tài khoản <span className="font-semibold text-slate-900">{user.email}</span> hiện có quyền <span className="font-semibold text-slate-900">Học viên</span>. Chỉ tài khoản Giáo viên trung tâm mới có quyền truy cập hệ thống quản lý lớp và giáo án.
+            <p className="mt-2 text-sm text-[#5A6577] leading-relaxed">
+              Tài khoản <span className="font-bold text-[#0F2744]">{user.email}</span> hiện có quyền <span className="font-bold text-[#0F2744]">Học viên</span>. Chỉ tài khoản Giáo viên trung tâm mới có quyền truy cập hệ thống quản lý lớp và giáo án.
             </p>
-            <div className="mt-4 bg-slate-50 border border-slate-200 rounded-lg p-3 text-left">
-              <p className="text-xs text-slate-500">
+            <div className="mt-4 bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl p-3.5 text-left">
+              <p className="text-xs text-[#64748B]">
                 Mã UID của bạn (gửi cho giáo viên quản lý để thêm vào lớp hoặc cấp quyền trợ giảng):
               </p>
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <code className="text-xs font-mono text-slate-800 truncate">{user.uid}</code>
+              <div className="mt-1.5 flex items-center justify-between gap-2">
+                <code className="text-xs font-mono text-[#0F2744] truncate">{user.uid}</code>
                 <button
                   type="button"
                   onClick={() => copyText(user.uid, 'my-uid')}
-                  className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-100 shrink-0"
+                  className="px-2.5 py-1 text-xs font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-lg shrink-0 transition-colors"
                 >
                   {copiedId === 'my-uid' ? 'Đã chép' : 'Chép UID'}
                 </button>
@@ -730,7 +730,7 @@ export function AdminPage({
               <button
                 type="button"
                 onClick={onGoHome}
-                className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
+                className="px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
               >
                 Về trang học của học viên
               </button>
@@ -763,30 +763,30 @@ export function AdminPage({
   };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F8FAFC] text-slate-900">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
       {/* Desktop Left Sidebar — Strictly English Center / Teacher Portal */}
-      <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:w-64 xl:w-[272px] shrink-0 bg-white border-r border-slate-200 flex-col justify-between z-20">
+      <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:w-64 xl:w-[272px] shrink-0 bg-white/95 border-r border-[#DCE7F5] flex-col justify-between z-20">
         <div className="p-5 space-y-6">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1769AA]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#0284C7]">
               Trung tâm Anh ngữ
             </p>
-            <p className="mt-0.5 text-lg font-bold tracking-tight text-slate-900">
+            <p className="mt-0.5 font-display text-lg font-extrabold tracking-tight text-[#0F2744]">
               Cổng Quản lý Giáo viên
             </p>
           </div>
 
           {/* Active Class Switcher in Sidebar */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+          <div className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="sidebar-class-select"
-                className="text-[11px] font-semibold text-slate-500"
+                className="text-[11px] font-bold text-[#64748B]"
               >
                 Lớp đang giảng dạy
               </label>
               {activeClass && (
-                <span className="font-mono text-[11px] font-semibold text-[#1769AA]">
+                <span className="font-mono text-[11px] font-bold text-[#0284C7]">
                   {activeClass.joinCode}
                 </span>
               )}
@@ -796,7 +796,7 @@ export function AdminPage({
               <button
                 type="button"
                 onClick={() => handleSelectTab('classes')}
-                className="w-full px-3 py-2 text-xs font-semibold text-[#1769AA] bg-white border border-slate-200 hover:border-[#1769AA] rounded-lg transition-colors text-left"
+                className="w-full px-3 py-2 text-xs font-bold text-[#0369A1] bg-white border border-[#BFDBFE] hover:border-[#0EA5E9] rounded-xl transition-colors text-left"
               >
                 + Mở lớp học đầu tiên
               </button>
@@ -806,7 +806,7 @@ export function AdminPage({
                   id="sidebar-class-select"
                   value={activeClass?.id || ''}
                   onChange={(e) => setSelectedClassId(e.target.value)}
-                  className="w-full px-2.5 py-2 text-xs font-semibold text-slate-900 bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                  className="w-full px-2.5 py-2 text-xs font-bold text-[#0F2744] bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] outline-none"
                 >
                   {classes.map((cls) => (
                     <option key={cls.id} value={cls.id}>
@@ -820,11 +820,11 @@ export function AdminPage({
                     onClick={() =>
                       copyText(buildJoinClassUrl(activeClass.joinCode, true), 'sidebar-invite')
                     }
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap"
                   >
                     {copiedId === 'sidebar-invite' ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-700" />
+                        <Check className="w-3.5 h-3.5 text-[#059669]" />
                         <span>Đã chép link mời lớp</span>
                       </>
                     ) : (
@@ -849,10 +849,10 @@ export function AdminPage({
                   type="button"
                   onClick={() => handleSelectTab(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm rounded-lg transition-colors whitespace-nowrap text-left ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm rounded-xl transition-all whitespace-nowrap text-left ${
                     isActive
-                      ? 'bg-[#1769AA]/10 text-[#1769AA] font-semibold'
-                      : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-slate-900'
+                      ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white font-bold shadow-xs'
+                      : 'text-[#334155] font-semibold hover:bg-[#EFF6FF] hover:text-[#0369A1]'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
@@ -863,16 +863,16 @@ export function AdminPage({
           </nav>
 
           {onOpenReview && (
-            <div className="pt-3 border-t border-slate-200 space-y-1.5">
-              <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="pt-3 border-t border-[#DCE7F5] space-y-1.5">
+              <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                 Học liệu {activeClass ? activeClass.name : 'Part 1–2'}
               </p>
               <button
                 type="button"
                 onClick={() => onOpenReview('full', undefined, activeClass?.id)}
-                className="w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 rounded-lg transition-colors whitespace-nowrap text-left"
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-sm font-semibold text-[#334155] hover:bg-[#EFF6FF] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap text-left"
               >
-                <Printer className="w-4 h-4 shrink-0 text-[#1769AA]" />
+                <Printer className="w-4 h-4 shrink-0 text-[#0284C7]" />
                 <span>Phiếu Part 1–2 &amp; In A4</span>
               </button>
             </div>
@@ -880,17 +880,17 @@ export function AdminPage({
         </div>
 
         {/* Teacher Account Footer */}
-        <div className="p-4 border-t border-slate-200 space-y-3">
+        <div className="p-4 border-t border-[#DCE7F5] space-y-3">
           <div className="min-w-0">
-            <p className="text-xs font-bold text-slate-900 truncate">
+            <p className="text-xs font-extrabold text-[#0F2744] truncate">
               {user.displayName || 'Giáo viên'}
             </p>
-            <p className="text-[11px] text-slate-500 truncate">{user.email}</p>
+            <p className="text-[11px] text-[#64748B] truncate">{user.email}</p>
           </div>
           <button
             type="button"
             onClick={onSignOut}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Đăng xuất</span>
@@ -901,20 +901,20 @@ export function AdminPage({
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Mobile Header & Scrollable Nav */}
-        <header className="lg:hidden sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200">
+        <header className="lg:hidden sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
           <div className="px-4 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#1769AA]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#0284C7]">
                 Trung tâm Anh ngữ · Giáo viên
               </p>
-              <p className="text-sm font-bold text-slate-900 truncate">
+              <p className="font-display text-sm font-extrabold text-[#0F2744] truncate">
                 {activeClass ? activeClass.name : 'Cổng Quản lý Giáo viên'}
               </p>
             </div>
             <button
               type="button"
               onClick={onSignOut}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Đăng xuất</span>
@@ -923,7 +923,7 @@ export function AdminPage({
 
           <nav
             aria-label="Điều hướng giáo viên trên di động"
-            className="border-t border-slate-100 px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto"
+            className="border-t border-[#DBEAFE] px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto"
           >
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
@@ -932,10 +932,10 @@ export function AdminPage({
                   key={item.id}
                   type="button"
                   onClick={() => handleSelectTab(item.id)}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
                     isActive
-                      ? 'bg-[#1769AA]/10 text-[#1769AA]'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                      : 'bg-[#EFF6FF] text-[#334155] hover:text-[#0369A1]'
                   }`}
                 >
                   {item.label}
@@ -946,12 +946,12 @@ export function AdminPage({
         </header>
 
         {/* Desktop Contextual Header Bar */}
-        <header className="hidden lg:flex sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200 px-8 py-4 items-center justify-between gap-6">
+        <header className="hidden lg:flex sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5] px-8 py-4 items-center justify-between gap-6">
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-slate-900 truncate">
+            <h2 className="font-display text-base font-extrabold text-[#0F2744] truncate">
               {TAB_META[activeTab].title}
             </h2>
-            <p className="text-xs text-slate-500 truncate">{TAB_META[activeTab].subtitle}</p>
+            <p className="text-xs text-[#5A6577] truncate">{TAB_META[activeTab].subtitle}</p>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
@@ -960,7 +960,7 @@ export function AdminPage({
                 <button
                   type="button"
                   onClick={() => onOpenReview('full', undefined, activeClass?.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap shrink-0"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Phiếu Part 1–2 &amp; In A4</span>
@@ -968,15 +968,15 @@ export function AdminPage({
               </div>
             )}
             <div className="text-right">
-              <p className="text-xs font-semibold text-slate-900">
+              <p className="text-xs font-bold text-[#0F2744]">
                 {user.displayName || 'Giáo viên'}
               </p>
-              <p className="text-[11px] text-slate-500">Quản lý giảng dạy</p>
+              <p className="text-[11px] text-[#64748B]">Quản lý giảng dạy</p>
             </div>
             <button
               type="button"
               onClick={onSignOut}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Đăng xuất</span>
@@ -1135,13 +1135,13 @@ export function AdminPage({
           {activeTab === 'assignments' && lastSavedAssignment && (
             <div
               role="status"
-              className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              className="bg-[#ECFDF5] border border-[#6EE7B7] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
-              <div className="text-sm text-emerald-950">
-                <p className="font-semibold">
+              <div className="text-sm text-[#065F46]">
+                <p className="font-bold">
                   Đã lưu bài tập "{lastSavedAssignment.title}" và đồng bộ cho lớp
                 </p>
-                <p className="mt-1 font-mono text-xs text-emerald-800 break-all">
+                <p className="mt-1 font-mono text-xs text-[#047857] break-all">
                   {buildAssignmentUrl(lastSavedAssignment.id, true, lastSavedAssignment.classId)}
                 </p>
               </div>
@@ -1154,7 +1154,7 @@ export function AdminPage({
                         lastSavedAssignment.id
                       )
                     }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#065F46] bg-white border border-[#6EE7B7] rounded-xl hover:bg-[#D1FAE5] transition-colors whitespace-nowrap"
                   >
                     {copiedId === lastSavedAssignment.id ? (
                       <>
@@ -1179,13 +1179,13 @@ export function AdminPage({
 
           {activeTab === 'assignments' && assignmentView === 'list' && (
             <div className="space-y-6">
-              <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+              <section className="bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-6 sm:p-8">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div>
-                    <h1 className="text-xl font-bold text-slate-900">
+                    <h1 className="font-display text-xl font-extrabold text-[#0F2744]">
                       Bài tập từ vựng giao theo lớp
                     </h1>
-                    <p className="mt-1 text-sm text-slate-600">
+                    <p className="mt-1 text-sm text-[#5A6577]">
                       Bài tập giao cho lớp nào thì chỉ học viên thuộc lớp đó nhìn thấy và nộp kết quả về cho giáo viên.
                     </p>
                   </div>
@@ -1194,7 +1194,7 @@ export function AdminPage({
                       aria-label="Lọc bài tập theo lớp"
                       value={assignmentClassFilter}
                       onChange={(e) => setAssignmentClassFilter(e.target.value)}
-                      className="px-3 py-2 text-xs sm:text-sm font-medium bg-slate-50 border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                      className="px-3.5 py-2 text-xs sm:text-sm font-bold text-[#0F2744] bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] outline-none"
                     >
                       <option value="all-filter">Tất cả bài tập ({assignments.length})</option>
                       {selectedClassId && (
@@ -1212,7 +1212,7 @@ export function AdminPage({
                     <button
                       type="button"
                       onClick={startNewAssignment}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Giao bài từ vựng mới</span>
@@ -1221,34 +1221,34 @@ export function AdminPage({
                 </div>
 
                 {filteredAssignments.length === 0 ? (
-                  <div className="mt-6 border border-dashed border-slate-200 rounded-xl p-8 text-center">
-                    <p className="text-sm font-semibold text-slate-900">
+                  <div className="mt-6 border-2 border-dashed border-[#BFDBFE] bg-[#F8FBFF] rounded-2xl p-8 text-center">
+                    <p className="font-display text-sm font-bold text-[#0F2744]">
                       Chưa có bài tập từ vựng nào trong bộ lọc này
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-[#5A6577]">
                       Bấm "Giao bài từ vựng mới", hoặc vào tab Lộ trình Giảng dạy để chuyển từ vựng của một Lesson thành bài tập.
                     </p>
                     <button
                       type="button"
                       onClick={startNewAssignment}
-                      className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
+                      className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
                     >
                       <Plus className="w-4 h-4" />
                       Tạo bài tập đầu tiên
                     </button>
                   </div>
                 ) : (
-                  <div className="mt-6 overflow-x-auto border border-slate-200 rounded-lg">
+                  <div className="mt-6 overflow-x-auto border border-[#DCE7F5] rounded-2xl">
                     <table className="w-full text-left border-collapse">
                       <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500">
+                        <tr className="bg-[#EFF6FF] border-b border-[#DCE7F5] text-xs font-bold text-[#334155]">
                           <th className="py-3 px-4">Tên bài tập & Lớp</th>
                           <th className="py-3 px-4">Chế độ & Trạng thái</th>
                           <th className="py-3 px-4">Số từ</th>
                           <th className="py-3 px-4 text-right">Thao tác</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 text-sm">
+                      <tbody className="divide-y divide-[#EFF6FF] text-sm">
                         {filteredAssignments.map((assignment) => {
                           const shareUrl = buildAssignmentUrl(
                             assignment.id,
@@ -1264,24 +1264,24 @@ export function AdminPage({
                           return (
                             <tr
                               key={`${assignment.classId}-${assignment.id}`}
-                              className="hover:bg-slate-50/70 transition-colors"
+                              className="hover:bg-[#F8FBFF] transition-colors"
                             >
                               <td className="py-4 px-4 align-top">
-                                <div className="text-xs font-semibold text-[#1769AA]">
+                                <div className="text-xs font-bold text-[#0284C7]">
                                   {assignment.classId === 'all'
                                     ? 'Mở chung tất cả học viên'
                                     : assignment.className}
                                   {assignment.lessonId ? ' · Đã gắn Lesson' : ''}
                                 </div>
-                                <div className="mt-0.5 font-semibold text-slate-900">
+                                <div className="mt-0.5 font-display font-extrabold text-[#0F2744]">
                                   {assignment.title}
                                 </div>
-                                <div className="mt-0.5 text-xs text-slate-500">
+                                <div className="mt-0.5 text-xs text-[#64748B]">
                                   {assignment.subtitle}
                                   {assignment.dueDate ? ` · Hạn: ${assignment.dueDate}` : ''}
                                 </div>
                                 {isExpanded && (
-                                  <div className="mt-2.5 p-2.5 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5 max-w-md">
+                                  <div className="mt-2.5 p-2.5 bg-[#F8FBFF] border border-[#DCE7F5] rounded-xl space-y-1.5 max-w-md">
                                     <div className="flex items-center gap-1.5">
                                       <input
                                         type="text"
@@ -1290,18 +1290,18 @@ export function AdminPage({
                                         aria-label={`Link bài ${assignment.title}`}
                                         onFocus={(e) => e.target.select()}
                                         onClick={(e) => e.currentTarget.select()}
-                                        className="flex-1 min-w-0 px-2 py-1 text-[11px] font-mono bg-white border border-slate-200 rounded select-all outline-none focus:border-[#1769AA]"
+                                        className="flex-1 min-w-0 px-2.5 py-1 text-[11px] font-mono bg-white border border-[#BFDBFE] rounded-lg select-all outline-none focus:border-[#0EA5E9]"
                                       />
                                       <button
                                         type="button"
                                         onClick={() => onOpenAssignment(assignment)}
-                                        className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded whitespace-nowrap"
+                                        className="px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg whitespace-nowrap"
                                       >
                                         Mở bài
                                       </button>
                                     </div>
                                     {showPreviewHint && (
-                                      <p className="text-[11px] text-slate-500 leading-snug">
+                                      <p className="text-[11px] text-[#64748B] leading-snug">
                                         Link công khai (<span className="font-mono">ais-pre</span>) hoạt động cho học sinh sau khi bấm <strong>Publish</strong>; bấm <strong>Mở bài</strong> để xem thử ngay tại đây.
                                       </p>
                                     )}
@@ -1309,16 +1309,16 @@ export function AdminPage({
                                 )}
                               </td>
                               <td className="py-4 px-4 align-top text-xs whitespace-nowrap">
-                                <div className="font-medium text-slate-700">
+                                <div className="font-semibold text-[#334155]">
                                   {MODE_LABELS[assignment.recommendedMode]}
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() => void handleToggleStatus(assignment)}
-                                  className={`mt-1 text-xs font-semibold hover:underline ${
+                                  className={`mt-1 text-xs font-bold hover:underline ${
                                     assignment.status === 'open'
-                                      ? 'text-emerald-700'
-                                      : 'text-slate-500'
+                                      ? 'text-[#059669]'
+                                      : 'text-[#64748B]'
                                   }`}
                                 >
                                   {assignment.status === 'open'
@@ -1326,7 +1326,7 @@ export function AdminPage({
                                     : 'Đã đóng · Bấm để mở'}
                                 </button>
                               </td>
-                              <td className="py-4 px-4 align-top font-mono text-xs text-slate-700 tabular-nums whitespace-nowrap">
+                              <td className="py-4 px-4 align-top font-mono text-xs text-[#334155] tabular-nums whitespace-nowrap">
                                 {assignment.items.length} từ
                               </td>
                               <td className="py-4 px-4 align-top">
@@ -1334,10 +1334,10 @@ export function AdminPage({
                                   <button
                                     type="button"
                                     onClick={() => void handleInspectSubmissions(assignment)}
-                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
                                       isSelected
-                                        ? 'bg-[#1769AA] text-white'
-                                        : 'bg-[#1769AA]/10 text-[#1769AA] hover:bg-[#1769AA]/15'
+                                        ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                                        : 'bg-[#E0F2FE] text-[#0369A1] hover:bg-[#BAE6FD]'
                                     }`}
                                   >
                                     <Users className="w-3.5 h-3.5" />
@@ -1353,12 +1353,12 @@ export function AdminPage({
                                       }
                                       void copyText(shareUrl, assignment.id, true);
                                     }}
-                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
                                       isCopied
-                                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                        ? 'bg-[#ECFDF5] border-[#6EE7B7] text-[#065F46]'
                                         : isCopyFailed
-                                        ? 'bg-amber-50 border-amber-300 text-amber-900'
-                                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                        ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
+                                        : 'bg-white border-[#DCE7F5] text-[#334155] hover:border-[#7DD3FC] hover:text-[#0369A1]'
                                     }`}
                                   >
                                     {isCopied ? (
@@ -1384,7 +1384,7 @@ export function AdminPage({
                                         setActiveTab('classroom');
                                       }}
                                       title="Đăng bài tập này lên Google Classroom"
-                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#065F46] bg-[#ECFDF5] hover:bg-[#D1FAE5] border border-[#6EE7B7] rounded-xl transition-colors whitespace-nowrap shrink-0"
                                     >
                                       <GraduationCap className="w-3.5 h-3.5" />
                                       Classroom
@@ -1395,7 +1395,7 @@ export function AdminPage({
                                     type="button"
                                     onClick={() => onOpenAssignment(assignment)}
                                     title="Xem thử bài tập"
-                                    className="p-1.5 text-slate-500 hover:text-[#1769AA] hover:bg-slate-100 rounded-md transition-colors"
+                                    className="p-1.5 text-[#64748B] hover:text-[#0369A1] hover:bg-[#EFF6FF] rounded-lg transition-colors"
                                   >
                                     <ExternalLink className="w-4 h-4" />
                                   </button>
@@ -1404,7 +1404,7 @@ export function AdminPage({
                                     type="button"
                                     onClick={() => startEditAssignment(assignment)}
                                     title="Chỉnh sửa bài tập"
-                                    className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+                                    className="p-1.5 text-[#64748B] hover:text-[#0369A1] hover:bg-[#EFF6FF] rounded-lg transition-colors"
                                   >
                                     <Pencil className="w-4 h-4" />
                                   </button>
@@ -1417,7 +1417,7 @@ export function AdminPage({
                                       );
                                     }}
                                     title="Xóa bài tập"
-                                    className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                                    className="p-1.5 text-[#64748B] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                                   >
                                     <Trash2 className="w-4 h-4" />
                                   </button>
@@ -1433,58 +1433,58 @@ export function AdminPage({
               </section>
 
               {selectedAssignment && (
-                <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+                <section className="bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-6 sm:p-8">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <p className="text-xs font-semibold text-[#1769AA]">
+                      <p className="text-xs font-bold text-[#0284C7]">
                         Bảng tiến độ học viên · {selectedAssignment.className}
                       </p>
-                      <h2 className="mt-0.5 text-lg font-bold text-slate-900">
+                      <h2 className="mt-0.5 font-display text-lg font-extrabold text-[#0F2744]">
                         {selectedAssignment.title}
                       </h2>
                     </div>
                     <button
                       type="button"
                       onClick={() => void handleInspectSubmissions(selectedAssignment)}
-                      className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors self-start sm:self-auto"
+                      className="px-3.5 py-2 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors self-start sm:self-auto"
                     >
                       Làm mới kết quả
                     </button>
                   </div>
 
                   {submissionsLoading ? (
-                    <p className="mt-4 text-sm text-slate-500">Đang tải bài làm của học viên...</p>
+                    <p className="mt-4 text-sm text-[#64748B]">Đang tải bài làm của học viên...</p>
                   ) : submissions.length === 0 ? (
-                    <p className="mt-4 text-sm text-slate-500">
+                    <p className="mt-4 text-sm text-[#64748B]">
                       Chưa có học viên nào nộp tiến độ cho bài tập này.
                     </p>
                   ) : (
-                    <div className="mt-5 overflow-x-auto border border-slate-200 rounded-lg">
+                    <div className="mt-5 overflow-x-auto border border-[#DCE7F5] rounded-2xl">
                       <table className="w-full text-left border-collapse">
                         <thead>
-                          <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500">
+                          <tr className="bg-[#EFF6FF] border-b border-[#DCE7F5] text-xs font-bold text-[#334155]">
                             <th className="py-3 px-4">Học viên</th>
                             <th className="py-3 px-4">Từ đã thuộc</th>
                             <th className="py-3 px-4">Kỷ lục điểm</th>
                             <th className="py-3 px-4">Trạng thái</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 text-sm">
+                        <tbody className="divide-y divide-[#EFF6FF] text-sm">
                           {submissions.map((sub) => (
-                            <tr key={sub.studentId}>
-                              <td className="py-3 px-4 font-semibold text-slate-900">
+                            <tr key={sub.studentId} className="hover:bg-[#F8FBFF]">
+                              <td className="py-3 px-4 font-bold text-[#0F2744]">
                                 {sub.studentName}
                               </td>
-                              <td className="py-3 px-4 font-mono text-xs text-slate-700 tabular-nums">
+                              <td className="py-3 px-4 font-mono text-xs text-[#334155] tabular-nums">
                                 {sub.masteredCount} / {sub.totalItems}
                               </td>
-                              <td className="py-3 px-4 font-mono text-xs text-slate-700 tabular-nums">
+                              <td className="py-3 px-4 font-mono text-xs text-[#334155] tabular-nums">
                                 {sub.bestScore}
                               </td>
-                              <td className="py-3 px-4 text-xs font-semibold">
+                              <td className="py-3 px-4 text-xs font-bold">
                                 <span
                                   className={
-                                    sub.completed ? 'text-emerald-700' : 'text-amber-700'
+                                    sub.completed ? 'text-[#059669]' : 'text-[#B45309]'
                                   }
                                 >
                                   {sub.completed ? 'Hoàn thành' : 'Đang luyện tập'}
@@ -1499,17 +1499,17 @@ export function AdminPage({
                 </section>
               )}
 
-              <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+              <section className="bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-6 sm:p-8">
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900">
+                  <h2 className="font-display text-lg font-extrabold text-[#0F2744]">
                     Ngân hàng bộ từ mẫu Prepare 3 / Flyers
                   </h2>
-                  <p className="mt-1 text-sm text-slate-600">
+                  <p className="mt-1 text-sm text-[#5A6577]">
                     Chọn nhanh một bộ từ mẫu để mở học thử ngay, giao thành bài tập cho lớp hoặc chép link giao bài.
                   </p>
                 </div>
 
-                <div className="mt-5 divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                <div className="mt-5 divide-y divide-[#EFF6FF] border border-[#DCE7F5] rounded-2xl overflow-hidden">
                   {builtInDecks.map((deck) => {
                     const relativeDeckUrl = buildDeckUrl(deck, false);
                     const deckUrl = buildDeckUrl(deck, true);
@@ -1526,17 +1526,17 @@ export function AdminPage({
                     };
 
                     return (
-                      <div key={deck.id} className="p-4 space-y-2.5">
+                      <div key={deck.id} className="p-4 space-y-2.5 hover:bg-[#F8FBFF] transition-colors">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="min-w-0">
                             <button
                               type="button"
                               onClick={handleOpenDeck}
-                              className="text-left text-sm font-semibold text-slate-900 hover:text-[#1769AA] transition-colors"
+                              className="text-left font-display text-sm font-extrabold text-[#0F2744] hover:text-[#0284C7] transition-colors"
                             >
                               {deck.title}
                             </button>
-                            <p className="text-xs text-slate-500 mt-0.5 truncate">
+                            <p className="text-xs text-[#64748B] mt-0.5 truncate">
                               {deck.items.length} từ · {deck.subtitle}
                             </p>
                           </div>
@@ -1544,7 +1544,7 @@ export function AdminPage({
                             <button
                               type="button"
                               onClick={handleOpenDeck}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-md transition-colors whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-xl transition-colors whitespace-nowrap"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                               Mở học thử
@@ -1552,7 +1552,7 @@ export function AdminPage({
                             <button
                               type="button"
                               onClick={() => cloneBuiltInToAssignment(deck)}
-                              className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-md transition-colors whitespace-nowrap"
+                              className="px-3.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
                             >
                               Giao cho lớp
                             </button>
@@ -1565,12 +1565,12 @@ export function AdminPage({
                                 }
                                 void copyText(deckUrl, deck.id, true);
                               }}
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border transition-colors whitespace-nowrap ${
                                 isCopied
-                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                  ? 'bg-[#ECFDF5] border-[#6EE7B7] text-[#065F46]'
                                   : isCopyFailed
-                                  ? 'bg-amber-50 border-amber-300 text-amber-900'
-                                  : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                                  ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
+                                  : 'bg-white border-[#DCE7F5] text-[#334155] hover:border-[#7DD3FC] hover:text-[#0369A1]'
                               }`}
                             >
                               {isCopied ? (
@@ -1591,7 +1591,7 @@ export function AdminPage({
                         </div>
 
                         {isExpanded && (
-                          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+                          <div className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-xl p-3 space-y-2">
                             <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                               <input
                                 type="text"
@@ -1600,13 +1600,13 @@ export function AdminPage({
                                 aria-label={`Link bộ từ ${deck.title}`}
                                 onFocus={(e) => e.target.select()}
                                 onClick={(e) => e.currentTarget.select()}
-                                className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono text-slate-800 bg-white border border-slate-200 rounded select-all outline-none focus:border-[#1769AA]"
+                                className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono text-[#0F2744] bg-white border border-[#BFDBFE] rounded-lg select-all outline-none focus:border-[#0EA5E9]"
                               />
                               <div className="flex items-center gap-2 shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => void copyText(deckUrl, deck.id, true)}
-                                  className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded whitespace-nowrap"
+                                  className="px-2.5 py-1.5 text-xs font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-lg whitespace-nowrap transition-colors"
                                 >
                                   {isCopied ? 'Đã chép' : 'Chép lại'}
                                 </button>
@@ -1616,7 +1616,7 @@ export function AdminPage({
                                     e.preventDefault();
                                     handleOpenDeck();
                                   }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg whitespace-nowrap"
                                 >
                                   Mở link
                                   <ExternalLink className="w-3 h-3" />
@@ -1625,7 +1625,7 @@ export function AdminPage({
                             </div>
 
                             {showPreviewHint && (
-                              <p className="text-[11px] text-slate-500">
+                              <p className="text-[11px] text-[#64748B]">
                                 Link chia sẻ dùng tên miền công khai (<span className="font-mono">ais-pre</span>) — hoạt động bên ngoài sau khi bấm <strong>Publish</strong>; bấm <strong>Mở link</strong> để xem thử ngay tại đây.
                               </p>
                             )}
@@ -1643,16 +1643,16 @@ export function AdminPage({
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <form
                 onSubmit={handleSubmit}
-                className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5"
+                className="lg:col-span-7 bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-6 sm:p-8 space-y-5"
               >
                 <div className="flex items-center justify-between gap-4">
-                  <h1 className="text-xl font-bold text-slate-900">
+                  <h1 className="font-display text-xl font-extrabold text-[#0F2744]">
                     {editingId ? 'Chỉnh sửa bài tập từ vựng' : 'Soạn bài tập từ vựng mới'}
                   </h1>
                   <button
                     type="button"
                     onClick={() => setAssignmentView('list')}
-                    className="text-xs font-medium text-slate-600 hover:text-slate-900"
+                    className="text-xs font-bold text-[#0369A1] hover:underline"
                   >
                     Quay lại danh sách
                   </button>
@@ -1662,7 +1662,7 @@ export function AdminPage({
                   <div>
                     <label
                       htmlFor="assignment-class"
-                      className="block text-sm font-medium text-slate-700"
+                      className="block text-sm font-bold text-[#0F2744]"
                     >
                       Giao cho lớp
                     </label>
@@ -1674,7 +1674,7 @@ export function AdminPage({
                         setTargetClassId(e.target.value);
                         setTargetLessonId('');
                       }}
-                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none disabled:bg-slate-100"
+                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none disabled:bg-[#F1F5F9]"
                     >
                       {classes.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -1688,7 +1688,7 @@ export function AdminPage({
                   <div>
                     <label
                       htmlFor="assignment-lesson"
-                      className="block text-sm font-medium text-slate-700"
+                      className="block text-sm font-bold text-[#0F2744]"
                     >
                       Gắn với Giáo án Lesson (tùy chọn)
                     </label>
@@ -1697,7 +1697,7 @@ export function AdminPage({
                       value={targetLessonId}
                       disabled={targetClassId === 'all'}
                       onChange={(e) => setTargetLessonId(e.target.value)}
-                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none disabled:bg-slate-100"
+                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none disabled:bg-[#F1F5F9]"
                     >
                       <option value="">Không gắn Lesson cụ thể</option>
                       {editorClassLessons.map((les) => (
@@ -1711,7 +1711,7 @@ export function AdminPage({
                 </div>
 
                 {editingId && (
-                  <p className="text-[11px] text-slate-500 -mt-2">
+                  <p className="text-[11px] text-[#64748B] -mt-2">
                     Lớp nhận bài được giữ cố định sau khi tạo để bảo toàn kết quả học viên đã nộp.
                   </p>
                 )}
@@ -1719,7 +1719,7 @@ export function AdminPage({
                 <div>
                   <label
                     htmlFor="assignment-title"
-                    className="block text-sm font-medium text-slate-700"
+                    className="block text-sm font-bold text-[#0F2744]"
                   >
                     Tên bài tập
                   </label>
@@ -1732,14 +1732,14 @@ export function AdminPage({
                       setFormError('');
                     }}
                     placeholder="Ví dụ: Bài tập về nhà Unit 5 · Thứ Tư"
-                    className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                    className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="assignment-subtitle"
-                    className="block text-sm font-medium text-slate-700"
+                    className="block text-sm font-bold text-[#0F2744]"
                   >
                     Hướng dẫn cho học viên (không bắt buộc)
                   </label>
@@ -1749,7 +1749,7 @@ export function AdminPage({
                     value={subtitle}
                     onChange={(e) => setSubtitle(e.target.value)}
                     placeholder="Ví dụ: Các con hoàn thành Nghe chính tả trước thứ Sáu nhé"
-                    className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                    className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                   />
                 </div>
 
@@ -1757,7 +1757,7 @@ export function AdminPage({
                   <div>
                     <label
                       htmlFor="assignment-mode"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-bold text-[#334155]"
                     >
                       Chế độ đề xuất
                     </label>
@@ -1765,7 +1765,7 @@ export function AdminPage({
                       id="assignment-mode"
                       value={recommendedMode}
                       onChange={(e) => setRecommendedMode(e.target.value as AssignmentMode)}
-                      className="mt-1.5 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="mt-1.5 w-full px-3 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     >
                       <option value="typing">Gõ từ</option>
                       <option value="dictation">Nghe chính tả</option>
@@ -1777,7 +1777,7 @@ export function AdminPage({
                   <div>
                     <label
                       htmlFor="assignment-due"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-bold text-[#334155]"
                     >
                       Hạn nộp (tùy chọn)
                     </label>
@@ -1787,14 +1787,14 @@ export function AdminPage({
                       value={dueDate}
                       onChange={(e) => setDueDate(e.target.value)}
                       placeholder="VD: 18/12"
-                      className="mt-1.5 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="mt-1.5 w-full px-3 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="assignment-status"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-bold text-[#334155]"
                     >
                       Trạng thái
                     </label>
@@ -1802,7 +1802,7 @@ export function AdminPage({
                       id="assignment-status"
                       value={status}
                       onChange={(e) => setStatus(e.target.value as 'open' | 'closed')}
-                      className="mt-1.5 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="mt-1.5 w-full px-3 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     >
                       <option value="open">Đang mở cho học viên</option>
                       <option value="closed">Tạm đóng</option>
@@ -1814,11 +1814,11 @@ export function AdminPage({
                   <div className="flex items-center justify-between">
                     <label
                       htmlFor="assignment-lines"
-                      className="block text-sm font-medium text-slate-700"
+                      className="block text-sm font-bold text-[#0F2744]"
                     >
                       Danh sách từ vựng (mỗi dòng 1 cặp)
                     </label>
-                    <span className="text-xs text-slate-500 tabular-nums">
+                    <span className="text-xs font-semibold text-[#0284C7] tabular-nums">
                       Hợp lệ: {previewItems.length} từ
                     </span>
                   </div>
@@ -1831,16 +1831,16 @@ export function AdminPage({
                       setFormError('');
                     }}
                     placeholder={SAMPLE_PAIRS}
-                    className="mt-1.5 w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                    className="mt-1.5 w-full px-3.5 py-2.5 text-sm font-mono bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                   />
-                  <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
+                  <p className="mt-1.5 text-xs text-[#64748B] leading-relaxed">
                     Định dạng: <code className="font-mono">Nghĩa tiếng Việt | English</code> (có thể thêm{' '}
                     <code className="font-mono">| từ loại | IPA | câu ví dụ | nghĩa câu ví dụ</code>).
                   </p>
                 </div>
 
                 {formError && (
-                  <p role="alert" className="text-xs font-medium text-rose-600">
+                  <p role="alert" className="text-xs font-semibold text-rose-600">
                     {formError}
                   </p>
                 )}
@@ -1849,14 +1849,14 @@ export function AdminPage({
                   <button
                     type="button"
                     onClick={() => setAssignmentView('list')}
-                    className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                    className="px-4 py-2.5 text-sm font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors"
                   >
                     Hủy
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-60"
+                    className="px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all disabled:opacity-60"
                   >
                     {saving
                       ? 'Đang lưu...'
@@ -1867,49 +1867,49 @@ export function AdminPage({
                 </div>
               </form>
 
-              <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6">
+              <div className="lg:col-span-5 bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-6">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-bold text-slate-900">Xem trước danh sách từ</h2>
-                  <span className="text-xs text-slate-500 tabular-nums">
+                  <h2 className="font-display text-sm font-extrabold text-[#0F2744]">Xem trước danh sách từ</h2>
+                  <span className="text-xs font-semibold text-[#0284C7] tabular-nums">
                     {previewItems.length} từ
                   </span>
                 </div>
 
                 {previewItems.length === 0 ? (
-                  <p className="mt-4 text-xs text-slate-500">
+                  <p className="mt-4 text-xs text-[#64748B]">
                     Chưa có dòng nào đúng định dạng Nghĩa tiếng Việt | English.
                   </p>
                 ) : (
-                  <div className="mt-4 divide-y divide-slate-100 max-h-[460px] overflow-y-auto">
+                  <div className="mt-4 divide-y divide-[#EFF6FF] max-h-[460px] overflow-y-auto">
                     {previewItems.map((item, idx) => (
                       <div
                         key={item.id}
                         className="py-2.5 flex items-start justify-between gap-3 text-xs"
                       >
                         <div className="flex items-start gap-2 min-w-0">
-                          <span className="font-mono text-slate-400 tabular-nums">
+                          <span className="font-mono text-[#64748B] tabular-nums">
                             {idx + 1}.
                           </span>
                           <div className="min-w-0">
                             <div className="flex items-baseline gap-2 flex-wrap">
-                              <p className="font-semibold text-slate-900">{item.en}</p>
+                              <p className="font-bold text-[#0F2744]">{item.en}</p>
                               {item.ipa && (
-                                <span className="font-mono text-[11px] text-slate-500">
+                                <span className="font-mono text-[11px] text-[#64748B]">
                                   {item.ipa}
                                 </span>
                               )}
                             </div>
-                            <p className="text-slate-600">{item.vi}</p>
+                            <p className="text-[#5A6577]">{item.vi}</p>
                             {item.example && (
-                              <p className="mt-1 text-[11px] text-slate-500">{item.example}</p>
+                              <p className="mt-1 text-[11px] text-[#64748B]">{item.example}</p>
                             )}
                             {item.exampleVi && (
-                              <p className="text-[11px] text-slate-400">{item.exampleVi}</p>
+                              <p className="text-[11px] text-[#94A3B8]">{item.exampleVi}</p>
                             )}
                           </div>
                         </div>
                         {item.pos && (
-                          <span className="text-[11px] text-slate-500 shrink-0">{item.pos}</span>
+                          <span className="text-[11px] font-semibold text-[#0369A1] shrink-0">{item.pos}</span>
                         )}
                       </div>
                     ))}
@@ -1921,36 +1921,36 @@ export function AdminPage({
 
           {activeTab === 'roles' && (
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
+              <div className="lg:col-span-6 bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-6 sm:p-8 space-y-5">
                 <div>
-                  <h1 className="text-xl font-bold text-slate-900">Phân quyền lớp học</h1>
-                  <p className="mt-1 text-sm text-slate-600">
+                  <h1 className="font-display text-xl font-extrabold text-[#0F2744]">Phân quyền lớp học</h1>
+                  <p className="mt-1 text-sm text-[#5A6577]">
                     Quyền Giáo viên, Học viên và phạm vi từng lớp được kiểm tra trực tiếp trên máy chủ Firestore.
                   </p>
                 </div>
 
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                <div className="divide-y divide-[#EFF6FF] border border-[#DCE7F5] rounded-2xl overflow-hidden bg-[#F8FBFF]">
                   <div className="p-4">
-                    <p className="text-sm font-bold text-slate-900">Giáo viên & Trợ giảng</p>
-                    <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                    <p className="text-sm font-bold text-[#0F2744]">Giáo viên & Trợ giảng</p>
+                    <p className="mt-1 text-xs text-[#5A6577] leading-relaxed">
                       Quản lý các lớp học, thêm/tạm nghỉ học viên, soạn giáo án Lesson, thiết kế Worksheet, giao bài tập từ vựng và chấm điểm cả lớp.
                     </p>
                   </div>
                   <div className="p-4">
-                    <p className="text-sm font-bold text-slate-900">Học viên (Student)</p>
-                    <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                    <p className="text-sm font-bold text-[#0F2744]">Học viên (Student)</p>
+                    <p className="mt-1 text-xs text-[#5A6577] leading-relaxed">
                       Thuộc lớp nào chỉ được xem nội dung bài học, Worksheet và bài tập của đúng lớp đó. Không truy cập được khu vực quản lý của giáo viên.
                     </p>
                   </div>
                 </div>
 
-                <div className="border-t border-slate-100 pt-4">
-                  <p className="text-xs font-semibold text-slate-500">
+                <div className="border-t border-[#EFF6FF] pt-4">
+                  <p className="text-xs font-bold text-[#64748B]">
                     Tài khoản Giáo viên mặc định ({BOOTSTRAP_TEACHER_EMAILS.length})
                   </p>
                   <ul className="mt-1.5 space-y-1">
                     {BOOTSTRAP_TEACHER_EMAILS.map((email) => (
-                      <li key={email} className="text-sm font-semibold text-slate-900">
+                      <li key={email} className="text-sm font-bold text-[#0F2744]">
                         {email.toLowerCase()}
                       </li>
                     ))}
@@ -1958,10 +1958,10 @@ export function AdminPage({
                 </div>
               </div>
 
-              <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
+              <div className="lg:col-span-6 bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-6 sm:p-8 space-y-5">
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900">Thêm giáo viên trợ giảng</h2>
-                  <p className="mt-1 text-xs text-slate-600">
+                  <h2 className="font-display text-lg font-extrabold text-[#0F2744]">Thêm giáo viên trợ giảng</h2>
+                  <p className="mt-1 text-xs text-[#5A6577]">
                     Nhập mã UID và tên hiển thị để cấp quyền Giáo viên quản lý trung tâm.
                   </p>
                 </div>
@@ -1970,7 +1970,7 @@ export function AdminPage({
                   <div>
                     <label
                       htmlFor="co-teacher-uid"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-bold text-[#334155]"
                     >
                       Firebase UID
                     </label>
@@ -1980,13 +1980,13 @@ export function AdminPage({
                       value={coTeacherUid}
                       onChange={(e) => setCoTeacherUid(e.target.value)}
                       placeholder="Dán mã UID của giáo viên trợ giảng"
-                      className="mt-1 w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="mt-1 w-full px-3 py-2 text-sm font-mono bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="co-teacher-name"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-bold text-[#334155]"
                     >
                       Tên hiển thị
                     </label>
@@ -1996,41 +1996,41 @@ export function AdminPage({
                       value={coTeacherName}
                       onChange={(e) => setCoTeacherName(e.target.value)}
                       placeholder="Ví dụ: Cô Lan (Trợ giảng)"
-                      className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="mt-1 w-full px-3 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     />
                   </div>
 
                   {roleFeedback && (
-                    <p className="text-xs font-medium text-[#1769AA]">{roleFeedback}</p>
+                    <p className="text-xs font-bold text-[#0284C7]">{roleFeedback}</p>
                   )}
 
                   <button
                     type="submit"
                     disabled={roleBusy || !coTeacherUid.trim()}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-50"
+                    className="px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all disabled:opacity-50"
                   >
                     {roleBusy ? 'Đang xử lý...' : 'Cấp quyền Giáo viên'}
                   </button>
                 </form>
 
-                <div className="border-t border-slate-100 pt-4">
-                  <h3 className="text-xs font-semibold text-slate-500">
+                <div className="border-t border-[#EFF6FF] pt-4">
+                  <h3 className="text-xs font-bold text-[#64748B]">
                     Danh sách giáo viên được cấp thêm ({coTeachers.length})
                   </h3>
                   {coTeachers.length === 0 ? (
-                    <p className="mt-2 text-xs text-slate-500">
+                    <p className="mt-2 text-xs text-[#64748B]">
                       Chưa có giáo viên nào được thêm.
                     </p>
                   ) : (
-                    <ul className="mt-2 divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                    <ul className="mt-2 divide-y divide-[#EFF6FF] border border-[#DCE7F5] rounded-2xl overflow-hidden">
                       {coTeachers.map((member) => (
                         <li
                           key={member.uid}
-                          className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                          className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs hover:bg-[#F8FBFF]"
                         >
                           <div className="min-w-0">
-                            <p className="font-semibold text-slate-900">{member.displayName}</p>
-                            <p className="font-mono text-[11px] text-slate-500 truncate">
+                            <p className="font-bold text-[#0F2744]">{member.displayName}</p>
+                            <p className="font-mono text-[11px] text-[#64748B] truncate">
                               {member.uid}
                             </p>
                           </div>
@@ -2038,7 +2038,7 @@ export function AdminPage({
                             type="button"
                             onClick={() => void handleRemoveCoTeacher(member.uid)}
                             disabled={roleBusy}
-                            className="px-2.5 py-1 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded transition-colors shrink-0"
+                            className="px-2.5 py-1 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors shrink-0"
                           >
                             Thu hồi
                           </button>
@@ -2053,34 +2053,34 @@ export function AdminPage({
 
           {activeTab === 'settings' && (
             <section className="max-w-3xl space-y-6">
-              <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
+              <div className="bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-6 sm:p-8 space-y-6">
                 <div>
-                  <h1 className="text-xl font-bold text-slate-900">
+                  <h1 className="font-display text-xl font-extrabold text-[#0F2744]">
                     Cài đặt Tích hợp Hệ thống
                   </h1>
-                  <p className="mt-1 text-sm text-slate-600">
+                  <p className="mt-1 text-sm text-[#5A6577]">
                     Bật hoặc tắt các kênh đồng bộ bên ngoài để phù hợp với quy trình giảng dạy của lớp.
                   </p>
                 </div>
 
-                <div className="border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/70">
+                <div className="border border-[#DCE7F5] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#F8FBFF]">
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex items-center gap-2.5">
-                      <GraduationCap className="w-5 h-5 text-[#1769AA] shrink-0" />
-                      <h2 className="text-base font-bold text-slate-900">
+                      <GraduationCap className="w-5 h-5 text-[#0284C7] shrink-0" />
+                      <h2 className="font-display text-base font-extrabold text-[#0F2744]">
                         Tích hợp Google Classroom
                       </h2>
                       <span
-                        className={`px-2 py-0.5 text-[11px] font-semibold rounded-md ${
+                        className={`px-2.5 py-0.5 text-[11px] font-bold rounded-lg ${
                           classroomEnabled
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-slate-200 text-slate-700'
+                            ? 'bg-[#ECFDF5] text-[#065F46] border border-[#6EE7B7]'
+                            : 'bg-[#F1F5F9] text-[#475569] border border-[#DCE7F5]'
                         }`}
                       >
                         {classroomEnabled ? 'Đang bật' : 'Đang tắt'}
                       </span>
                     </div>
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-[#5A6577] leading-relaxed">
                       {classroomEnabled
                         ? 'Hiển thị tab Google Classroom, nút đẩy bài tập từ Lesson và nút đồng bộ bài tự động ở trang học viên.'
                         : 'Ẩn toàn bộ phần Google Classroom khỏi Cổng Giáo viên và Cổng Học viên. Lớp học hoạt động độc lập hoàn toàn trong ứng dụng.'}
@@ -2112,8 +2112,8 @@ export function AdminPage({
                         })
                         .finally(() => setTogglingClassroom(false));
                     }}
-                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#1769AA] focus:ring-offset-2 disabled:opacity-60 ${
-                      classroomEnabled ? 'bg-[#1769AA]' : 'bg-slate-300'
+                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] focus:ring-offset-2 disabled:opacity-60 ${
+                      classroomEnabled ? 'bg-[#0EA5E9]' : 'bg-[#CBD5E1]'
                     }`}
                   >
                     <span
@@ -2127,13 +2127,13 @@ export function AdminPage({
                 {settingsNotice && (
                   <p
                     role="status"
-                    className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg px-4 py-3 text-xs sm:text-sm font-medium"
+                    className="bg-[#ECFDF5] border border-[#6EE7B7] text-[#065F46] rounded-2xl px-4 py-3 text-xs sm:text-sm font-semibold"
                   >
                     {settingsNotice}
                   </p>
                 )}
 
-                <div className="border-t border-slate-100 pt-4 text-xs text-slate-500 leading-relaxed space-y-1">
+                <div className="border-t border-[#EFF6FF] pt-4 text-xs text-[#64748B] leading-relaxed space-y-1">
                   <p>
                     • Khi tắt Google Classroom, các lớp học, giáo án Lesson, phiếu Worksheet và dữ liệu đã liên kết trước đó vẫn được giữ nguyên.
                   </p>

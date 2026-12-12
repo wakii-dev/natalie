@@ -49,7 +49,7 @@ export function ArtisticImageFrame({
   const activeFallback = fallbackPalette[theme];
 
   return (
-    <div className={`relative overflow-hidden bg-[#F5EFE2] ${className}`}>
+    <div className={`relative overflow-hidden bg-[#F8FBFF] ${className}`}>
       {!failed ? (
         <img
           src={src}
@@ -62,7 +62,7 @@ export function ArtisticImageFrame({
         <div
           className={`w-full h-full min-h-[180px] bg-gradient-to-br ${activeFallback.bg} flex flex-col items-center justify-center p-6 text-center`}
         >
-          <div className={`w-12 h-12 rounded-2xl bg-white/80 border border-[#E6DEC8] flex items-center justify-center ${activeFallback.accent}`}>
+          <div className={`w-12 h-12 rounded-2xl bg-white/90 border border-[#BFDBFE] flex items-center justify-center ${activeFallback.accent}`}>
             {theme === 'lesson' ? (
               <BookOpen className="w-6 h-6" />
             ) : theme === 'worksheet' ? (
@@ -73,7 +73,7 @@ export function ArtisticImageFrame({
               <Sparkles className="w-6 h-6" />
             )}
           </div>
-          <p className="mt-3 text-xs font-semibold text-[#182945]">
+          <p className="mt-3 text-xs font-bold text-[#0F2744]">
             {activeFallback.label}
           </p>
         </div>

@@ -43,12 +43,12 @@ export function ReviewPart1Dictation({
       <div
         key={item.id}
         className={`print-avoid-break flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 border-b last:border-b-0 ${
-          printPreview ? 'border-slate-200' : 'border-[#EAE2CF]'
+          printPreview ? 'border-slate-200' : 'border-[#DCE7F5]'
         }`}
       >
         <div
           className={`flex flex-wrap items-baseline gap-x-1.5 min-w-0 flex-1 font-worksheet text-[15px] leading-relaxed ${
-            printPreview ? 'text-slate-900' : 'text-[#182945]'
+            printPreview ? 'text-slate-900' : 'text-[#0F2744]'
           }`}
         >
           <span className="font-mono tabular-nums text-[13px] font-semibold text-[#64748B] mr-0.5">
@@ -86,9 +86,9 @@ export function ReviewPart1Dictation({
                   className={`w-40 sm:w-48 border-b bg-transparent px-1.5 py-0.5 text-[15px] font-medium focus:outline-none transition-colors ${
                     checked
                       ? isCorrect
-                        ? 'border-[#158D64] text-[#0F694A] bg-[#E7F7EF]/60'
+                        ? 'border-[#059669] text-[#047857] bg-[#ECFDF5]'
                         : 'border-[#D44D68] text-[#9F1D3B] bg-[#FDECF0]/60'
-                      : 'border-[#D44D68]/70 text-[#182945] focus:border-[#1769AA] focus:bg-[#EEF6FD]/50'
+                      : 'border-[#D44D68]/70 text-[#0F2744] focus:border-[#0EA5E9] focus:bg-[#EFF6FF]'
                   }`}
                 />
               </span>
@@ -96,7 +96,7 @@ export function ReviewPart1Dictation({
               {checked && (
                 <span
                   className={`inline-flex items-center gap-1 text-xs font-sans font-semibold ml-1 ${
-                    isCorrect ? 'text-[#158D64]' : 'text-[#D44D68]'
+                    isCorrect ? 'text-[#059669]' : 'text-[#D44D68]'
                   }`}
                 >
                   {isCorrect ? (
@@ -114,7 +114,7 @@ export function ReviewPart1Dictation({
               )}
 
               {!checked && showAnswerKey && (
-                <span className="text-xs font-sans font-semibold text-[#1769AA] ml-1">
+                <span className="text-xs font-sans font-semibold text-[#0284C7] ml-1">
                   → {item.answer}
                 </span>
               )}
@@ -132,7 +132,7 @@ export function ReviewPart1Dictation({
               onClick={() => speakEnglish(item.answer)}
               title={`Nghe phát âm: ${item.answer}`}
               aria-label={`Nghe phát âm câu ${numLabel}`}
-              className="p-1.5 rounded-lg text-[#1769AA] hover:bg-[#E8F3FC] transition-colors"
+              className="p-1.5 rounded-lg text-[#0369A1] bg-[#E0F2FE]/60 hover:bg-[#BAE6FD] transition-colors"
             >
               <Volume2 className="w-4 h-4" />
             </button>
@@ -146,20 +146,20 @@ export function ReviewPart1Dictation({
     <section aria-labelledby="part1-heading" className="space-y-4">
       <div
         className={`border-b pb-2.5 ${
-          printPreview ? 'border-slate-300' : 'border-[#E6DEC8]'
+          printPreview ? 'border-slate-300' : 'border-[#DCE7F5]'
         }`}
       >
         <h2
           id="part1-heading"
           className={`font-worksheet text-lg font-bold tracking-wide uppercase ${
-            printPreview ? 'text-blue-800' : 'text-[#1769AA]'
+            printPreview ? 'text-blue-800' : 'text-[#0284C7]'
           }`}
         >
           PART 1. VOCABULARY DICTATION
         </h2>
         <p
           className={`font-worksheet italic text-sm mt-0.5 ${
-            printPreview ? 'text-slate-600' : 'text-[#475569]'
+            printPreview ? 'text-slate-600' : 'text-[#5A6577]'
           }`}
         >
           Viết từ hoặc cụm từ tiếng Anh ứng với nghĩa tiếng Việt. Hai chữ cái đầu tiên đã được gợi ý sẵn (gõ phần đuôi hoặc cả từ đều đúng).
@@ -169,7 +169,7 @@ export function ReviewPart1Dictation({
       {showCombinedGroups && !printPreview && showBoardTags ? (
         <div className="space-y-6">
           <div>
-            <div className="no-print flex items-center justify-between text-xs font-semibold text-[#64748B] pb-2 border-b border-[#E6DEC8] mb-2">
+            <div className="no-print flex items-center justify-between text-xs font-semibold text-[#64748B] pb-2 border-b border-[#DCE7F5] mb-2">
               <span>Bảng 1 · Chính tả 4 dòng (Sunday, Dec 6 · Sách ôn tập: 9, 10, 11, 12, 18)</span>
               <span className="font-mono tabular-nums">01–18</span>
             </div>
@@ -177,7 +177,7 @@ export function ReviewPart1Dictation({
           </div>
 
           <div>
-            <div className="no-print flex items-center justify-between text-xs font-semibold text-[#64748B] pb-2 border-b border-[#E6DEC8] mb-2">
+            <div className="no-print flex items-center justify-between text-xs font-semibold text-[#64748B] pb-2 border-b border-[#DCE7F5] mb-2">
               <span>Bảng 2 · Words theo hình mẫu (Sunday, Dec 6)</span>
               <span className="font-mono tabular-nums">19–48</span>
             </div>

@@ -180,8 +180,8 @@ function describeMoodState(
   if (happiness >= 50) {
     return {
       label: 'Hào hứng',
-      barColor: 'bg-[#1769AA]',
-      textColor: 'text-[#1769AA]',
+      barColor: 'bg-[#0EA5E9]',
+      textColor: 'text-[#0284C7]',
     };
   }
   return {
@@ -2113,17 +2113,17 @@ export function VirtualAssistant3D({
       aria-label={`Chăm sóc và trò chuyện cùng ${companion.companionName}`}
       className={
         isDrawerOpenWithoutFloatingPet
-          ? 'w-[min(370px,calc(100vw-24px))] bg-[#FFFDF8] border border-[#D8CEB4] rounded-3xl shadow-xl p-4 flex flex-col gap-3 text-[#182945]'
-          : `absolute bottom-2 w-[min(370px,calc(100vw-24px))] bg-[#FFFDF8] border border-[#D8CEB4] rounded-3xl shadow-xl p-4 flex flex-col gap-3 text-[#182945] ${
+          ? 'w-[min(370px,calc(100vw-24px))] bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-xl p-4 flex flex-col gap-3 text-[#0F2744]'
+          : `absolute bottom-2 w-[min(370px,calc(100vw-24px))] bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-xl p-4 flex flex-col gap-3 text-[#0F2744] ${
               isOnRightHalf ? 'right-[calc(100%+10px)]' : 'left-[calc(100%+10px)]'
             } max-sm:fixed max-sm:bottom-32 max-sm:right-3 max-sm:left-3 max-sm:w-auto`
       }
     >
       {/* Header + Pet Care Meters (Happiness & Satiety) */}
-      <div className="pb-2.5 border-b border-[#EAE2CF] space-y-2">
+      <div className="pb-2.5 border-b border-[#DCE7F5] space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex items-center gap-1.5">
-            <span className="font-display text-sm font-extrabold text-[#182945] truncate">
+            <span className="font-display text-sm font-extrabold text-[#0F2744] truncate">
               {companion.companionName}
             </span>
             <span className={`text-[11px] font-bold ${moodStatus.textColor} whitespace-nowrap`}>
@@ -2138,8 +2138,8 @@ export function VirtualAssistant3D({
               title={voiceReply ? 'Đọc câu trả lời: Bật' : 'Đọc câu trả lời: Tắt'}
               className={`p-1.5 rounded-lg border transition-colors ${
                 voiceReply
-                  ? 'bg-[#E8F3FC] border-[#1769AA]/35 text-[#1769AA]'
-                  : 'bg-[#F5EFE2] border-[#E6DEC8] text-[#64748B]'
+                  ? 'bg-[#E0F2FE] border-[#7DD3FC] text-[#0369A1]'
+                  : 'bg-[#F8FBFF] border-[#DCE7F5] text-[#64748B]'
               }`}
             >
               {voiceReply ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
@@ -2150,8 +2150,8 @@ export function VirtualAssistant3D({
               title={roamEnabled ? 'Tự dạo quanh màn hình: Bật' : 'Tự dạo: Tắt'}
               className={`p-1.5 rounded-lg border transition-colors ${
                 roamEnabled
-                  ? 'bg-[#E7F7EF] border-[#158D64]/35 text-[#158D64]'
-                  : 'bg-[#F5EFE2] border-[#E6DEC8] text-[#64748B]'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-[#F8FBFF] border-[#DCE7F5] text-[#64748B]'
               }`}
             >
               <Footprints className="w-3.5 h-3.5" />
@@ -2162,8 +2162,8 @@ export function VirtualAssistant3D({
               title="Phím tắt điều khiển nhân vật 3D (?)"
               className={`p-1.5 rounded-lg border transition-colors ${
                 showShortcuts
-                  ? 'bg-[#1769AA] border-[#1769AA] text-white'
-                  : 'bg-[#F5EFE2] border-[#E6DEC8] text-[#5A6577] hover:text-[#1769AA]'
+                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] border-transparent text-white'
+                  : 'bg-[#F8FBFF] border-[#DCE7F5] text-[#5A6577] hover:text-[#0284C7]'
               }`}
             >
               <Keyboard className="w-3.5 h-3.5" />
@@ -2175,7 +2175,7 @@ export function VirtualAssistant3D({
                 setMinimized(true);
               }}
               title="Thu gọn nhân vật 3D"
-              className="p-1.5 rounded-lg bg-[#F5EFE2] hover:bg-[#EAE1CE] text-[#5A6577] transition-colors"
+              className="p-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#5A6577] transition-colors"
             >
               <Minimize2 className="w-3.5 h-3.5" />
             </button>
@@ -2183,7 +2183,7 @@ export function VirtualAssistant3D({
               type="button"
               onClick={() => setExpanded(false)}
               title="Đóng bảng"
-              className="p-1.5 rounded-lg bg-[#F5EFE2] hover:bg-[#EAE1CE] text-[#5A6577] transition-colors"
+              className="p-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#5A6577] transition-colors"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -2191,39 +2191,39 @@ export function VirtualAssistant3D({
         </div>
 
         {showShortcuts && (
-          <div className="bg-[#F6EFE0] border border-[#E6DEC8] rounded-xl p-2.5 text-[11px] text-[#334155] grid grid-cols-2 gap-x-2.5 gap-y-1">
+          <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl p-2.5 text-[11px] text-[#334155] grid grid-cols-2 gap-x-2.5 gap-y-1">
             <span>
-              <kbd className="px-1 py-0.5 font-mono font-bold bg-[#FFFDF8] border border-[#D8CEB4] rounded">
+              <kbd className="px-1 py-0.5 font-mono font-bold bg-white border border-[#BFDBFE] rounded">
                 W A S D
               </kbd>{' '}
               Di chuyển
             </span>
             <span>
-              <kbd className="px-1 py-0.5 font-mono font-bold bg-[#FFFDF8] border border-[#D8CEB4] rounded">
+              <kbd className="px-1 py-0.5 font-mono font-bold bg-white border border-[#BFDBFE] rounded">
                 Q / E
               </kbd>{' '}
               Xoay người
             </span>
             <span>
-              <kbd className="px-1 py-0.5 font-mono font-bold bg-[#FFFDF8] border border-[#D8CEB4] rounded">
+              <kbd className="px-1 py-0.5 font-mono font-bold bg-white border border-[#BFDBFE] rounded">
                 J
               </kbd>{' '}
               Nhảy xoay
             </span>
             <span>
-              <kbd className="px-1 py-0.5 font-mono font-bold bg-[#FFFDF8] border border-[#D8CEB4] rounded">
+              <kbd className="px-1 py-0.5 font-mono font-bold bg-white border border-[#BFDBFE] rounded">
                 1 – 6
               </kbd>{' '}
               Biểu cảm
             </span>
             <span>
-              <kbd className="px-1 py-0.5 font-mono font-bold bg-[#FFFDF8] border border-[#D8CEB4] rounded">
+              <kbd className="px-1 py-0.5 font-mono font-bold bg-white border border-[#BFDBFE] rounded">
                 C / M
               </kbd>{' '}
               Chat · SFX
             </span>
             <span>
-              <kbd className="px-1 py-0.5 font-mono font-bold bg-[#FFFDF8] border border-[#D8CEB4] rounded">
+              <kbd className="px-1 py-0.5 font-mono font-bold bg-white border border-[#BFDBFE] rounded">
                 R
               </kbd>{' '}
               Về góc chuẩn
@@ -2237,7 +2237,7 @@ export function VirtualAssistant3D({
               <span>{happiness < PET_DOZE_THRESHOLD ? 'Buồn ngủ' : 'Vui vẻ'}</span>
               <span className="tabular-nums">{happiness}%</span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#EFE8D8] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
                   happiness < PET_DOZE_THRESHOLD ? 'bg-[#6366F1]' : moodStatus.barColor
@@ -2251,7 +2251,7 @@ export function VirtualAssistant3D({
               <span>{satiety < PET_DOZE_THRESHOLD ? 'Đói lả' : 'No bụng'}</span>
               <span className="tabular-nums">{satiety}%</span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#EFE8D8] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
                   satiety < PET_DOZE_THRESHOLD ? 'bg-[#EF4444]' : 'bg-[#F59E0B]'
@@ -2268,10 +2268,10 @@ export function VirtualAssistant3D({
         <button
           type="button"
           onClick={handleFeedTreat}
-          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
             treats > 0
-              ? 'bg-[#FEF3DE] text-[#B45309] hover:bg-[#FDE68A]/70'
-              : 'bg-[#F5EFE2] text-[#64748B] border border-dashed border-[#D8CEB4] hover:text-[#B45309]'
+              ? 'bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100'
+              : 'bg-[#F8FBFF] text-[#64748B] border border-dashed border-[#BFDBFE] hover:text-amber-700'
           }`}
         >
           <Cookie className="w-3 h-3" />
@@ -2280,10 +2280,10 @@ export function VirtualAssistant3D({
         <button
           type="button"
           onClick={handleSootheOrPet}
-          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
             pats > 0
-              ? 'bg-[#E7F7EF] text-[#158D64] hover:bg-[#D1FAE5]'
-              : 'bg-[#F5EFE2] text-[#64748B] border border-dashed border-[#D8CEB4] hover:text-[#158D64]'
+              ? 'bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+              : 'bg-[#F8FBFF] text-[#64748B] border border-dashed border-[#BFDBFE] hover:text-emerald-700'
           }`}
         >
           <Heart className="w-3 h-3" />
@@ -2294,10 +2294,10 @@ export function VirtualAssistant3D({
         <button
           type="button"
           onClick={handleDanceCare}
-          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
             dances > 0
-              ? 'bg-[#E8F3FC] text-[#1769AA] hover:bg-[#DBEAFE]'
-              : 'bg-[#F5EFE2] text-[#64748B] border border-dashed border-[#D8CEB4] hover:text-[#1769AA]'
+              ? 'bg-[#E0F2FE] border border-[#7DD3FC] text-[#0369A1] hover:bg-[#BAE6FD]'
+              : 'bg-[#F8FBFF] text-[#64748B] border border-dashed border-[#BFDBFE] hover:text-[#0284C7]'
           }`}
         >
           <Music className="w-3 h-3" />
@@ -2307,7 +2307,7 @@ export function VirtualAssistant3D({
           <button
             type="button"
             onClick={handleTeaseSulky}
-            className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#FECACA] transition-colors whitespace-nowrap shrink-0"
+            className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 transition-colors whitespace-nowrap shrink-0"
           >
             Chọc giận
           </button>
@@ -2315,14 +2315,14 @@ export function VirtualAssistant3D({
       </div>
 
           {/* Mode Tabs: Trò chuyện vs Chơi đố từ cùng thú cưng */}
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F3EDE0] border border-[#E6DEC8]">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE]">
             <button
               type="button"
               onClick={() => setActiveTab('chat')}
-              className={`inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                 activeTab === 'chat'
-                  ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
-                  : 'text-[#475569] hover:text-[#182945]'
+                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                  : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
               }`}
             >
               <MessageCircle className="w-3.5 h-3.5" />
@@ -2334,10 +2334,10 @@ export function VirtualAssistant3D({
                 setActiveTab('play');
                 if (!miniQuestion) startNextMiniQuiz();
               }}
-              className={`inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                 activeTab === 'play'
-                  ? 'bg-[#FFFDF8] text-[#158D64] shadow-xs'
-                  : 'text-[#475569] hover:text-[#182945]'
+                  ? 'bg-gradient-to-r from-[#10B981] to-[#059669] text-white shadow-xs'
+                  : 'text-[#334155] hover:text-[#059669] hover:bg-white/75'
               }`}
             >
               <Gamepad2 className="w-3.5 h-3.5" />
@@ -2357,10 +2357,10 @@ export function VirtualAssistant3D({
                     key={typeKey}
                     type="button"
                     onClick={() => onUpdateCompanionProfile(typeKey, info.defaultName)}
-                    className={`px-2 py-0.5 font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                    className={`px-2 py-0.5 font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-[#1769AA] text-white border-[#1769AA]'
-                        : 'bg-[#FFFDF8] text-[#475569] border-[#E6DEC8] hover:border-[#1769AA]/45'
+                        ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white border-transparent'
+                        : 'bg-white text-[#475569] border-[#DCE7F5] hover:border-[#7DD3FC]'
                     }`}
                   >
                     {info.defaultName}
@@ -2370,7 +2370,7 @@ export function VirtualAssistant3D({
               <button
                 type="button"
                 onClick={() => setMuted((m) => !m)}
-                className="px-2 py-0.5 font-semibold rounded-md border border-[#E6DEC8] text-[#5A6577] hover:text-[#1769AA] whitespace-nowrap shrink-0"
+                className="px-2 py-0.5 font-semibold rounded-lg border border-[#DCE7F5] bg-white text-[#5A6577] hover:text-[#0284C7] whitespace-nowrap shrink-0"
               >
                 {muted ? 'Bật SFX' : 'Tắt SFX'}
               </button>
@@ -2378,26 +2378,26 @@ export function VirtualAssistant3D({
           </div>
 
           {activeTab === 'play' ? (
-            <div className="bg-[#F6EFE0] border border-[#E6DEC8] rounded-2xl p-3 space-y-2.5">
+            <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-3 space-y-2.5">
               {miniQuestion ? (
                 <>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-[#158D64]">
+                    <span className="text-[11px] font-bold text-[#059669]">
                       Thắng {miniWins} lượt cùng {companion.companionName}
                     </span>
                     <button
                       type="button"
                       onClick={() => onSpeakWord(miniQuestion.target.en)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-[#FFFDF8] border border-[#D8CEB4] rounded-lg text-[#1769AA] hover:border-[#1769AA]"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-white border border-[#BFDBFE] rounded-lg text-[#0369A1] hover:bg-[#E0F2FE]"
                     >
                       <Volume2 className="w-3 h-3" />
                       <span>Nghe từ</span>
                     </button>
                   </div>
 
-                  <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-xl px-3 py-2 text-center">
+                  <div className="bg-white border border-[#DCE7F5] rounded-xl px-3 py-2 text-center">
                     <p className="text-[11px] text-[#64748B]">Chọn nghĩa đúng của từ:</p>
-                    <p className="font-display text-lg font-extrabold text-[#182945] mt-0.5">
+                    <p className="font-display text-lg font-extrabold text-[#0F2744] mt-0.5">
                       {miniQuestion.target.en}
                     </p>
                   </div>
@@ -2412,12 +2412,12 @@ export function VirtualAssistant3D({
                           type="button"
                           disabled={showResult}
                           onClick={() => handleAnswerMiniQuiz(opt)}
-                          className={`w-full text-left px-3 py-2 text-xs font-semibold rounded-xl border transition-colors ${
+                          className={`w-full text-left px-3 py-2 text-xs font-bold rounded-xl border transition-colors ${
                             showResult
                               ? isTarget
-                                ? 'bg-[#E7F7EF] border-[#158D64] text-[#158D64]'
-                                : 'bg-[#FFFDF8] border-[#E6DEC8] text-[#94A3B8]'
-                              : 'bg-[#FFFDF8] border-[#D8CEB4] hover:border-[#1769AA] text-[#182945]'
+                                ? 'bg-emerald-50 border-emerald-400 text-emerald-700'
+                                : 'bg-white border-[#DCE7F5] text-slate-400'
+                              : 'bg-white border-[#DCE7F5] hover:border-[#0EA5E9] text-[#0F2744]'
                           }`}
                         >
                           {opt.vi}
@@ -2430,7 +2430,7 @@ export function VirtualAssistant3D({
                     <div className="flex items-center justify-between gap-2 pt-1">
                       <p
                         className={`text-[11px] font-semibold leading-snug ${
-                          miniFeedback.correct ? 'text-[#158D64]' : 'text-[#B45309]'
+                          miniFeedback.correct ? 'text-[#059669]' : 'text-amber-700'
                         }`}
                       >
                         {miniFeedback.message}
@@ -2438,7 +2438,7 @@ export function VirtualAssistant3D({
                       <button
                         type="button"
                         onClick={startNextMiniQuiz}
-                        className="px-2.5 py-1.5 text-[11px] font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg whitespace-nowrap shrink-0"
+                        className="px-2.5 py-1.5 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg whitespace-nowrap shrink-0"
                       >
                         Câu tiếp
                       </button>
@@ -2455,14 +2455,14 @@ export function VirtualAssistant3D({
             <>
               {/* Context-Aware Quick Study Helper (Word Hint / Guidance CTA) */}
               {inVocabPractice && currentItem ? (
-                <div className="bg-[#F6EFE0] border border-[#E6DEC8] rounded-2xl p-2.5 flex flex-col gap-2">
+                <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-[#182945] truncate">
+                    <span className="text-[11px] font-bold text-[#0F2744] truncate">
                       Đang luyện: {activeDeck?.title} ({score} đúng · chuỗi {streak})
                     </span>
                   </div>
                   {revealedHintText && (
-                    <p className="text-xs font-semibold text-[#1769AA] bg-[#FFFDF8] border border-[#1769AA]/25 rounded-lg px-2.5 py-1.5">
+                    <p className="text-xs font-bold text-[#0369A1] bg-white border border-[#BFDBFE] rounded-lg px-2.5 py-1.5">
                       Gợi ý: {revealedHintText}
                     </p>
                   )}
@@ -2473,7 +2473,7 @@ export function VirtualAssistant3D({
                         onSpeakWord(currentItem.en);
                         triggerEmoteAction('talk', { durationMs: 1400 });
                       }}
-                      className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
+                      className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
                       <span>Đọc từ này</span>
@@ -2484,29 +2484,29 @@ export function VirtualAssistant3D({
                         setRevealedHintWordId(currentItem.id);
                         triggerEmoteAction('think', { sound: 'think', durationMs: 2000 });
                       }}
-                      className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#182945] bg-[#FFFDF8] border border-[#D8CEB4] hover:border-[#1769AA] rounded-lg transition-colors whitespace-nowrap"
+                      className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#0F2744] bg-white border border-[#DCE7F5] hover:border-[#0EA5E9] rounded-lg transition-colors whitespace-nowrap"
                     >
-                      <HelpCircle className="w-3.5 h-3.5 text-[#D97706]" />
+                      <HelpCircle className="w-3.5 h-3.5 text-amber-500" />
                       <span>Gợi ý 2 chữ</span>
                     </button>
                   </div>
                 </div>
               ) : liveActivity ? (
-                <div className="bg-[#F6EFE0] border border-[#E6DEC8] rounded-2xl p-2.5 flex flex-col gap-2">
+                <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-bold text-[#182945] truncate">
+                    <span className="font-bold text-[#0F2744] truncate">
                       {liveActivity.title}
                     </span>
                     {liveActivity.progressLabel && (
-                      <span className="font-semibold text-[#1769AA] tabular-nums shrink-0">
+                      <span className="font-bold text-[#0284C7] tabular-nums shrink-0">
                         {liveActivity.progressLabel}
                       </span>
                     )}
                   </div>
                   {liveActivity.word ? (
-                    <div className="flex items-center justify-between gap-2 bg-[#FFFDF8] border border-[#E6DEC8] rounded-xl px-2.5 py-1.5">
+                    <div className="flex items-center justify-between gap-2 bg-white border border-[#DCE7F5] rounded-xl px-2.5 py-1.5">
                       <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-[#182945] truncate">
+                        <p className="text-xs font-extrabold text-[#0F2744] truncate">
                           {liveActivity.word.en}
                         </p>
                         <p className="text-[11px] text-[#5A6577] truncate">
@@ -2519,7 +2519,7 @@ export function VirtualAssistant3D({
                           onSpeakWord(liveActivity.word!.en);
                           triggerEmoteAction('talk', { durationMs: 1400 });
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap shrink-0"
                       >
                         <Volume2 className="w-3 h-3" />
                         <span>Nghe từ</span>
@@ -2536,24 +2536,24 @@ export function VirtualAssistant3D({
                           }), nhận xét hoặc gợi ý nhanh giúp mình nhé!`
                         )
                       }
-                      className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#FFFDF8] border border-[#D8CEB4] hover:border-[#1769AA] rounded-lg transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-[#0369A1] bg-white border border-[#BFDBFE] hover:border-[#0EA5E9] rounded-lg transition-colors"
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                       <span>Hỏi {companion.companionName} mẹo chơi ngay</span>
                     </button>
                   )}
                 </div>
               ) : (
                 routeView === 'home' && (
-                  <div className="bg-[#F6EFE0] border border-[#E6DEC8] rounded-2xl p-2.5 space-y-2">
+                  <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#182945] truncate">
+                      <span className="text-xs font-bold text-[#0F2744] truncate">
                         {guidance.headline}
                       </span>
                       <button
                         type="button"
                         onClick={() => executeNavOrCare('next-quest')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap shrink-0"
                       >
                         <span>Đi học</span>
                         <ArrowRight className="w-3 h-3" />
@@ -2563,28 +2563,28 @@ export function VirtualAssistant3D({
                       <button
                         type="button"
                         onClick={() => executeNavOrCare('classroom')}
-                        className="px-2 py-1 text-[10px] font-semibold bg-[#FFFDF8] border border-[#E6DEC8] hover:border-[#1769AA] rounded-lg text-[#182945] whitespace-nowrap"
+                        className="px-2 py-1 text-[10px] font-bold bg-white border border-[#DCE7F5] hover:border-[#0EA5E9] rounded-lg text-[#0F2744] whitespace-nowrap"
                       >
                         Lớp học
                       </button>
                       <button
                         type="button"
                         onClick={() => executeNavOrCare('grammar')}
-                        className="px-2 py-1 text-[10px] font-semibold bg-[#FFFDF8] border border-[#E6DEC8] hover:border-[#158D64] rounded-lg text-[#158D64] whitespace-nowrap"
+                        className="px-2 py-1 text-[10px] font-bold bg-white border border-[#DCE7F5] hover:border-emerald-400 rounded-lg text-emerald-700 whitespace-nowrap"
                       >
                         Ngữ pháp
                       </button>
                       <button
                         type="button"
                         onClick={() => executeNavOrCare('minigame')}
-                        className="px-2 py-1 text-[10px] font-semibold bg-[#FFFDF8] border border-[#E6DEC8] hover:border-[#D97706] rounded-lg text-[#B45309] whitespace-nowrap"
+                        className="px-2 py-1 text-[10px] font-bold bg-white border border-[#DCE7F5] hover:border-amber-400 rounded-lg text-amber-700 whitespace-nowrap"
                       >
                         Mini Game
                       </button>
                       <button
                         type="button"
                         onClick={() => executeNavOrCare('part1')}
-                        className="px-2 py-1 text-[10px] font-semibold bg-[#FFFDF8] border border-[#E6DEC8] hover:border-[#6D28D9] rounded-lg text-[#6D28D9] whitespace-nowrap"
+                        className="px-2 py-1 text-[10px] font-bold bg-white border border-[#DCE7F5] hover:border-violet-400 rounded-lg text-violet-700 whitespace-nowrap"
                       >
                         Part 1
                       </button>
@@ -2608,12 +2608,12 @@ export function VirtualAssistant3D({
                     <div
                       className={`max-w-[90%] rounded-2xl px-3 py-2 ${
                         msg.sender === 'user'
-                          ? 'bg-[#1769AA] text-white'
-                          : 'bg-[#F5EFE2] text-[#182945] border border-[#E6DEC8]'
+                          ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white'
+                          : 'bg-[#F8FBFF] text-[#0F2744] border border-[#DCE7F5]'
                       }`}
                     >
                       {msg.emotionLabel && msg.sender === 'assistant' && (
-                        <span className="block text-[10px] font-bold text-[#D97706] mb-0.5">
+                        <span className="block text-[10px] font-bold text-amber-600 mb-0.5">
                           {companion.companionName} · {msg.emotionLabel}
                         </span>
                       )}
@@ -2624,7 +2624,7 @@ export function VirtualAssistant3D({
                             <button
                               type="button"
                               onClick={() => onSpeakWord(msg.englishPhrase!)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FFFDF8] border border-[#D8CEB4] text-[11px] font-semibold text-[#1769AA] hover:border-[#1769AA]"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-[#BFDBFE] text-[11px] font-bold text-[#0369A1] hover:bg-[#E0F2FE]"
                             >
                               <Volume2 className="w-3 h-3 shrink-0" />
                               <span>{msg.englishPhrase}</span>
@@ -2634,7 +2634,7 @@ export function VirtualAssistant3D({
                             <button
                               type="button"
                               onClick={() => executeNavOrCare(msg.navTarget!)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1769AA] hover:bg-[#12558B] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 text-white text-[11px] font-bold transition-all whitespace-nowrap"
                             >
                               <span>{msg.navLabel || 'Đi tới bài tập'}</span>
                               <ArrowRight className="w-3 h-3 shrink-0" />
@@ -2653,7 +2653,7 @@ export function VirtualAssistant3D({
               </div>
 
               {chatError && (
-                <p className="text-[11px] font-medium text-[#B91C1C] bg-[#FEE2E2] border border-[#FCA5A5] rounded-xl px-2.5 py-1.5">
+                <p className="text-[11px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
                   {chatError}
                 </p>
               )}
@@ -2666,7 +2666,7 @@ export function VirtualAssistant3D({
                     type="button"
                     disabled={chatBusy}
                     onClick={() => void sendMessageToAssistant(promptText)}
-                    className="px-2.5 py-1 text-[11px] font-medium bg-[#FFFDF8] border border-[#E6DEC8] hover:border-[#1769AA] hover:text-[#1769AA] rounded-lg transition-colors text-left"
+                    className="px-2.5 py-1 text-[11px] font-medium bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-lg transition-colors text-left"
                   >
                     {promptText}
                   </button>
@@ -2687,8 +2687,8 @@ export function VirtualAssistant3D({
                   title={listeningMic ? 'Đang nghe giọng nói...' : 'Nói chuyện bằng micro'}
                   className={`p-2 rounded-xl border transition-colors shrink-0 ${
                     listeningMic
-                      ? 'bg-[#DC2626] border-[#DC2626] text-white'
-                      : 'bg-[#F5EFE2] border-[#E6DEC8] text-[#182945] hover:border-[#1769AA]'
+                      ? 'bg-rose-600 border-rose-600 text-white'
+                      : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#0369A1] hover:bg-[#DBEAFE]'
                   }`}
                 >
                   {listeningMic ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -2703,13 +2703,13 @@ export function VirtualAssistant3D({
                       ? 'Đang nghe cậu nói...'
                       : `Nhắn cho ${companion.companionName}...`
                   }
-                  className="flex-1 min-w-0 px-3 py-2 text-xs bg-[#FFFDF8] border border-[#D8CEB4] rounded-xl focus:border-[#1769AA] outline-none"
+                  className="flex-1 min-w-0 px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                 />
                 <button
                   type="submit"
                   disabled={chatBusy || !draftMessage.trim()}
                   title="Gửi tin nhắn"
-                  className="p-2 rounded-xl bg-[#1769AA] hover:bg-[#12558B] text-white transition-colors disabled:opacity-50 shrink-0"
+                  className="p-2 rounded-xl bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 text-white transition-all disabled:opacity-50 shrink-0"
                 >
                   <Send className="w-4 h-4" />
                 </button>
@@ -2721,7 +2721,7 @@ export function VirtualAssistant3D({
             <button
               type="button"
               onClick={onGoHome}
-              className="text-[11px] font-semibold text-[#1769AA] hover:underline self-start"
+              className="text-[11px] font-bold text-[#0284C7] hover:underline self-start"
             >
               Về trang chủ
             </button>
@@ -2735,14 +2735,14 @@ export function VirtualAssistant3D({
         {!minimized && expanded && renderDrawerContent()}
 
         {!minimized && !expanded && proactivePrompt && (
-          <div className="w-64 bg-[#FFFDF8] border border-[#D8CEB4] rounded-2xl p-3 text-xs text-[#182945] shadow-lg atelier-card-enter">
+          <div className="w-64 bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-2xl p-3 text-xs text-[#0F2744] shadow-lg atelier-card-enter">
             <div className="flex items-start justify-between gap-2">
               <p className="font-medium leading-snug">{proactivePrompt.text}</p>
               <button
                 type="button"
                 onClick={() => setProactivePrompt(null)}
                 aria-label="Đóng gợi ý"
-                className="text-[#94A3B8] hover:text-[#182945] shrink-0"
+                className="text-[#94A3B8] hover:text-[#0F2744] shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -2753,7 +2753,7 @@ export function VirtualAssistant3D({
                   <button
                     type="button"
                     onClick={() => executeNavOrCare(proactivePrompt.primary!.action)}
-                    className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
+                    className="px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
                   >
                     {proactivePrompt.primary.label}
                   </button>
@@ -2762,7 +2762,7 @@ export function VirtualAssistant3D({
                   <button
                     type="button"
                     onClick={() => executeNavOrCare(proactivePrompt.secondary!.action)}
-                    className="px-2.5 py-1 text-[11px] font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-lg transition-colors whitespace-nowrap"
+                    className="px-2.5 py-1 text-[11px] font-bold text-[#0F2744] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-lg transition-colors whitespace-nowrap"
                   >
                     {proactivePrompt.secondary.label}
                   </button>
@@ -2784,17 +2784,17 @@ export function VirtualAssistant3D({
                 durationMs: 2600,
               });
             }}
-            className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border shadow-md transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border-2 shadow-md transition-colors whitespace-nowrap shrink-0 ${
               isSulky
-                ? 'bg-[#FEE2E2] border-[#FCA5A5] text-[#B91C1C] hover:bg-[#FECACA]'
-                : 'bg-[#FFFDF8] border-[#D8CEB4] hover:border-[#1769AA] text-[#182945]'
+                ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                : 'bg-white border-[#BFDBFE] hover:border-[#0EA5E9] text-[#0F2744]'
             }`}
             title={`Mở ${companion.companionName}`}
           >
             {isSulky ? (
               <Smile className="w-4 h-4 shrink-0" />
             ) : (
-              <MessageCircle className="w-4 h-4 text-[#1769AA] shrink-0" />
+              <MessageCircle className="w-4 h-4 text-[#0284C7] shrink-0" />
             )}
             <span className="text-xs font-bold">
               {isSulky ? `${companion.companionName} đang dỗi` : `Hỏi ${companion.companionName}`}
@@ -2820,14 +2820,14 @@ export function VirtualAssistant3D({
       {/* Floating Compact Speech Toast / Proactive Prompt above 3D Character when Dialog is closed */}
       {!expanded && !isWalkingHome && (floatingLine || proactivePrompt) && (
         <div
-          className={`absolute bottom-[calc(100%+2px)] w-64 bg-[#FFFDF8] border border-[#D8CEB4] rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[#182945] shadow-md pointer-events-auto atelier-card-enter ${
+          className={`absolute bottom-[calc(100%+2px)] w-64 bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[#0F2744] shadow-md pointer-events-auto atelier-card-enter ${
             isOnRightHalf ? 'right-0' : 'left-0'
           }`}
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               {!proactivePrompt && liveActivity && (
-                <p className="text-[10px] font-bold text-[#1769AA] truncate mb-0.5 tabular-nums">
+                <p className="text-[10px] font-bold text-[#0284C7] truncate mb-0.5 tabular-nums">
                   {liveActivity.title}
                   {liveActivity.progressLabel ? ` · ${liveActivity.progressLabel}` : ''}
                 </p>
@@ -2841,7 +2841,7 @@ export function VirtualAssistant3D({
                 type="button"
                 onClick={() => setProactivePrompt(null)}
                 aria-label="Đóng gợi ý"
-                className="text-[#94A3B8] hover:text-[#182945] shrink-0"
+                className="text-[#94A3B8] hover:text-[#0F2744] shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -2853,7 +2853,7 @@ export function VirtualAssistant3D({
                 <button
                   type="button"
                   onClick={() => executeNavOrCare(proactivePrompt.primary!.action)}
-                  className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
+                  className="px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
                 >
                   {proactivePrompt.primary.label}
                 </button>
@@ -2862,7 +2862,7 @@ export function VirtualAssistant3D({
                 <button
                   type="button"
                   onClick={() => executeNavOrCare(proactivePrompt.secondary!.action)}
-                  className="px-2.5 py-1 text-[11px] font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-lg transition-colors whitespace-nowrap"
+                  className="px-2.5 py-1 text-[11px] font-bold text-[#0F2744] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-lg transition-colors whitespace-nowrap"
                 >
                   {proactivePrompt.secondary.label}
                 </button>
@@ -2873,7 +2873,7 @@ export function VirtualAssistant3D({
               <button
                 type="button"
                 onClick={handleSootheOrPet}
-                className="mt-1.5 text-[11px] font-bold text-[#158D64] hover:underline"
+                className="mt-1.5 text-[11px] font-bold text-[#059669] hover:underline"
               >
                 {pats > 0
                   ? `Nhấn để dỗ ${companion.companionName} hết giận →`
@@ -2910,14 +2910,14 @@ export function VirtualAssistant3D({
             onClick={handleCharacterClick}
             className={`absolute -bottom-1 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-bold shadow-xs transition-colors whitespace-nowrap ${
               isSulky
-                ? 'bg-[#FEE2E2] border-[#FCA5A5] text-[#B91C1C]'
-                : 'bg-[#FFFDF8] border-[#D8CEB4] text-[#182945] hover:border-[#1769AA] hover:text-[#1769AA]'
+                ? 'bg-rose-50 border-rose-200 text-rose-700'
+                : 'bg-white border-[#BFDBFE] text-[#0F2744] hover:border-[#0EA5E9] hover:text-[#0284C7]'
             }`}
           >
             {isSulky ? (
               <Smile className="w-3 h-3" />
             ) : (
-              <MessageCircle className="w-3 h-3 text-[#1769AA]" />
+              <MessageCircle className="w-3 h-3 text-[#0284C7]" />
             )}
             <span>{isSulky ? 'Đang dỗi...' : 'Chăm & Hỏi'}</span>
           </button>

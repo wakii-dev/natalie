@@ -89,15 +89,15 @@ export function ReviewPart2Practice({
           className={`${widthClass} border-b bg-transparent px-1.5 py-0.5 text-[15px] font-medium focus:outline-none transition-colors ${
             checked
               ? isCorrect
-                ? 'border-[#158D64] text-[#0F694A] bg-[#E7F7EF]/60'
+                ? 'border-[#059669] text-[#047857] bg-[#ECFDF5]'
                 : 'border-[#D44D68] text-[#9F1D3B] bg-[#FDECF0]/60'
-              : 'border-[#94A3B8] text-[#182945] focus:border-[#1769AA] focus:bg-[#EEF6FD]/50'
+              : 'border-[#94A3B8] text-[#0F2744] focus:border-[#0EA5E9] focus:bg-[#EFF6FF]'
           }`}
         />
         {checked && (
           <span
             className={`inline-flex items-center gap-0.5 text-xs font-sans font-semibold ${
-              isCorrect ? 'text-[#158D64]' : 'text-[#D44D68]'
+              isCorrect ? 'text-[#059669]' : 'text-[#D44D68]'
             }`}
           >
             {isCorrect ? (
@@ -111,7 +111,7 @@ export function ReviewPart2Practice({
           </span>
         )}
         {!checked && showAnswerKey && (
-          <span className="text-xs font-sans font-semibold text-[#1769AA]">
+          <span className="text-xs font-sans font-semibold text-[#0284C7]">
             ({expected})
           </span>
         )}
@@ -123,20 +123,20 @@ export function ReviewPart2Practice({
     <section aria-labelledby="part2-heading" className="space-y-8">
       <div
         className={`border-b pb-2.5 ${
-          printPreview ? 'border-slate-300' : 'border-[#E6DEC8]'
+          printPreview ? 'border-slate-300' : 'border-[#DCE7F5]'
         }`}
       >
         <h2
           id="part2-heading"
           className={`font-worksheet text-lg font-bold tracking-wide uppercase ${
-            printPreview ? 'text-blue-800' : 'text-[#1769AA]'
+            printPreview ? 'text-blue-800' : 'text-[#0284C7]'
           }`}
         >
           PART 2. VOCABULARY PRACTICE
         </h2>
         <p
           className={`font-worksheet italic text-sm mt-0.5 ${
-            printPreview ? 'text-slate-600' : 'text-[#475569]'
+            printPreview ? 'text-slate-600' : 'text-[#5A6577]'
           }`}
         >
           {classLevel === 'A'
@@ -148,17 +148,17 @@ export function ReviewPart2Practice({
       {/* SECTION A: IRREGULAR & PAST VERBS */}
       <div className="space-y-3 print-avoid-break">
         <div>
-          <h3 className="font-worksheet text-[15px] font-bold text-[#182945]">
+          <h3 className="font-worksheet text-[15px] font-bold text-[#0F2744]">
             Exercise A. Write the Past Simple (V2) form of each verb.
           </h3>
-          <p className="font-worksheet italic text-[13px] text-[#475569]">
+          <p className="font-worksheet italic text-[13px] text-[#5A6577]">
             Viết dạng quá khứ (V2) của các động từ sau.
           </p>
         </div>
 
         <div
           className={`grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 border-t pt-2 ${
-            printPreview ? 'border-slate-200' : 'border-[#E6DEC8]'
+            printPreview ? 'border-slate-200' : 'border-[#DCE7F5]'
           }`}
         >
           {verbs.map((item, idx) => {
@@ -169,14 +169,14 @@ export function ReviewPart2Practice({
               <div
                 key={item.id}
                 className={`flex flex-wrap items-baseline justify-between gap-2 py-1.5 border-b font-worksheet text-[15px] ${
-                  printPreview ? 'border-slate-100' : 'border-[#EAE2CF]'
+                  printPreview ? 'border-slate-100' : 'border-[#DCE7F5]'
                 }`}
               >
                 <div className="flex items-baseline gap-2 flex-wrap">
                   <span className="font-mono tabular-nums text-xs font-semibold text-[#64748B]">
                     {num}.
                   </span>
-                  <span className="font-semibold text-[#182945]">{item.v1}</span>
+                  <span className="font-semibold text-[#0F2744]">{item.v1}</span>
                   <span className="text-[#94A3B8]">→</span>
                   {renderBlankInput(inputId, item.v2, extraAccept, 'w-28')}
                   <span className="text-xs font-sans text-[#64748B]">({item.vi})</span>
@@ -195,17 +195,17 @@ export function ReviewPart2Practice({
       {/* SECTION B: SYNONYMS & ANTONYMS */}
       <div className="space-y-3 print-avoid-break">
         <div>
-          <h3 className="font-worksheet text-[15px] font-bold text-[#182945]">
+          <h3 className="font-worksheet text-[15px] font-bold text-[#0F2744]">
             Exercise B. Complete the Synonym (~ / =) or Antonym (&gt;&lt;) pairs.
           </h3>
-          <p className="font-worksheet italic text-[13px] text-[#475569]">
+          <p className="font-worksheet italic text-[13px] text-[#5A6577]">
             Điền từ đồng nghĩa (~ / =) hoặc trái nghĩa (&gt;&lt;) dựa vào hai chữ cái gợi ý.
           </p>
         </div>
 
         <div
           className={`grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 border-t pt-2 ${
-            printPreview ? 'border-slate-200' : 'border-[#E6DEC8]'
+            printPreview ? 'border-slate-200' : 'border-[#DCE7F5]'
           }`}
         >
           {pairs.map((item, idx) => {
@@ -226,17 +226,17 @@ export function ReviewPart2Practice({
               <div
                 key={item.id}
                 className={`flex flex-wrap items-baseline justify-between gap-2 py-1.5 border-b font-worksheet text-[15px] ${
-                  printPreview ? 'border-slate-100' : 'border-[#EAE2CF]'
+                  printPreview ? 'border-slate-100' : 'border-[#DCE7F5]'
                 }`}
               >
                 <div className="flex items-baseline gap-1.5 flex-wrap">
                   <span className="font-mono tabular-nums text-xs font-semibold text-[#64748B]">
                     {num}.
                   </span>
-                  <span className="font-semibold text-[#182945]">{item.left}</span>
+                  <span className="font-semibold text-[#0F2744]">{item.left}</span>
                   <span
                     className={`font-mono tabular-nums text-xs font-bold px-1 ${
-                      item.relation === '><' ? 'text-[#D44D68]' : 'text-[#1769AA]'
+                      item.relation === '><' ? 'text-[#D44D68]' : 'text-[#0284C7]'
                     }`}
                     title={item.relationLabel}
                   >
@@ -270,9 +270,9 @@ export function ReviewPart2Practice({
                           className={`w-28 border-b bg-transparent px-1 py-0.5 text-[15px] font-medium focus:outline-none transition-colors ${
                             checked
                               ? isCorrect
-                                ? 'border-[#158D64] text-[#0F694A] bg-[#E7F7EF]/60'
+                                ? 'border-[#059669] text-[#047857] bg-[#ECFDF5]'
                                 : 'border-[#D44D68] text-[#9F1D3B] bg-[#FDECF0]/60'
-                              : 'border-[#D44D68]/70 text-[#182945] focus:border-[#1769AA] focus:bg-[#EEF6FD]/50'
+                              : 'border-[#D44D68]/70 text-[#0F2744] focus:border-[#0EA5E9] focus:bg-[#EFF6FF]'
                           }`}
                         />
                       </span>
@@ -280,7 +280,7 @@ export function ReviewPart2Practice({
                       {checked && (
                         <span
                           className={`inline-flex items-center gap-0.5 text-xs font-sans font-semibold ${
-                            isCorrect ? 'text-[#158D64]' : 'text-[#D44D68]'
+                            isCorrect ? 'text-[#059669]' : 'text-[#D44D68]'
                           }`}
                         >
                           {isCorrect ? (
@@ -295,7 +295,7 @@ export function ReviewPart2Practice({
                       )}
 
                       {!checked && showAnswerKey && (
-                        <span className="text-xs font-sans font-semibold text-[#1769AA]">
+                        <span className="text-xs font-sans font-semibold text-[#0284C7]">
                           ({item.answer})
                         </span>
                       )}
@@ -313,22 +313,22 @@ export function ReviewPart2Practice({
       {/* SECTION C: FILL IN THE BLANKS WITH WORD BANK */}
       <div className="space-y-3">
         <div>
-          <h3 className="font-worksheet text-[15px] font-bold text-[#182945]">
+          <h3 className="font-worksheet text-[15px] font-bold text-[#0F2744]">
             Exercise C. Fill in each blank with a suitable word from the Word Bank.
           </h3>
-          <p className="font-worksheet italic text-[13px] text-[#475569]">
+          <p className="font-worksheet italic text-[13px] text-[#5A6577]">
             Chọn từ thích hợp trong khung để hoàn thành các câu sau (có thể bấm vào từ trong khung để điền nhanh).
           </p>
         </div>
 
         <div
-          className={`border rounded-xl px-4 py-3 print-avoid-break ${
+          className={`border rounded-2xl px-4 py-3 print-avoid-break ${
             printPreview
               ? 'border-slate-300 bg-slate-50/70'
-              : 'border-[#E6DEC8] bg-[#FBF8F1]'
+              : 'border-[#BFDBFE] bg-[#F8FBFF]'
           }`}
         >
-          <div className="text-xs font-semibold uppercase tracking-wider text-[#64748B] mb-2">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#64748B] mb-2">
             Word Bank
           </div>
           {printPreview ? (
@@ -347,7 +347,7 @@ export function ReviewPart2Practice({
                   key={w}
                   type="button"
                   onClick={() => handleWordBankClick(w)}
-                  className="px-2.5 py-1 text-xs sm:text-[13px] font-semibold text-[#182945] bg-[#FFFDF8] border border-[#D8CEB8] hover:border-[#1769AA] hover:text-[#1769AA] rounded-lg transition-colors"
+                  className="px-2.5 py-1 text-xs sm:text-[13px] font-bold text-[#0F2744] bg-white border border-[#BFDBFE] hover:border-[#0EA5E9] hover:text-[#0369A1] hover:bg-[#E0F2FE] rounded-lg transition-colors"
                 >
                   {w}
                 </button>
@@ -365,7 +365,7 @@ export function ReviewPart2Practice({
               <div
                 key={item.id}
                 className={`print-avoid-break py-2 border-b font-worksheet text-[15px] leading-relaxed ${
-                  printPreview ? 'border-slate-100' : 'border-[#EAE2CF]'
+                  printPreview ? 'border-slate-100' : 'border-[#DCE7F5]'
                 }`}
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -404,10 +404,10 @@ export function ReviewPart2Practice({
       {/* SECTION D: MULTIPLE CHOICE */}
       <div className="space-y-3">
         <div>
-          <h3 className="font-worksheet text-[15px] font-bold text-[#182945]">
+          <h3 className="font-worksheet text-[15px] font-bold text-[#0F2744]">
             Exercise D. Choose the best option (A, B, C, or D).
           </h3>
-          <p className="font-worksheet italic text-[13px] text-[#475569]">
+          <p className="font-worksheet italic text-[13px] text-[#5A6577]">
             Chọn đáp án đúng nhất để phân biệt nghĩa và cách dùng từ.
           </p>
         </div>
@@ -424,11 +424,11 @@ export function ReviewPart2Practice({
               <div
                 key={item.id}
                 className={`print-avoid-break border rounded-2xl p-4 space-y-2.5 ${
-                  printPreview ? 'border-slate-200 bg-white' : 'border-[#E6DEC8] bg-[#FBF8F1]'
+                  printPreview ? 'border-slate-200 bg-white' : 'border-[#DCE7F5] bg-[#F8FBFF]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <p className="font-worksheet text-[15px] font-medium text-[#182945] leading-snug">
+                  <p className="font-worksheet text-[15px] font-medium text-[#0F2744] leading-snug">
                     <span className="font-mono tabular-nums text-xs font-semibold text-[#64748B] mr-1.5">
                       {num}.
                     </span>
@@ -465,13 +465,13 @@ export function ReviewPart2Practice({
                     }
 
                     let btnStyle =
-                      'bg-[#FFFDF8] border-[#E6DEC8] text-[#334155] hover:border-[#1769AA]/45';
+                      'bg-white border-[#DCE7F5] text-[#334155] hover:border-[#0EA5E9] hover:bg-[#EFF6FF]/60';
                     if (isSelected && !checked) {
                       btnStyle =
-                        'border-[#1769AA] bg-[#E8F3FC] text-[#0E4C80] font-semibold';
+                        'border-[#0EA5E9] bg-[#EFF6FF] text-[#0369A1] font-bold';
                     } else if (checked && isRightOpt) {
                       btnStyle =
-                        'border-[#158D64] bg-[#E7F7EF] text-[#0F694A] font-semibold';
+                        'border-[#6EE7B7] bg-[#ECFDF5] text-[#047857] font-bold';
                     } else if (checked && isSelected && !isRightOpt) {
                       btnStyle = 'border-[#D44D68] bg-[#FDECF0] text-[#9F1D3B]';
                     }
@@ -496,12 +496,12 @@ export function ReviewPart2Practice({
                   <div className="pl-3 pt-1 text-xs font-sans flex items-start gap-1.5">
                     {checked ? (
                       isCorrect ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[#158D64] shrink-0 mt-0.5" />
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#059669] shrink-0 mt-0.5" />
                       ) : (
                         <XCircle className="w-3.5 h-3.5 text-[#D44D68] shrink-0 mt-0.5" />
                       )
                     ) : null}
-                    <span className={checked && !isCorrect ? 'text-[#9F1D3B]' : 'text-[#475569]'}>
+                    <span className={checked && !isCorrect ? 'text-[#9F1D3B]' : 'text-[#5A6577]'}>
                       {checked && !isCorrect ? `Đáp án: ${item.answer} · ` : ''}
                       {item.explanation}
                     </span>
@@ -516,10 +516,10 @@ export function ReviewPart2Practice({
       {/* SECTION E: SENTENCE TRANSLATION */}
       <div className="space-y-3 print-break-before">
         <div>
-          <h3 className="font-worksheet text-[15px] font-bold text-[#182945]">
+          <h3 className="font-worksheet text-[15px] font-bold text-[#0F2744]">
             Exercise E. Translate these sentences into English.
           </h3>
-          <p className="font-worksheet italic text-[13px] text-[#475569]">
+          <p className="font-worksheet italic text-[13px] text-[#5A6577]">
             Dịch các câu sau sang tiếng Anh.
           </p>
         </div>
@@ -537,7 +537,7 @@ export function ReviewPart2Practice({
               <div
                 key={item.id}
                 className={`print-avoid-break py-2 border-b space-y-1.5 font-worksheet text-[15px] ${
-                  printPreview ? 'border-slate-100' : 'border-[#EAE2CF]'
+                  printPreview ? 'border-slate-100' : 'border-[#DCE7F5]'
                 }`}
               >
                 <div className="flex items-baseline justify-between gap-2">
@@ -545,7 +545,7 @@ export function ReviewPart2Practice({
                     <span className="font-mono tabular-nums text-xs font-semibold text-[#64748B] mr-1.5">
                       {num}.
                     </span>
-                    <span className="text-[#182945] font-medium">{item.vi}</span>
+                    <span className="text-[#0F2744] font-medium">{item.vi}</span>
                     {item.starter && (
                       <span className="text-[#64748B] italic text-sm ml-2">({item.starter})</span>
                     )}
@@ -576,15 +576,15 @@ export function ReviewPart2Practice({
                       className={`w-full border-b bg-transparent px-1.5 py-1 text-[15px] focus:outline-none transition-colors ${
                         checked
                           ? isCorrect
-                            ? 'border-[#158D64] text-[#0F694A] bg-[#E7F7EF]/60'
+                            ? 'border-[#059669] text-[#047857] bg-[#ECFDF5]'
                             : 'border-[#D44D68] text-[#9F1D3B] bg-[#FDECF0]/60'
-                          : 'border-[#94A3B8] text-[#182945] focus:border-[#1769AA] focus:bg-[#EEF6FD]/50'
+                          : 'border-[#94A3B8] text-[#0F2744] focus:border-[#0EA5E9] focus:bg-[#EFF6FF]'
                       }`}
                     />
                     {checked && (
                       <div
                         className={`flex items-center gap-1.5 text-xs font-sans font-semibold ${
-                          isCorrect ? 'text-[#158D64]' : 'text-[#D44D68]'
+                          isCorrect ? 'text-[#059669]' : 'text-[#D44D68]'
                         }`}
                       >
                         {isCorrect ? (
@@ -601,7 +601,7 @@ export function ReviewPart2Practice({
                       </div>
                     )}
                     {!checked && showAnswerKey && (
-                      <div className="text-xs font-sans font-semibold text-[#1769AA]">
+                      <div className="text-xs font-sans font-semibold text-[#0284C7]">
                         Đáp án: {item.answer}
                       </div>
                     )}

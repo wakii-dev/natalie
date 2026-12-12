@@ -261,8 +261,8 @@ export function TypingQuiz({
 
   if (items.length === 0) {
     return (
-      <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
-        <h2 className="font-display text-xl font-bold text-[#182945]">Bộ từ vựng đang trống</h2>
+      <div className="bg-white border-2 border-[#BFDBFE] rounded-3xl p-8 text-center shadow-sm">
+        <h2 className="font-display text-xl font-extrabold text-[#0F2744]">Bộ từ vựng đang trống</h2>
         <p className="mt-2 text-sm text-[#5A6577]">
           Hãy chọn một bộ từ khác hoặc tạo bộ từ mới để bắt đầu luyện tập.
         </p>
@@ -275,30 +275,30 @@ export function TypingQuiz({
     const accuracy = Math.round((score / items.length) * 100);
 
     return (
-      <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-6 sm:p-10">
+      <section className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-6 sm:p-10 shadow-sm">
         <div className="max-w-lg mx-auto text-center">
-          <p className="text-sm font-semibold text-[#1769AA]">{deckTitle}</p>
-          <h1 className="mt-2 font-display text-3xl font-extrabold text-[#182945]">
+          <p className="text-sm font-bold text-[#0284C7]">{deckTitle}</p>
+          <h1 className="mt-2 font-display text-3xl font-extrabold text-[#0F2744]">
             Hoàn thành lượt luyện tập
           </h1>
           <p className="mt-2 text-[#5A6577]">
             Bạn đã hoàn thành toàn bộ danh sách từ vựng trong chế độ gõ từ.
           </p>
 
-          <div className="mt-8 grid grid-cols-3 gap-4 border-y border-[#E6DEC8] py-6">
+          <div className="mt-8 grid grid-cols-3 gap-4 border-y border-[#DCE7F5] py-6">
             <div>
               <p className="text-xs font-medium text-[#5A6577]">Điểm số</p>
-              <p className="mt-1 text-2xl font-bold text-[#182945] tabular-nums">
+              <p className="mt-1 text-2xl font-extrabold text-[#0F2744] tabular-nums">
                 {score}/{items.length}
               </p>
             </div>
             <div>
               <p className="text-xs font-medium text-[#5A6577]">Độ chính xác</p>
-              <p className="mt-1 text-2xl font-bold text-[#1769AA] tabular-nums">{accuracy}%</p>
+              <p className="mt-1 text-2xl font-extrabold text-[#0284C7] tabular-nums">{accuracy}%</p>
             </div>
             <div>
               <p className="text-xs font-medium text-[#5A6577]">Cần ôn lại</p>
-              <p className="mt-1 text-2xl font-bold text-[#182945] tabular-nums">
+              <p className="mt-1 text-2xl font-extrabold text-[#0F2744] tabular-nums">
                 {missedItems.length}
               </p>
             </div>
@@ -309,7 +309,7 @@ export function TypingQuiz({
               <button
                 type="button"
                 onClick={() => onRetryMissed(missedItems)}
-                className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] rounded-xl hover:bg-[#12558B] transition-colors whitespace-nowrap shrink-0"
+                className="px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0"
               >
                 Ôn lại {missedItems.length} từ chưa đúng
               </button>
@@ -317,9 +317,9 @@ export function TypingQuiz({
             <button
               type="button"
               onClick={onRestart}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#182945] bg-[#F5EFE2] rounded-xl hover:bg-[#EDE4D2] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-[#0F2744] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-4 h-4 text-[#0284C7]" />
               Làm lại toàn bộ
             </button>
           </div>
@@ -332,7 +332,7 @@ export function TypingQuiz({
   const progressPercent = Math.round(((currentIndex + 1) / items.length) * 100);
 
   return (
-    <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-8">
+    <section className="bg-white border-2 border-[#BFDBFE] rounded-3xl p-4 sm:p-8 shadow-sm">
       <div className="flex items-center justify-between gap-2.5 sm:gap-4">
         <div className="text-xs sm:text-sm text-[#5A6577] flex flex-wrap items-center gap-2">
           <span className="font-semibold text-[#182945] tabular-nums">
@@ -364,10 +364,10 @@ export function TypingQuiz({
               }}
               aria-pressed={showTwoLetterPrefix}
               title="Hiện sẵn 2 chữ cái đầu như bài chính tả trên lớp"
-              className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
+              className={`px-3 py-1.5 text-xs font-bold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
                 showTwoLetterPrefix
-                  ? 'bg-[#FDECF0] border-[#D44D68]/45 text-[#9F1D3B]'
-                  : 'bg-[#FFFDF8] border-[#E6DEC8] text-[#475569] hover:text-[#182945]'
+                  ? 'bg-amber-50 border-amber-300 text-amber-800'
+                  : 'bg-white border-[#DCE7F5] text-[#475569] hover:border-[#7DD3FC] hover:text-[#0369A1]'
               }`}
             >
               Gợi ý 2 chữ đầu
@@ -384,24 +384,24 @@ export function TypingQuiz({
               if (currentItem) speakEnglish(currentItem.en);
             }}
             title="Nghe phát âm tiếng Anh"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap shrink-0"
           >
-            <Volume2 className="w-4 h-4 text-[#1769AA]" />
+            <Volume2 className="w-4 h-4 text-[#0284C7]" />
             Nghe phát âm
           </button>
         </div>
       </div>
 
-      <div className="mt-3 w-full h-1.5 bg-[#EDE4D2] rounded-full overflow-hidden">
+      <div className="mt-3 w-full h-2 bg-[#E2E8F0] rounded-full overflow-hidden">
         <div
-          className="h-full bg-[#1769AA] transition-all duration-200"
+          className="h-full bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] rounded-full transition-all duration-200"
           style={{ width: `${progressPercent}%` }}
         />
       </div>
 
       {dictationMode ? (
         <div className="mt-5 mb-5 sm:mt-8 sm:mb-6 text-center">
-          <p className="text-xs font-medium text-slate-500">
+          <p className="text-xs font-medium text-[#5A6577]">
             Nghe phát âm và gõ lại chính xác từ tiếng Anh
           </p>
           <div className="mt-3.5 sm:mt-4 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-2 sm:gap-3">
@@ -414,7 +414,7 @@ export function TypingQuiz({
                 }
                 if (currentItem) speakEnglish(currentItem.en, 0.95);
               }}
-              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0"
+              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0"
             >
               <Volume2 className="w-5 h-5" />
               Nghe chuẩn (1.0x)
@@ -428,9 +428,9 @@ export function TypingQuiz({
                 }
                 if (currentItem) speakEnglish(currentItem.en, 0.68);
               }}
-              className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
-              <Volume2 className="w-4 h-4 text-[#1769AA] shrink-0" />
+              <Volume2 className="w-4 h-4 text-[#0284C7] shrink-0" />
               Nghe chậm (0.7x)
             </button>
             <button
@@ -442,7 +442,7 @@ export function TypingQuiz({
                 }
                 setShowMeaning((prev) => !prev);
               }}
-              className="inline-flex items-center justify-center px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
               {showMeaning ? 'Ẩn nghĩa' : 'Xem nghĩa gợi ý'}
             </button>
@@ -454,10 +454,10 @@ export function TypingQuiz({
                   src={currentItem.image}
                   alt={currentItem.vi}
                   referrerPolicy="no-referrer"
-                  className="w-24 h-24 sm:w-28 sm:h-28 object-contain rounded-xl border border-slate-200 bg-white p-1.5"
+                  className="w-24 h-24 sm:w-28 sm:h-28 object-contain rounded-2xl border border-[#DCE7F5] bg-[#F8FBFF] p-1.5"
                 />
               )}
-              <p className="text-sm sm:text-base font-semibold text-slate-800">
+              <p className="text-sm sm:text-base font-bold text-[#0F2744]">
                 Nghĩa: {currentItem.vi}
               </p>
             </div>
@@ -469,17 +469,17 @@ export function TypingQuiz({
             <img
               src={currentItem.image}
               alt={currentItem.vi}
-              className="w-28 h-28 sm:w-36 sm:h-36 object-contain rounded-xl border border-slate-200 bg-white p-1.5 mx-auto mb-3.5"
+              className="w-28 h-28 sm:w-36 sm:h-36 object-contain rounded-2xl border border-[#DCE7F5] bg-[#F8FBFF] p-1.5 mx-auto mb-3.5"
             />
           )}
           <p className="text-xs font-medium text-[#5A6577]">
             {direction === 'vi-to-en' ? 'Nghĩa tiếng Việt' : 'Từ / Cụm từ tiếng Anh'}
           </p>
-          <h1 className="mt-2 font-display text-2xl sm:text-4xl font-extrabold text-[#182945] tracking-tight [text-wrap:balance]">
+          <h1 className="mt-2 font-display text-2xl sm:text-4xl font-extrabold text-[#0F2744] tracking-tight [text-wrap:balance]">
             {promptText}
           </h1>
           {direction === 'en-to-vi' && currentItem?.ipa && (
-            <p className="mt-2 text-sm font-mono text-[#5A6577]">{currentItem.ipa}</p>
+            <p className="mt-2 text-sm font-mono text-[#0284C7]">{currentItem.ipa}</p>
           )}
         </div>
       )}
@@ -487,7 +487,7 @@ export function TypingQuiz({
       {maskedHint && (
         <div className="mb-5 text-center">
           <span className="text-xs text-[#5A6577] mr-2">Gợi ý:</span>
-          <span className="font-mono text-base font-semibold tracking-widest text-[#1769AA]">
+          <span className="font-mono text-base font-bold tracking-widest text-[#0284C7]">
             {maskedHint}
           </span>
         </div>
@@ -504,8 +504,8 @@ export function TypingQuiz({
           {effectiveDirection === 'vi-to-en' ? 'Gõ từ tiếng Anh' : 'Gõ nghĩa tiếng Việt'}
         </label>
         {showTwoLetterPrefix && effectiveDirection === 'vi-to-en' && currentItem ? (
-          <div className="flex items-center gap-2 bg-[#FBF8F1] border border-[#D8CEB4] rounded-xl px-3.5 py-2 focus-within:bg-[#FFFDF8] focus-within:border-[#1769AA] focus-within:ring-2 focus-within:ring-[#1769AA]/20 transition-colors">
-            <span className="px-2.5 py-1 rounded-lg bg-[#FDECF0] text-[#D44D68] font-mono text-base sm:text-lg font-bold select-none shrink-0">
+          <div className="flex items-center gap-2 bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl px-3.5 py-2 focus-within:bg-white focus-within:border-[#0EA5E9] focus-within:ring-2 focus-within:ring-[#0EA5E9]/20 transition-colors">
+            <span className="px-2.5 py-1 rounded-lg bg-[#E0F2FE] text-[#0369A1] border border-[#7DD3FC] font-mono text-base sm:text-lg font-bold select-none shrink-0">
               {deriveTwoLetterPrefix(currentItem.en).prefix}
             </span>
             <input
@@ -519,7 +519,7 @@ export function TypingQuiz({
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
-              className="flex-1 min-w-0 py-1.5 text-base sm:text-lg font-medium text-[#182945] bg-transparent outline-none"
+              className="flex-1 min-w-0 py-1.5 text-base sm:text-lg font-medium text-[#0F2744] bg-transparent outline-none"
             />
           </div>
         ) : (
@@ -540,7 +540,7 @@ export function TypingQuiz({
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
-            className="w-full px-3.5 sm:px-4 py-3 sm:py-3.5 text-base sm:text-lg text-center font-medium text-[#182945] bg-[#FBF8F1] border border-[#D8CEB4] rounded-xl focus:bg-[#FFFDF8] focus:border-[#1769AA] focus:ring-2 focus:ring-[#1769AA]/20 outline-none transition-colors"
+            className="w-full px-3.5 sm:px-4 py-3 sm:py-3.5 text-base sm:text-lg text-center font-medium text-[#0F2744] bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none transition-colors"
           />
         )}
 
@@ -548,7 +548,7 @@ export function TypingQuiz({
           <button
             type="submit"
             disabled={isLocked}
-            className="col-span-2 sm:col-span-1 px-6 py-3 sm:py-2.5 text-sm font-semibold text-white bg-[#1769AA] rounded-xl hover:bg-[#12558B] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            className="col-span-2 sm:col-span-1 px-6 py-3 sm:py-2.5 text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs disabled:opacity-50 transition-all whitespace-nowrap shrink-0"
           >
             Kiểm tra
           </button>
@@ -557,9 +557,9 @@ export function TypingQuiz({
             type="button"
             disabled={isLocked}
             onClick={handleHint}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-[#182945] bg-[#F5EFE2] rounded-xl hover:bg-[#EDE4D2] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
           >
-            <HelpCircle className="w-4 h-4" />
+            <HelpCircle className="w-4 h-4 text-[#0284C7]" />
             Gợi ý
           </button>
 
@@ -567,7 +567,7 @@ export function TypingQuiz({
             type="button"
             disabled={isLocked}
             onClick={handleSkip}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-[#182945] bg-[#F5EFE2] rounded-xl hover:bg-[#EDE4D2] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
           >
             <SkipForward className="w-4 h-4" />
             Bỏ qua

@@ -530,18 +530,18 @@ export function TeacherGrammarPanel({
 
   if (!activeClass) {
     return (
-      <section className="bg-white border border-slate-200 rounded-xl p-8 text-center">
-        <BookOpen className="w-8 h-8 text-slate-400 mx-auto" />
-        <h1 className="mt-3 text-lg font-bold text-slate-900">
+      <section className="bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-8 text-center">
+        <BookOpen className="w-9 h-9 text-[#0284C7] mx-auto" />
+        <h1 className="mt-3 font-display text-lg font-extrabold text-[#0F2744]">
           Cần tạo lớp học trước khi quản lý Ngữ pháp
         </h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-sm text-[#5A6577]">
           Chủ điểm ngữ pháp, bài tập và trạng thái ẩn/hiện được cấu hình riêng theo từng lớp học.
         </p>
         <button
           type="button"
           onClick={onGoToClasses}
-          className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
+          className="mt-4 px-5 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
         >
           Tạo lớp học ngay
         </button>
@@ -551,13 +551,13 @@ export function TeacherGrammarPanel({
 
   return (
     <div className="space-y-6">
-      <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+      <section className="bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-6 sm:p-8">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold text-slate-900">
+            <h1 className="font-display text-xl font-extrabold text-[#0F2744]">
               Quản lý Chủ điểm &amp; Bài tập Ngữ pháp Flyers
             </h1>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="mt-1 text-sm text-[#5A6577]">
               Tùy chỉnh công thức, bảng biến hình câu, lỗi hay sai, ẩn/hiện chủ điểm theo tiến độ lớp và tạo nhanh Worksheet chấm điểm.
             </p>
           </div>
@@ -573,7 +573,7 @@ export function TeacherGrammarPanel({
                 onSelectClass(e.target.value);
                 setMode('list');
               }}
-              className="px-3 py-2 text-xs sm:text-sm font-medium bg-slate-50 border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+              className="px-3.5 py-2 text-xs sm:text-sm font-bold text-[#0F2744] bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] outline-none"
             >
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -586,7 +586,7 @@ export function TeacherGrammarPanel({
               type="button"
               onClick={() => void handleSeedBuiltIn()}
               disabled={seeding}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap disabled:opacity-60"
             >
               <Sparkles className="w-4 h-4" />
               <span>{seeding ? 'Đang nạp...' : 'Nạp 7 chủ điểm chuẩn vào lớp'}</span>
@@ -595,7 +595,7 @@ export function TeacherGrammarPanel({
             <button
               type="button"
               onClick={startNewTopic}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
               <span>Tạo chủ điểm mới</span>
@@ -604,13 +604,13 @@ export function TeacherGrammarPanel({
         </div>
 
         {localFallbackNotice && (
-          <div className="mt-4 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 flex items-start gap-2.5 text-xs text-amber-900">
-            <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <div className="mt-4 bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl px-4 py-3 flex items-start gap-2.5 text-xs text-[#92400E]">
+            <AlertCircle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold">
+              <p className="font-bold">
                 Chỉnh sửa Ngữ pháp đang được lưu an toàn trên trình duyệt máy này
               </p>
-              <p className="mt-0.5 text-amber-800">
+              <p className="mt-0.5 text-[#92400E]">
                 Collection <code className="font-mono">grammarTopics</code> mới trong{' '}
                 <code className="font-mono">firestore.rules</code> cần được chủ dự án Firebase triển khai (Publish Rules) trong Firebase Console để đồng bộ đa thiết bị. Nút{' '}
                 <strong>+ Giao Worksheet</strong> vẫn đồng bộ đám mây ngay lập tức!
@@ -622,14 +622,14 @@ export function TeacherGrammarPanel({
         {feedback && (
           <div
             role="status"
-            className="mt-4 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm font-medium text-emerald-900"
+            className="mt-4 bg-[#ECFDF5] border border-[#6EE7B7] rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm font-semibold text-[#065F46]"
           >
             <span>{feedback}</span>
             {createdWorksheetInfo && onWorksheetCreatedFromGrammar && (
               <button
                 type="button"
                 onClick={() => onWorksheetCreatedFromGrammar(createdWorksheetInfo.id)}
-                className="px-3 py-1.5 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 hover:bg-emerald-100 rounded-md whitespace-nowrap self-start sm:self-auto"
+                className="px-3 py-1.5 text-xs font-bold text-[#065F46] bg-white border border-[#6EE7B7] hover:bg-[#D1FAE5] rounded-xl whitespace-nowrap self-start sm:self-auto transition-colors"
               >
                 Mở trong Phiếu Worksheet →
               </button>
@@ -640,7 +640,7 @@ export function TeacherGrammarPanel({
         {mode === 'list' ? (
           <div className="mt-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE]">
                 {(
                   [
                     { id: 'all', label: `Tất cả (${mergedTopics.length})` },
@@ -658,34 +658,34 @@ export function TeacherGrammarPanel({
                     key={tab.id}
                     type="button"
                     onClick={() => setListFilter(tab.id)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                    className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${
                       listFilter === tab.id
-                        ? 'bg-[#1769AA] text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                        : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
                     }`}
                   >
                     {tab.label}
                   </button>
                 ))}
               </div>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs font-medium text-[#64748B]">
                 Học viên lớp {activeClass.name} chỉ thấy các chủ điểm đang bật Xuất bản.
               </span>
             </div>
 
             {loading ? (
-              <p className="text-sm text-slate-500 py-4">Đang tải danh sách ngữ pháp lớp...</p>
+              <p className="text-sm text-[#64748B] py-4">Đang tải danh sách ngữ pháp lớp...</p>
             ) : filteredTopics.length === 0 ? (
-              <div className="border border-dashed border-slate-200 rounded-xl p-8 text-center">
-                <p className="text-sm font-semibold text-slate-900">
+              <div className="border-2 border-dashed border-[#BFDBFE] bg-[#F8FBFF] rounded-2xl p-8 text-center">
+                <p className="font-display text-sm font-bold text-[#0F2744]">
                   Không có chủ điểm ngữ pháp nào trong bộ lọc này
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-[#5A6577]">
                   Bấm &quot;Tạo chủ điểm mới&quot; hoặc chuyển sang tab Tất cả để sửa các chủ điểm chuẩn Flyers.
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+              <div className="divide-y divide-[#EFF6FF] border border-[#DCE7F5] rounded-2xl overflow-hidden">
                 {filteredTopics.map((topic) => {
                   const isCustomized = classOverrideIds.has(topic.id);
                   const isCustomOnly = isCustomized && !FLYERS_GRAMMAR_TOPICS.some((b) => b.id === (topic.sourceBuiltInId || topic.id));
@@ -697,38 +697,38 @@ export function TeacherGrammarPanel({
                     <div
                       key={topic.id}
                       className={`p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors ${
-                        topic.status === 'draft' ? 'bg-slate-50/90' : 'bg-white hover:bg-slate-50/70'
+                        topic.status === 'draft' ? 'bg-[#F8FBFF]' : 'bg-white hover:bg-[#F8FBFF]'
                       }`}
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-mono font-bold text-[#1769AA]">
+                          <span className="font-mono font-bold text-[#0284C7]">
                             #{String(topic.order).padStart(2, '0')}
                           </span>
-                          <span className="text-slate-500 font-medium">{topic.unitTag}</span>
-                          <span className="text-slate-300">·</span>
+                          <span className="text-[#64748B] font-semibold">{topic.unitTag}</span>
+                          <span className="text-[#CBD5E1]">·</span>
                           <span
-                            className={`font-semibold ${
-                              topic.status === 'published' ? 'text-emerald-700' : 'text-amber-700'
+                            className={`font-bold ${
+                              topic.status === 'published' ? 'text-[#059669]' : 'text-[#B45309]'
                             }`}
                           >
                             {topic.status === 'published' ? 'Đang mở cho lớp' : 'Đang ẩn (Nháp)'}
                           </span>
                           {isCustomized && (
-                            <span className="text-[11px] font-semibold text-[#1769AA] bg-[#1769AA]/10 px-2 py-0.5 rounded">
+                            <span className="text-[11px] font-bold text-[#0369A1] bg-[#E0F2FE] px-2 py-0.5 rounded-lg">
                               {isCustomOnly ? 'Tự soạn cho lớp' : 'Đã tùy chỉnh'}
                             </span>
                           )}
                         </div>
 
-                        <h2 className="text-base font-bold text-slate-900">
+                        <h2 className="font-display text-base font-extrabold text-[#0F2744]">
                           {topic.viTitle}{' '}
-                          <span className="text-xs font-medium text-slate-500">({topic.title})</span>
+                          <span className="text-xs font-semibold text-[#64748B]">({topic.title})</span>
                         </h2>
 
-                        <p className="text-xs text-slate-600 line-clamp-1">{topic.summary}</p>
+                        <p className="text-xs text-[#5A6577] line-clamp-1">{topic.summary}</p>
 
-                        <p className="text-[11px] text-slate-500 tabular-nums">
+                        <p className="text-[11px] font-medium text-[#64748B] tabular-nums">
                           {topic.formulas.length} công thức · {topic.transformerRows.length} mẫu biến hình ·{' '}
                           {topic.exercises.length} câu luyện tập · +{topic.xpReward} XP
                         </p>
@@ -739,10 +739,10 @@ export function TeacherGrammarPanel({
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleToggleStatus(topic)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap disabled:opacity-50 ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors whitespace-nowrap disabled:opacity-50 ${
                             topic.status === 'published'
-                              ? 'text-slate-700 bg-slate-100 hover:bg-slate-200'
-                              : 'text-emerald-800 bg-emerald-50 hover:bg-emerald-100'
+                              ? 'text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0]'
+                              : 'text-[#065F46] bg-[#ECFDF5] border border-[#6EE7B7] hover:bg-[#D1FAE5]'
                           }`}
                         >
                           {topic.status === 'published' ? (
@@ -762,7 +762,7 @@ export function TeacherGrammarPanel({
                           type="button"
                           disabled={isBusy}
                           onClick={() => startEditTopic(topic)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-md transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-xl transition-colors whitespace-nowrap"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                           <span>Sửa nội dung &amp; bài tập</span>
@@ -773,7 +773,7 @@ export function TeacherGrammarPanel({
                           disabled={isBusy}
                           onClick={() => void handleCreateWorksheetFromTopic(topic)}
                           title="Chuyển toàn bộ câu hỏi của chủ điểm này thành Phiếu Worksheet có chấm điểm"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-md transition-colors whitespace-nowrap disabled:opacity-50"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#B45309] bg-[#FFFBEB] hover:bg-[#FEF3C7] border border-[#FDE68A] rounded-xl transition-colors whitespace-nowrap disabled:opacity-50"
                         >
                           <FilePlus2 className="w-3.5 h-3.5" />
                           <span>+ Giao Worksheet</span>
@@ -782,11 +782,11 @@ export function TeacherGrammarPanel({
                         <button
                           type="button"
                           onClick={() => copyLink(shareUrl, topic.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap"
                         >
                           {isCopied ? (
                             <>
-                              <Check className="w-3.5 h-3.5 text-emerald-700" />
+                              <Check className="w-3.5 h-3.5 text-[#059669]" />
                               <span>Đã chép</span>
                             </>
                           ) : (
@@ -802,7 +802,7 @@ export function TeacherGrammarPanel({
                             type="button"
                             onClick={() => onOpenGrammar(topic.id, activeClass.id)}
                             title="Xem thử giao diện Phòng Ngữ pháp của học sinh"
-                            className="p-1.5 text-slate-500 hover:text-[#1769AA] hover:bg-slate-100 rounded-md transition-colors"
+                            className="p-1.5 text-[#64748B] hover:text-[#0369A1] hover:bg-[#EFF6FF] rounded-lg transition-colors"
                           >
                             <ExternalLink className="w-4 h-4" />
                           </button>
@@ -814,7 +814,7 @@ export function TeacherGrammarPanel({
                             disabled={isBusy}
                             onClick={() => void handleDeleteOrRevert(topic)}
                             title={isCustomOnly ? 'Xóa chủ điểm tự tạo' : 'Khôi phục về bản chuẩn'}
-                            className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                            className="p-1.5 text-[#64748B] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                           >
                             {isCustomOnly ? (
                               <Trash2 className="w-4 h-4" />
@@ -831,29 +831,29 @@ export function TeacherGrammarPanel({
             )}
           </div>
         ) : (
-          <form onSubmit={handleSaveTopic} className="mt-6 pt-6 border-t border-slate-200 space-y-6">
+          <form onSubmit={handleSaveTopic} className="mt-6 pt-6 border-t border-[#DCE7F5] space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">
+                <h2 className="font-display text-lg font-extrabold text-[#0F2744]">
                   {editingId
                     ? `Chỉnh sửa chủ điểm: ${viTitle || title}`
                     : `Tạo chủ điểm Ngữ pháp mới cho ${activeClass.name}`}
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#64748B]">
                   Mọi chỉnh sửa công thức, bảng biến hình và bài tập sẽ cập nhật ngay trong Phòng Ngữ pháp và Lesson của lớp.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setMode('list')}
-                className="text-xs font-semibold text-slate-600 hover:text-slate-900 self-start sm:self-auto"
+                className="text-xs font-bold text-[#0369A1] hover:underline self-start sm:self-auto"
               >
                 ← Quay lại danh sách
               </button>
             </div>
 
             {/* Editor Sub-tabs */}
-            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+            <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE]">
               {(
                 [
                   { id: 'info', label: `1. Thông tin & Công thức (${formulas.length})` },
@@ -872,10 +872,10 @@ export function TeacherGrammarPanel({
                   key={sec.id}
                   type="button"
                   onClick={() => setEditorSection(sec.id)}
-                  className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                  className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                     editorSection === sec.id
-                      ? 'bg-[#1769AA] text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                      : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
                   }`}
                 >
                   {sec.label}
@@ -887,7 +887,7 @@ export function TeacherGrammarPanel({
               <div className="space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
-                    <label htmlFor="gram-order" className="block text-xs font-medium text-slate-700">
+                    <label htmlFor="gram-order" className="block text-xs font-bold text-[#334155]">
                       Thứ tự hiển thị
                     </label>
                     <input
@@ -897,11 +897,11 @@ export function TeacherGrammarPanel({
                       max={100}
                       value={order}
                       onChange={(e) => setOrder(Math.max(1, Number(e.target.value) || 1))}
-                      className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="mt-1.5 w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     />
                   </div>
                   <div>
-                    <label htmlFor="gram-unit" className="block text-xs font-medium text-slate-700">
+                    <label htmlFor="gram-unit" className="block text-xs font-bold text-[#334155]">
                       Nhãn Unit / Giáo trình
                     </label>
                     <input
@@ -910,11 +910,11 @@ export function TeacherGrammarPanel({
                       value={unitTag}
                       onChange={(e) => setUnitTag(e.target.value)}
                       placeholder="Unit 1 · Prepare 3"
-                      className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="mt-1.5 w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     />
                   </div>
                   <div>
-                    <label htmlFor="gram-xp" className="block text-xs font-medium text-slate-700">
+                    <label htmlFor="gram-xp" className="block text-xs font-bold text-[#334155]">
                       Thưởng XP khi đạt ≥ 60%
                     </label>
                     <input
@@ -924,18 +924,18 @@ export function TeacherGrammarPanel({
                       max={200}
                       value={xpReward}
                       onChange={(e) => setXpReward(Math.max(5, Number(e.target.value) || 30))}
-                      className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="mt-1.5 w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     />
                   </div>
                   <div>
-                    <label htmlFor="gram-status" className="block text-xs font-medium text-slate-700">
+                    <label htmlFor="gram-status" className="block text-xs font-bold text-[#334155]">
                       Trạng thái
                     </label>
                     <select
                       id="gram-status"
                       value={status}
                       onChange={(e) => setStatus(e.target.value as GrammarTopicStatus)}
-                      className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="mt-1.5 w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     >
                       <option value="published">Xuất bản cho lớp</option>
                       <option value="draft">Ẩn (Bản nháp)</option>
@@ -945,7 +945,7 @@ export function TeacherGrammarPanel({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="gram-vi-title" className="block text-xs font-medium text-slate-700">
+                    <label htmlFor="gram-vi-title" className="block text-xs font-bold text-[#334155]">
                       Tên chủ điểm (Tiếng Việt)
                     </label>
                     <input
@@ -954,11 +954,11 @@ export function TeacherGrammarPanel({
                       value={viTitle}
                       onChange={(e) => setViTitle(e.target.value)}
                       placeholder="VD: Thì Hiện tại đơn & Trạng từ tần suất"
-                      className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="mt-1.5 w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     />
                   </div>
                   <div>
-                    <label htmlFor="gram-en-title" className="block text-xs font-medium text-slate-700">
+                    <label htmlFor="gram-en-title" className="block text-xs font-bold text-[#334155]">
                       Tên chủ điểm (Tiếng Anh)
                     </label>
                     <input
@@ -967,14 +967,14 @@ export function TeacherGrammarPanel({
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
                       placeholder="VD: Present Simple & Adverbs of Frequency"
-                      className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="mt-1.5 w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="sm:col-span-2">
-                    <label htmlFor="gram-summary" className="block text-xs font-medium text-slate-700">
+                    <label htmlFor="gram-summary" className="block text-xs font-bold text-[#334155]">
                       Mô tả ngắn &amp; Mục tiêu nắm vững
                     </label>
                     <input
@@ -983,11 +983,11 @@ export function TeacherGrammarPanel({
                       value={summary}
                       onChange={(e) => setSummary(e.target.value)}
                       placeholder="Diễn tả thói quen hằng ngày, thời khóa biểu ở trường..."
-                      className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="mt-1.5 w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     />
                   </div>
                   <div>
-                    <label htmlFor="gram-level" className="block text-xs font-medium text-slate-700">
+                    <label htmlFor="gram-level" className="block text-xs font-bold text-[#334155]">
                       Nhãn cấp độ
                     </label>
                     <input
@@ -996,14 +996,14 @@ export function TeacherGrammarPanel({
                       value={levelLabel}
                       onChange={(e) => setLevelLabel(e.target.value)}
                       placeholder="Cốt lõi Flyers"
-                      className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="mt-1.5 w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-slate-900">
+                    <h3 className="font-display text-sm font-extrabold text-[#0F2744]">
                       Thẻ công thức trọng tâm (+ / - / ?)
                     </h3>
                     {formulas.length < 5 && (
@@ -1021,7 +1021,7 @@ export function TeacherGrammarPanel({
                             },
                           ])
                         }
-                        className="px-2.5 py-1 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-md"
+                        className="px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-xl transition-colors"
                       >
                         + Thêm thẻ công thức
                       </button>
@@ -1032,7 +1032,7 @@ export function TeacherGrammarPanel({
                     {formulas.map((card, idx) => (
                       <div
                         key={idx}
-                        className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5"
+                        className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl p-3.5 space-y-2.5"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <select
@@ -1043,7 +1043,7 @@ export function TeacherGrammarPanel({
                                 form: e.target.value as GrammarFormulaCard['form'],
                               })
                             }
-                            className="px-2 py-1 text-xs font-semibold bg-white border border-slate-200 rounded"
+                            className="px-2.5 py-1 text-xs font-bold text-[#334155] bg-white border border-[#BFDBFE] rounded-lg focus:border-[#0EA5E9] outline-none"
                           >
                             <option value="affirmative">Khẳng định (+)</option>
                             <option value="negative">Phủ định (-)</option>
@@ -1055,7 +1055,7 @@ export function TeacherGrammarPanel({
                               onClick={() =>
                                 setFormulas((prev) => prev.filter((_, i) => i !== idx))
                               }
-                              className="text-xs text-slate-400 hover:text-rose-600"
+                              className="text-xs font-semibold text-[#64748B] hover:text-rose-600"
                             >
                               Xóa
                             </button>
@@ -1066,28 +1066,28 @@ export function TeacherGrammarPanel({
                           value={card.label}
                           onChange={(e) => updateFormula(idx, { label: e.target.value })}
                           placeholder="Tiêu đề thẻ"
-                          className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg"
+                          className="w-full px-2.5 py-1.5 text-xs font-bold bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] outline-none"
                         />
                         <input
                           type="text"
                           value={card.pattern}
                           onChange={(e) => updateFormula(idx, { pattern: e.target.value })}
                           placeholder="Công thức (VD: S + V(s/es))"
-                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] outline-none"
                         />
                         <input
                           type="text"
                           value={card.exampleEn}
                           onChange={(e) => updateFormula(idx, { exampleEn: e.target.value })}
                           placeholder="Câu ví dụ tiếng Anh"
-                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] outline-none"
                         />
                         <input
                           type="text"
                           value={card.exampleVi}
                           onChange={(e) => updateFormula(idx, { exampleVi: e.target.value })}
                           placeholder="Nghĩa tiếng Việt"
-                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] outline-none"
                         />
                       </div>
                     ))}
@@ -1102,7 +1102,7 @@ export function TeacherGrammarPanel({
                   <div>
                     <label
                       htmlFor="trans-title"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-bold text-[#334155]"
                     >
                       Tiêu đề bảng biến hình
                     </label>
@@ -1111,13 +1111,13 @@ export function TeacherGrammarPanel({
                       type="text"
                       value={transformerTitle}
                       onChange={(e) => setTransformerTitle(e.target.value)}
-                      className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+                      className="mt-1.5 w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] outline-none"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="trans-hint"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-bold text-[#334155]"
                     >
                       Hướng dẫn học viên
                     </label>
@@ -1126,7 +1126,7 @@ export function TeacherGrammarPanel({
                       type="text"
                       value={transformerHint}
                       onChange={(e) => setTransformerHint(e.target.value)}
-                      className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+                      className="mt-1.5 w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] outline-none"
                     />
                   </div>
                 </div>
@@ -1135,7 +1135,7 @@ export function TeacherGrammarPanel({
                   {transformerRows.map((row, rIdx) => (
                     <div
                       key={rIdx}
-                      className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3"
+                      className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl p-4 space-y-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2 flex-1">
@@ -1146,7 +1146,7 @@ export function TeacherGrammarPanel({
                               updateTransformRow(rIdx, { ...row, subjectLabel: e.target.value })
                             }
                             placeholder="Nhóm chủ ngữ (VD: He / She / It)"
-                            className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg min-w-[200px]"
+                            className="px-2.5 py-1.5 text-xs font-bold bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] outline-none min-w-[200px]"
                           />
                           <input
                             type="text"
@@ -1155,7 +1155,7 @@ export function TeacherGrammarPanel({
                               updateTransformRow(rIdx, { ...row, subjectExample: e.target.value })
                             }
                             placeholder="Ví dụ ngắn"
-                            className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg w-40"
+                            className="px-2.5 py-1.5 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] outline-none w-40"
                           />
                         </div>
                         <button
@@ -1163,7 +1163,7 @@ export function TeacherGrammarPanel({
                           onClick={() =>
                             setTransformerRows((prev) => prev.filter((_, i) => i !== rIdx))
                           }
-                          className="text-xs font-medium text-rose-600 hover:underline"
+                          className="text-xs font-semibold text-rose-600 hover:underline"
                         >
                           Xóa dòng này
                         </button>
@@ -1181,9 +1181,9 @@ export function TeacherGrammarPanel({
                           return (
                             <div
                               key={formKey}
-                              className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-1.5"
+                              className="bg-white border border-[#DCE7F5] rounded-xl p-2.5 space-y-1.5"
                             >
-                              <p className="text-[11px] font-bold text-slate-600">{formTitle}</p>
+                              <p className="text-[11px] font-bold text-[#334155]">{formTitle}</p>
                               <input
                                 type="text"
                                 value={cell.sentence}
@@ -1194,7 +1194,7 @@ export function TeacherGrammarPanel({
                                   })
                                 }
                                 placeholder="Câu mẫu tiếng Anh"
-                                className="w-full px-2 py-1 text-xs border border-slate-200 rounded"
+                                className="w-full px-2.5 py-1 text-xs border border-[#BFDBFE] rounded-lg focus:border-[#0EA5E9] outline-none"
                               />
                               <input
                                 type="text"
@@ -1206,7 +1206,7 @@ export function TeacherGrammarPanel({
                                   })
                                 }
                                 placeholder="Từ tô sáng (VD: goes)"
-                                className="w-full px-2 py-1 text-xs font-mono border border-slate-200 rounded"
+                                className="w-full px-2.5 py-1 text-xs font-mono border border-[#BFDBFE] rounded-lg focus:border-[#0EA5E9] outline-none"
                               />
                               <input
                                 type="text"
@@ -1218,7 +1218,7 @@ export function TeacherGrammarPanel({
                                   })
                                 }
                                 placeholder="Giải thích / Nghĩa tiếng Việt"
-                                className="w-full px-2 py-1 text-xs border border-slate-200 rounded"
+                                className="w-full px-2.5 py-1 text-xs border border-[#BFDBFE] rounded-lg focus:border-[#0EA5E9] outline-none"
                               />
                             </div>
                           );
@@ -1234,7 +1234,7 @@ export function TeacherGrammarPanel({
                     onClick={() =>
                       setTransformerRows((prev) => [...prev, createDefaultTransformRow()])
                     }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-xl transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Thêm dòng biến hình câu</span>
@@ -1245,23 +1245,23 @@ export function TeacherGrammarPanel({
 
             {editorSection === 'notes' && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                <div className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-slate-900">Dấu hiệu nhận biết</h3>
+                    <h3 className="text-sm font-bold text-[#0F2744]">Dấu hiệu nhận biết</h3>
                     {signalWords.length < 20 && (
                       <button
                         type="button"
                         onClick={() =>
                           setSignalWords((prev) => [...prev, { word: '', meaning: '' }])
                         }
-                        className="px-2.5 py-1 text-xs font-semibold text-[#1769AA] bg-white border border-slate-200 rounded-md"
+                        className="px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-xl transition-colors"
                       >
                         + Thêm dấu hiệu
                       </button>
                     )}
                   </div>
                   {signalWords.length === 0 ? (
-                    <p className="text-xs text-slate-500">Chưa có dấu hiệu nhận biết.</p>
+                    <p className="text-xs text-[#64748B]">Chưa có dấu hiệu nhận biết.</p>
                   ) : (
                     signalWords.map((sw, idx) => (
                       <div key={idx} className="flex items-center gap-2">
@@ -1276,7 +1276,7 @@ export function TeacherGrammarPanel({
                             )
                           }
                           placeholder="Từ khóa (VD: yesterday)"
-                          className="w-1/2 px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg"
+                          className="w-1/2 px-2.5 py-1.5 text-xs font-mono bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                         />
                         <input
                           type="text"
@@ -1289,14 +1289,14 @@ export function TeacherGrammarPanel({
                             )
                           }
                           placeholder="Nghĩa / Giải thích"
-                          className="w-1/2 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                          className="w-1/2 px-2.5 py-1.5 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                         />
                         <button
                           type="button"
                           onClick={() =>
                             setSignalWords((prev) => prev.filter((_, i) => i !== idx))
                           }
-                          className="p-1 text-slate-400 hover:text-rose-600"
+                          className="p-1.5 text-[#64748B] hover:text-rose-600 rounded-lg transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1305,31 +1305,31 @@ export function TeacherGrammarPanel({
                   )}
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                <div className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-slate-900">Lỗi học sinh hay sai</h3>
+                    <h3 className="text-sm font-bold text-[#0F2744]">Lỗi học sinh hay sai</h3>
                     {watchOut.length < 15 && (
                       <button
                         type="button"
                         onClick={() =>
                           setWatchOut((prev) => [...prev, { wrong: '', right: '', reason: '' }])
                         }
-                        className="px-2.5 py-1 text-xs font-semibold text-[#1769AA] bg-white border border-slate-200 rounded-md"
+                        className="px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-xl transition-colors"
                       >
                         + Thêm lỗi thường gặp
                       </button>
                     )}
                   </div>
                   {watchOut.length === 0 ? (
-                    <p className="text-xs text-slate-500">Chưa có mục lỗi thường gặp.</p>
+                    <p className="text-xs text-[#64748B]">Chưa có mục lỗi thường gặp.</p>
                   ) : (
                     watchOut.map((pair, idx) => (
                       <div
                         key={idx}
-                        className="bg-white border border-slate-200 rounded-lg p-3 space-y-2"
+                        className="bg-white border border-[#DCE7F5] rounded-xl p-3 space-y-2"
                       >
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-slate-500">
+                          <span className="text-[11px] font-bold text-[#64748B]">
                             Cặp đối chiếu #{idx + 1}
                           </span>
                           <button
@@ -1337,7 +1337,7 @@ export function TeacherGrammarPanel({
                             onClick={() =>
                               setWatchOut((prev) => prev.filter((_, i) => i !== idx))
                             }
-                            className="text-xs text-rose-600 hover:underline"
+                            className="text-xs font-semibold text-rose-600 hover:underline"
                           >
                             Xóa
                           </button>
@@ -1353,7 +1353,7 @@ export function TeacherGrammarPanel({
                             )
                           }
                           placeholder="Câu hay viết sai"
-                          className="w-full px-2.5 py-1.5 text-xs bg-rose-50/60 border border-rose-200 rounded"
+                          className="w-full px-2.5 py-1.5 text-xs bg-rose-50/70 border border-rose-200 rounded-lg focus:border-rose-400 outline-none"
                         />
                         <input
                           type="text"
@@ -1366,7 +1366,7 @@ export function TeacherGrammarPanel({
                             )
                           }
                           placeholder="Câu đúng chuẩn"
-                          className="w-full px-2.5 py-1.5 text-xs bg-emerald-50/60 border border-emerald-200 rounded"
+                          className="w-full px-2.5 py-1.5 text-xs bg-[#ECFDF5] border border-[#6EE7B7] rounded-lg focus:border-[#10B981] outline-none"
                         />
                         <input
                           type="text"
@@ -1379,7 +1379,7 @@ export function TeacherGrammarPanel({
                             )
                           }
                           placeholder="Giải thích lý do"
-                          className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#BFDBFE] rounded-lg focus:border-[#0EA5E9] outline-none"
                         />
                       </div>
                     ))
@@ -1391,7 +1391,7 @@ export function TeacherGrammarPanel({
             {editorSection === 'exercises' && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-[#5A6577]">
                     Học viên làm đúng ≥ 60% số câu sẽ hoàn thành chủ điểm và nhận +{xpReward} XP.
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1403,7 +1403,7 @@ export function TeacherGrammarPanel({
                           createBlankExercise('choice', prev.length),
                         ])
                       }
-                      className="px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg"
+                      className="px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-xl transition-colors"
                     >
                       + Trắc nghiệm
                     </button>
@@ -1412,7 +1412,7 @@ export function TeacherGrammarPanel({
                       onClick={() =>
                         setExercises((prev) => [...prev, createBlankExercise('fill', prev.length)])
                       }
-                      className="px-3 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 rounded-lg"
+                      className="px-3 py-1.5 text-xs font-bold text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] hover:bg-amber-100 rounded-xl transition-colors"
                     >
                       + Điền từ
                     </button>
@@ -1424,7 +1424,7 @@ export function TeacherGrammarPanel({
                           createBlankExercise('order', prev.length),
                         ])
                       }
-                      className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg"
+                      className="px-3 py-1.5 text-xs font-bold text-[#065F46] bg-[#ECFDF5] border border-[#6EE7B7] hover:bg-emerald-100 rounded-xl transition-colors"
                     >
                       + Sắp xếp câu
                     </button>
@@ -1435,11 +1435,11 @@ export function TeacherGrammarPanel({
                   {exercises.map((ex, idx) => (
                     <div
                       key={ex.id || idx}
-                      className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3"
+                      className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl p-4 space-y-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-[#1769AA]">
+                          <span className="font-mono text-xs font-bold text-[#0284C7]">
                             Câu {idx + 1}
                           </span>
                           <select
@@ -1463,7 +1463,7 @@ export function TeacherGrammarPanel({
                                     : undefined,
                               });
                             }}
-                            className="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-md"
+                            className="px-2.5 py-1 text-xs font-semibold bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] outline-none"
                           >
                             <option value="choice">Trắc nghiệm chọn đáp án</option>
                             <option value="fill">Điền từ / Chia động từ</option>
@@ -1476,7 +1476,7 @@ export function TeacherGrammarPanel({
                             type="button"
                             onClick={() => moveExercise(idx, -1)}
                             disabled={idx === 0}
-                            className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30"
+                            className="p-1.5 text-[#64748B] hover:text-[#0F2744] rounded-lg disabled:opacity-30 transition-colors"
                             title="Chuyển lên"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
@@ -1485,7 +1485,7 @@ export function TeacherGrammarPanel({
                             type="button"
                             onClick={() => moveExercise(idx, 1)}
                             disabled={idx === exercises.length - 1}
-                            className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30"
+                            className="p-1.5 text-[#64748B] hover:text-[#0F2744] rounded-lg disabled:opacity-30 transition-colors"
                             title="Chuyển xuống"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
@@ -1495,7 +1495,7 @@ export function TeacherGrammarPanel({
                             onClick={() =>
                               setExercises((prev) => prev.filter((_, i) => i !== idx))
                             }
-                            className="p-1 text-slate-500 hover:text-rose-600"
+                            className="p-1.5 text-[#64748B] hover:text-rose-600 rounded-lg transition-colors"
                             title="Xóa câu"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1504,21 +1504,21 @@ export function TeacherGrammarPanel({
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600">
+                        <label className="block text-[11px] font-bold text-[#334155]">
                           Đề bài / Câu hỏi
                         </label>
                         <input
                           type="text"
                           value={ex.prompt}
                           onChange={(e) => updateExercise(idx, { prompt: e.target.value })}
-                          className="mt-1 w-full px-3 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-lg"
+                          className="mt-1 w-full px-3 py-2 text-xs sm:text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                         />
                       </div>
 
                       {ex.type === 'choice' && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600">
+                            <label className="block text-[11px] font-bold text-[#334155]">
                               Các lựa chọn (ngăn cách bằng dấu | )
                             </label>
                             <input
@@ -1533,18 +1533,18 @@ export function TeacherGrammarPanel({
                                 })
                               }
                               placeholder="go | goes | going | went"
-                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-mono"
+                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl font-mono focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600">
+                            <label className="block text-[11px] font-bold text-[#334155]">
                               Đáp án đúng (khớp 1 lựa chọn)
                             </label>
                             <input
                               type="text"
                               value={ex.correctAnswer}
                               onChange={(e) => updateExercise(idx, { correctAnswer: e.target.value })}
-                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-semibold"
+                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl font-semibold focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                             />
                           </div>
                         </div>
@@ -1553,18 +1553,18 @@ export function TeacherGrammarPanel({
                       {ex.type === 'fill' && (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600">
+                            <label className="block text-[11px] font-bold text-[#334155]">
                               Đáp án chuẩn
                             </label>
                             <input
                               type="text"
                               value={ex.correctAnswer}
                               onChange={(e) => updateExercise(idx, { correctAnswer: e.target.value })}
-                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-semibold"
+                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl font-semibold focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600">
+                            <label className="block text-[11px] font-bold text-[#334155]">
                               Đáp án chấp nhận thêm (cách bằng | )
                             </label>
                             <input
@@ -1579,18 +1579,18 @@ export function TeacherGrammarPanel({
                                 })
                               }
                               placeholder="doesn't | does not"
-                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600">
+                            <label className="block text-[11px] font-bold text-[#334155]">
                               Gợi ý (tùy chọn)
                             </label>
                             <input
                               type="text"
                               value={ex.hint || ''}
                               onChange={(e) => updateExercise(idx, { hint: e.target.value })}
-                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                             />
                           </div>
                         </div>
@@ -1599,7 +1599,7 @@ export function TeacherGrammarPanel({
                       {ex.type === 'order' && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600">
+                            <label className="block text-[11px] font-bold text-[#334155]">
                               Các cụm từ xáo trộn (ngăn cách bằng dấu | )
                             </label>
                             <input
@@ -1614,32 +1614,32 @@ export function TeacherGrammarPanel({
                                 })
                               }
                               placeholder="always | We | listen | to our teacher."
-                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-mono"
+                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl font-mono focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600">
+                            <label className="block text-[11px] font-bold text-[#334155]">
                               Câu đúng hoàn chỉnh
                             </label>
                             <input
                               type="text"
                               value={ex.correctAnswer}
                               onChange={(e) => updateExercise(idx, { correctAnswer: e.target.value })}
-                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-semibold"
+                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl font-semibold focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                             />
                           </div>
                         </div>
                       )}
 
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600">
+                        <label className="block text-[11px] font-bold text-[#334155]">
                           Giải thích đáp án bằng tiếng Việt
                         </label>
                         <input
                           type="text"
                           value={ex.explanation}
                           onChange={(e) => updateExercise(idx, { explanation: e.target.value })}
-                          className="mt-1 w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                          className="mt-1 w-full px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                         />
                       </div>
                     </div>
@@ -1649,23 +1649,23 @@ export function TeacherGrammarPanel({
             )}
 
             {formError && (
-              <p role="alert" className="text-xs font-medium text-rose-600">
+              <p role="alert" className="text-xs font-semibold text-rose-600">
                 {formError}
               </p>
             )}
 
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#EFF6FF]">
               <button
                 type="button"
                 onClick={() => setMode('list')}
-                className="px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                className="px-4 py-2 text-xs sm:text-sm font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-60"
+                className="px-5 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all disabled:opacity-60"
               >
                 {saving ? 'Đang lưu...' : editingId ? 'Lưu cập nhật chủ điểm' : 'Lưu & Xuất bản'}
               </button>

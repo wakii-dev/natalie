@@ -380,18 +380,18 @@ export function TeacherLessonsPanel({
 
   if (!activeClass) {
     return (
-      <section className="bg-white border border-slate-200 rounded-xl p-8 text-center">
-        <BookOpen className="w-8 h-8 text-slate-400 mx-auto" />
-        <h1 className="mt-3 text-lg font-bold text-slate-900">
+      <section className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-8 text-center">
+        <BookOpen className="w-8 h-8 text-[#0284C7] mx-auto" />
+        <h1 className="mt-3 font-display text-lg font-extrabold text-[#0F2744]">
           Cần tạo lớp học trước khi soạn bài
         </h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-sm text-[#5A6577]">
           Nội dung bài học được gắn theo từng lớp để chỉ học sinh lớp đó xem được.
         </p>
         <button
           type="button"
           onClick={onGoToClasses}
-          className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
+          className="mt-4 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
         >
           Tạo lớp học ngay
         </button>
@@ -401,11 +401,13 @@ export function TeacherLessonsPanel({
 
   return (
     <div className="space-y-6">
-      <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+      <section className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-sm p-6 sm:p-8">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold text-slate-900">Soạn nội dung bài học theo lớp</h1>
-            <p className="mt-1 text-sm text-slate-600">
+            <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2744]">
+              Soạn nội dung bài học theo lớp
+            </h1>
+            <p className="mt-1 text-sm text-[#5A6577]">
               Đăng bài giảng, ngữ pháp và từ vựng trọng tâm cho từng buổi học của lớp đã chọn.
             </p>
           </div>
@@ -421,7 +423,7 @@ export function TeacherLessonsPanel({
                 onSelectClass(e.target.value);
                 setMode('list');
               }}
-              className="px-3 py-2 text-xs sm:text-sm font-medium bg-slate-50 border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+              className="px-3 py-2 text-xs sm:text-sm font-semibold text-[#0F2744] bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
             >
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -434,7 +436,7 @@ export function TeacherLessonsPanel({
               type="button"
               onClick={() => void handleSeedStarterLessons()}
               disabled={seeding}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap disabled:opacity-60"
             >
               <Sparkles className="w-4 h-4" />
               <span>{seeding ? 'Đang nạp...' : 'Nạp 4 bài mẫu Prepare 3'}</span>
@@ -443,7 +445,7 @@ export function TeacherLessonsPanel({
             <button
               type="button"
               onClick={startNewLesson}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
               <span>Soạn bài mới</span>
@@ -452,19 +454,19 @@ export function TeacherLessonsPanel({
         </div>
 
         {seedMessage && (
-          <p className="mt-4 text-xs sm:text-sm font-medium text-emerald-700">{seedMessage}</p>
+          <p className="mt-4 text-xs sm:text-sm font-bold text-[#059669]">{seedMessage}</p>
         )}
 
         {mode === 'list' ? (
           <div className="mt-6">
             {loading ? (
-              <p className="text-sm text-slate-500 py-4">Đang tải danh sách bài học...</p>
+              <p className="text-sm text-[#64748B] py-4">Đang tải danh sách bài học...</p>
             ) : lessons.length === 0 ? (
-              <div className="border border-dashed border-slate-200 rounded-xl p-8 text-center">
-                <p className="text-sm font-semibold text-slate-900">
+              <div className="border-2 border-dashed border-[#BFDBFE] bg-[#F8FBFF] rounded-2xl p-8 text-center">
+                <p className="font-display text-sm font-extrabold text-[#0F2744]">
                   Lớp {activeClass.name} chưa có bài học nào
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-[#5A6577]">
                   Bạn có thể tự soạn bài mới hoặc nạp ngay bộ 4 bài giảng Prepare 3 (Unit 4: My Place, At School, Writing Workshop) kèm từ vựng chuẩn.
                 </p>
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
@@ -472,7 +474,7 @@ export function TeacherLessonsPanel({
                     type="button"
                     onClick={() => void handleSeedStarterLessons()}
                     disabled={seeding}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all disabled:opacity-60"
                   >
                     <Sparkles className="w-4 h-4" />
                     {seeding ? 'Đang tạo 4 bài học...' : 'Nạp nhanh 4 bài học Prepare 3'}
@@ -480,7 +482,7 @@ export function TeacherLessonsPanel({
                   <button
                     type="button"
                     onClick={startNewLesson}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors"
                   >
                     <Plus className="w-4 h-4" />
                     Tự soạn bài mới
@@ -488,19 +490,19 @@ export function TeacherLessonsPanel({
                 </div>
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+              <div className="divide-y divide-[#EFF6FF] border border-[#DCE7F5] bg-white rounded-2xl overflow-hidden">
                 {lessons.map((lesson) => {
                   const url = buildLessonUrl(activeClass.id, lesson.id, true);
                   const isCopied = copiedId === lesson.id;
                   return (
                     <div
                       key={lesson.id}
-                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F8FBFF]"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-[#64748B]">
                           {lesson.unitLabel || 'Bài học'} · {lesson.vocabItems.length} từ trọng tâm ·{' '}
-                          <span className="font-semibold text-[#1769AA]">
+                          <span className="font-bold text-[#0284C7]">
                             Ngữ pháp:{' '}
                             {
                               matchGrammarTopicForLessonText(
@@ -513,8 +515,8 @@ export function TeacherLessonsPanel({
                           <button
                             type="button"
                             onClick={() => void handleTogglePublish(lesson)}
-                            className={`font-semibold hover:underline ${
-                              lesson.status === 'published' ? 'text-emerald-700' : 'text-amber-700'
+                            className={`font-bold hover:underline ${
+                              lesson.status === 'published' ? 'text-[#059669]' : 'text-[#B45309]'
                             }`}
                           >
                             {lesson.status === 'published'
@@ -522,9 +524,11 @@ export function TeacherLessonsPanel({
                               : 'Bản nháp · Bấm để đăng'}
                           </button>
                         </p>
-                        <h2 className="mt-1 text-base font-bold text-slate-900">{lesson.title}</h2>
+                        <h2 className="mt-1 font-display text-base font-extrabold text-[#0F2744]">
+                          {lesson.title}
+                        </h2>
                         {lesson.summary && (
-                          <p className="mt-0.5 text-xs text-slate-600 line-clamp-1">
+                          <p className="mt-0.5 text-xs text-[#5A6577] line-clamp-1">
                             {sanitizeClassroomCopy(lesson.summary, classroomEnabled)}
                           </p>
                         )}
@@ -535,7 +539,7 @@ export function TeacherLessonsPanel({
                           <button
                             type="button"
                             onClick={() => onCreateWorksheetForLesson(lesson)}
-                            className="px-2.5 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-md transition-colors whitespace-nowrap"
+                            className="px-2.5 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap"
                           >
                             + Worksheet
                           </button>
@@ -544,7 +548,7 @@ export function TeacherLessonsPanel({
                           <button
                             type="button"
                             onClick={() => onCreateAssignmentForLesson(lesson)}
-                            className="px-2.5 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-md transition-colors whitespace-nowrap"
+                            className="px-2.5 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap"
                           >
                             + Giao từ vựng
                           </button>
@@ -552,11 +556,11 @@ export function TeacherLessonsPanel({
                         <button
                           type="button"
                           onClick={() => copyLink(url, lesson.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap"
                         >
                           {isCopied ? (
                             <>
-                              <Check className="w-3.5 h-3.5" />
+                              <Check className="w-3.5 h-3.5 text-[#059669]" />
                               Đã chép
                             </>
                           ) : (
@@ -570,7 +574,7 @@ export function TeacherLessonsPanel({
                           type="button"
                           onClick={() => onOpenLesson(lesson)}
                           title="Xem thử giáo án"
-                          className="p-1.5 text-slate-500 hover:text-[#1769AA] hover:bg-slate-100 rounded-md transition-colors"
+                          className="p-1.5 text-[#64748B] hover:text-[#0369A1] hover:bg-[#EFF6FF] rounded-lg transition-colors"
                         >
                           <ExternalLink className="w-4 h-4" />
                         </button>
@@ -578,7 +582,7 @@ export function TeacherLessonsPanel({
                           type="button"
                           onClick={() => startEditLesson(lesson)}
                           title="Chỉnh sửa bài học"
-                          className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+                          className="p-1.5 text-[#64748B] hover:text-[#0369A1] hover:bg-[#EFF6FF] rounded-lg transition-colors"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -586,7 +590,7 @@ export function TeacherLessonsPanel({
                           type="button"
                           onClick={() => void handleDelete(lesson.id)}
                           title="Xóa bài học"
-                          className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                          className="p-1.5 text-[#64748B] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -598,23 +602,23 @@ export function TeacherLessonsPanel({
             )}
           </div>
         ) : (
-          <form onSubmit={handleSave} className="mt-6 pt-6 border-t border-slate-200 space-y-5">
+          <form onSubmit={handleSave} className="mt-6 pt-6 border-t border-[#DCE7F5] space-y-5">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-bold text-slate-900">
+              <h2 className="font-display text-lg font-extrabold text-[#0F2744]">
                 {editingId ? 'Chỉnh sửa bài học' : `Soạn bài học cho ${activeClass.name}`}
               </h2>
               <button
                 type="button"
                 onClick={() => setMode('list')}
-                className="text-xs font-medium text-slate-600 hover:text-slate-900"
+                className="text-xs font-bold text-[#0369A1] hover:underline"
               >
                 Quay lại danh sách
               </button>
             </div>
 
             {!editingId && (
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-slate-600 mr-1">
+              <div className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl p-4 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-[#334155] mr-1">
                   Điền nhanh từ mẫu:
                 </span>
                 {STARTER_LESSONS.map((tpl) => (
@@ -622,7 +626,7 @@ export function TeacherLessonsPanel({
                     key={tpl.id}
                     type="button"
                     onClick={() => applyStarterTemplate(tpl)}
-                    className="px-2.5 py-1 text-xs font-medium text-[#1769AA] bg-white border border-slate-200 hover:border-[#1769AA] rounded-md transition-colors whitespace-nowrap"
+                    className="px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-white border border-[#BFDBFE] hover:border-[#0EA5E9] hover:bg-[#EFF6FF] rounded-xl transition-colors whitespace-nowrap"
                   >
                     {tpl.unitLabel}
                   </button>
@@ -632,7 +636,7 @@ export function TeacherLessonsPanel({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label htmlFor="les-unit" className="block text-xs font-medium text-slate-700">
+                <label htmlFor="les-unit" className="block text-xs font-bold text-[#334155]">
                   Buổi học / Unit
                 </label>
                 <input
@@ -641,11 +645,11 @@ export function TeacherLessonsPanel({
                   value={unitLabel}
                   onChange={(e) => setUnitLabel(e.target.value)}
                   placeholder="Unit 5 · Buổi 10"
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label htmlFor="les-title" className="block text-xs font-medium text-slate-700">
+                <label htmlFor="les-title" className="block text-xs font-bold text-[#334155]">
                   Tiêu đề bài học
                 </label>
                 <input
@@ -654,14 +658,14 @@ export function TeacherLessonsPanel({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Ví dụ: Từ vựng & Ngữ pháp chủ đề My Home"
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
-                <label htmlFor="les-summary" className="block text-xs font-medium text-slate-700">
+                <label htmlFor="les-summary" className="block text-xs font-bold text-[#334155]">
                   Mục tiêu ngắn / Mô tả (tùy chọn)
                 </label>
                 <input
@@ -670,18 +674,18 @@ export function TeacherLessonsPanel({
                   value={summary}
                   onChange={(e) => setSummary(e.target.value)}
                   placeholder="Ví dụ: Ôn 10 từ đồ dùng trong nhà và mẫu câu There is / There are"
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="les-status" className="block text-xs font-medium text-slate-700">
+                <label htmlFor="les-status" className="block text-xs font-bold text-[#334155]">
                   Trạng thái hiển thị
                 </label>
                 <select
                   id="les-status"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as 'published' | 'draft')}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                 >
                   <option value="published">Đăng ngay cho học sinh lớp</option>
                   <option value="draft">Lưu nháp (ẩn với học sinh)</option>
@@ -690,7 +694,7 @@ export function TeacherLessonsPanel({
             </div>
 
             <div>
-              <label htmlFor="les-content" className="block text-xs font-medium text-slate-700">
+              <label htmlFor="les-content" className="block text-xs font-bold text-[#334155]">
                 Nội dung bài giảng (dùng # cho tiêu đề, - cho gạch đầu dòng)
               </label>
               <textarea
@@ -698,18 +702,18 @@ export function TeacherLessonsPanel({
                 rows={9}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                className="mt-1 w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none leading-relaxed"
+                className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none leading-relaxed"
               />
             </div>
 
             {/* Dedicated Grammar Section inside Lesson Editor */}
-            <div className="bg-[#F5F9FF] border border-[#1769AA]/20 rounded-xl p-4 sm:p-5 space-y-3.5">
+            <div className="bg-[#F8FBFF] border border-[#BFDBFE] rounded-2xl p-4 sm:p-5 space-y-3.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">
+                  <h3 className="font-display text-sm font-extrabold text-[#0F2744]">
                     Phần Ngữ pháp hiển thị trong Lesson này
                   </h3>
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-[#5A6577]">
                     Mỗi Lesson đều có riêng 1 mục Công thức &amp; Luyện tập Ngữ pháp cho học sinh ôn ngay trong bài.
                   </p>
                 </div>
@@ -717,7 +721,7 @@ export function TeacherLessonsPanel({
                   <button
                     type="button"
                     onClick={onGoToGrammar}
-                    className="text-xs font-semibold text-[#1769AA] hover:underline self-start sm:self-auto whitespace-nowrap"
+                    className="text-xs font-bold text-[#0369A1] hover:underline self-start sm:self-auto whitespace-nowrap"
                   >
                     Quản lý / Sửa chủ điểm Ngữ pháp →
                   </button>
@@ -726,14 +730,14 @@ export function TeacherLessonsPanel({
 
               <div className="flex flex-col sm:flex-row sm:items-end gap-3">
                 <div className="flex-1">
-                  <label htmlFor="les-grammar-topic" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="les-grammar-topic" className="block text-xs font-bold text-[#334155]">
                     Chủ điểm Ngữ pháp đính kèm
                   </label>
                   <select
                     id="les-grammar-topic"
                     value={selectedGrammarTopicId}
                     onChange={(e) => setSelectedGrammarTopicId(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                    className="mt-1.5 w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                   >
                     <option value="">
                       Tự động gợi ý theo tên bài ({resolvedPreviewGrammar.viTitle})
@@ -749,7 +753,7 @@ export function TeacherLessonsPanel({
                 <button
                   type="button"
                   onClick={handleInsertGrammarIntoContent}
-                  className="px-3.5 py-2 text-xs font-semibold text-[#1769AA] bg-white border border-[#1769AA]/30 hover:bg-[#1769AA]/5 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  className="px-4 py-2.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap shrink-0"
                 >
                   + Chèn công thức vào bài giảng
                 </button>
@@ -759,12 +763,12 @@ export function TeacherLessonsPanel({
                 {resolvedPreviewGrammar.formulas.slice(0, 3).map((card, idx) => (
                   <div
                     key={idx}
-                    className="bg-white border border-slate-200 rounded-lg p-3 space-y-1 text-xs"
+                    className="bg-white border border-[#DCE7F5] rounded-xl p-3 space-y-1 text-xs"
                   >
-                    <p className="font-bold text-[#1769AA]">{card.label}</p>
-                    <p className="font-mono text-[11px] text-slate-900">{card.pattern}</p>
+                    <p className="font-bold text-[#0284C7]">{card.label}</p>
+                    <p className="font-mono text-[11px] text-[#0F2744]">{card.pattern}</p>
                     {card.exampleEn && (
-                      <p className="text-[11px] text-slate-600 italic">{card.exampleEn}</p>
+                      <p className="text-[11px] text-[#5A6577] italic">{card.exampleEn}</p>
                     )}
                   </div>
                 ))}
@@ -773,10 +777,10 @@ export function TeacherLessonsPanel({
 
             <div>
               <div className="flex items-center justify-between">
-                <label htmlFor="les-vocab" className="block text-xs font-medium text-slate-700">
+                <label htmlFor="les-vocab" className="block text-xs font-bold text-[#334155]">
                   Từ vựng trọng tâm của bài (tùy chọn · Nghĩa | English | Từ loại | IPA | Ví dụ)
                 </label>
-                <span className="text-xs text-slate-500 tabular-nums">
+                <span className="text-xs font-semibold text-[#64748B] tabular-nums">
                   {previewVocab.length} từ
                 </span>
               </div>
@@ -786,12 +790,12 @@ export function TeacherLessonsPanel({
                 value={vocabLines}
                 onChange={(e) => setVocabLines(e.target.value)}
                 placeholder={SAMPLE_VOCAB_LINES}
-                className="mt-1 w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                className="mt-1.5 w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
               />
             </div>
 
             {formError && (
-              <p role="alert" className="text-xs font-medium text-rose-600">
+              <p role="alert" className="text-xs font-semibold text-rose-600">
                 {formError}
               </p>
             )}
@@ -800,14 +804,14 @@ export function TeacherLessonsPanel({
               <button
                 type="button"
                 onClick={() => setMode('list')}
-                className="px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                className="px-4 py-2 text-xs sm:text-sm font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-60"
+                className="px-5 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all disabled:opacity-60"
               >
                 {saving ? 'Đang lưu...' : editingId ? 'Cập nhật bài học' : 'Lưu & Đăng bài học'}
               </button>

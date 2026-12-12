@@ -1140,7 +1140,7 @@ export function HomePage({
         {activeTab === 'classroom' && (
           <section id="my-classroom" className="space-y-5 atelier-card-enter">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <h2 className="font-display text-2xl font-bold text-[#182945]">
+              <h2 className="font-display text-2xl font-extrabold text-[#0F2744]">
                 {role === 'teacher' ? 'Lớp học đang dạy' : 'Lớp học của em'}
               </h2>
 
@@ -1148,7 +1148,7 @@ export function HomePage({
                 <button
                   type="button"
                   onClick={onOpenAdmin}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors self-start md:self-auto whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all self-start md:self-auto whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Quản lý lớp học</span>
@@ -1166,12 +1166,12 @@ export function HomePage({
                       onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
                       placeholder="Mã lớp (VD: FLY-Q3VQ)"
                       aria-label="Nhập mã tham gia lớp học"
-                      className="w-48 sm:w-56 px-3 py-2 text-xs font-mono bg-[#FFFDF8] border border-[#D8CEB8] rounded-xl focus:border-[#1769AA] outline-none"
+                      className="w-48 sm:w-56 px-3 py-2 text-xs font-mono bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     />
                     <button
                       type="submit"
                       disabled={joinBusy || !joinCodeInput.trim()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0 disabled:opacity-50"
                     >
                       <KeyRound className="w-3.5 h-3.5" />
                       <span>{joinBusy ? 'Đang vào...' : 'Vào lớp'}</span>
@@ -1183,7 +1183,7 @@ export function HomePage({
                       type="button"
                       onClick={() => void onConnectClassroomSync()}
                       disabled={classroomSyncBusy}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#1769AA] bg-[#E8F3FC] hover:bg-[#D7ECFB] rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
                     >
                       <RefreshCw
                         className={`w-3.5 h-3.5 ${classroomSyncBusy ? 'animate-spin' : ''}`}
@@ -1205,28 +1205,28 @@ export function HomePage({
             )}
 
             {!user ? (
-              <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
                 <div className="flex items-center gap-3">
-                  <span className="w-9 h-9 rounded-xl bg-[#E8F3FC] text-[#1769AA] flex items-center justify-center shrink-0">
+                  <span className="w-9 h-9 rounded-xl bg-[#E0F2FE] text-[#0284C7] flex items-center justify-center shrink-0">
                     <GraduationCap className="w-5 h-5" />
                   </span>
-                  <p className="font-display text-sm sm:text-base font-bold text-[#182945]">
+                  <p className="font-display text-sm sm:text-base font-extrabold text-[#0F2744]">
                     Đăng nhập Google để mở bài học &amp; lưu điểm của lớp
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={onSignIn}
-                  className="inline-flex items-center justify-center px-3.5 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+                  className="inline-flex items-center justify-center px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0 self-start sm:self-auto"
                 >
                   Đăng nhập Google
                 </button>
               </div>
             ) : classroomTabs.length === 0 ? (
               <div className="space-y-4">
-                <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
-                  <GraduationCap className="w-9 h-9 text-[#1769AA] mx-auto" />
-                  <h3 className="mt-3 font-display text-lg font-bold text-[#182945]">
+                <div className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-8 text-center shadow-sm">
+                  <GraduationCap className="w-9 h-9 text-[#0284C7] mx-auto" />
+                  <h3 className="mt-3 font-display text-lg font-extrabold text-[#0F2744]">
                     {role === 'teacher' ? 'Chưa có lớp học nào' : 'Em chưa vào lớp nào'}
                   </h3>
                   <p className="mt-1 text-xs text-[#64748B]">
@@ -1243,7 +1243,7 @@ export function HomePage({
                     <button
                       type="button"
                       onClick={onOpenAdmin}
-                      className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
+                      className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Tạo lớp đầu tiên</span>
@@ -1260,17 +1260,17 @@ export function HomePage({
                       return (
                         <article
                           key={`${task.courseId}-${task.courseWorkId}`}
-                          className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 ${
+                          className={`rounded-2xl p-4 border-2 flex flex-col justify-between gap-3 shadow-xs ${
                             isDone
-                              ? 'bg-emerald-50/50 border-emerald-200'
-                              : 'bg-[#FFFDF8] border-[#E6DEC8]'
+                              ? 'bg-gradient-to-br from-[#FFFFFF] via-[#ECFDF5]/60 to-[#F4FAFF] border-[#6EE7B7]'
+                              : 'bg-white border-[#DCE7F5]'
                           }`}
                         >
                           <div className="space-y-1 min-w-0">
-                            <p className="text-[11px] font-semibold text-[#1769AA] truncate">
+                            <p className="text-[11px] font-bold text-[#0284C7] truncate">
                               {task.courseName}
                             </p>
-                            <h4 className="text-sm font-bold text-[#182945] line-clamp-2">
+                            <h4 className="font-display text-sm font-extrabold text-[#0F2744] line-clamp-2">
                               {task.title}
                             </h4>
                             {task.dueDateLabel && (
@@ -1280,7 +1280,7 @@ export function HomePage({
 
                           <div className="flex items-center justify-between gap-2">
                             <span
-                              className={`text-[11px] font-semibold ${
+                              className={`text-[11px] font-bold ${
                                 isDone ? 'text-emerald-700' : 'text-amber-800'
                               }`}
                             >
@@ -1295,7 +1295,7 @@ export function HomePage({
                               <button
                                 type="button"
                                 onClick={() => onOpenAppUrl(task.internalUrl!)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl transition-all whitespace-nowrap"
                               >
                                 <BookOpen className="w-3 h-3" />
                                 <span>Làm ngay</span>
@@ -1305,7 +1305,7 @@ export function HomePage({
                                 href={task.externalUrl || task.alternateLink}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-white border border-[#E6DEC8] hover:border-[#1769AA]/40 rounded-lg transition-colors whitespace-nowrap"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-white border border-[#BFDBFE] hover:border-[#0EA5E9] rounded-xl transition-colors whitespace-nowrap"
                               >
                                 <ExternalLink className="w-3 h-3" />
                                 <span>Mở bài</span>
@@ -1329,10 +1329,10 @@ export function HomePage({
                           key={cls.id}
                           type="button"
                           onClick={() => onSelectClassId(cls.id)}
-                          className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
+                          className={`px-3.5 py-2 text-xs sm:text-sm font-bold rounded-xl border transition-all whitespace-nowrap shrink-0 ${
                             isActive
-                              ? 'bg-[#1769AA] border-[#1769AA] text-white'
-                              : 'bg-[#FFFDF8] border-[#E6DEC8] text-[#334155] hover:border-[#1769AA]/45'
+                              ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] border-transparent text-white shadow-xs'
+                              : 'bg-white border-[#DCE7F5] text-[#334155] hover:border-[#7DD3FC] hover:text-[#0369A1]'
                           }`}
                         >
                           {cls.name}
@@ -1389,7 +1389,7 @@ export function HomePage({
 
             {user && generalAssignments.length > 0 && (
               <section id="general-assignments" className="space-y-3 pt-2">
-                <h3 className="font-display text-lg font-bold text-[#182945]">Bài tập mở chung</h3>
+                <h3 className="font-display text-lg font-extrabold text-[#0F2744]">Bài tập mở chung</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {generalAssignments.map((assignment) => {
                     const total = assignment.items.length;
@@ -1400,22 +1400,22 @@ export function HomePage({
                     return (
                       <article
                         key={assignment.id}
-                        className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 flex flex-col justify-between gap-3"
+                        className="bg-white border border-[#DCE7F5] rounded-2xl p-4 flex flex-col justify-between gap-3 shadow-xs hover:border-[#7DD3FC] transition-colors"
                       >
                         <div className="space-y-1">
-                          <p className="text-[11px] font-semibold text-[#64748B]">
+                          <p className="text-[11px] font-bold text-[#64748B]">
                             {MODE_LABELS[assignment.recommendedMode]} · {total} từ
                             {assignment.dueDate ? ` · Hạn ${assignment.dueDate}` : ''}
                           </p>
-                          <h4 className="font-display text-base font-bold text-[#182945] leading-snug">
+                          <h4 className="font-display text-base font-extrabold text-[#0F2744] leading-snug">
                             {assignment.title}
                           </h4>
                         </div>
                         <div className="space-y-2.5">
-                          <div className="h-1.5 w-full bg-[#EFE8D8] rounded-full overflow-hidden">
+                          <div className="h-2 w-full bg-[#E2E8F0] rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full ${
-                                isCompleted ? 'bg-[#158D64]' : 'bg-[#1769AA]'
+                                isCompleted ? 'bg-[#10B981]' : 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB]'
                               }`}
                               style={{ width: `${pct}%` }}
                             />
@@ -1423,7 +1423,7 @@ export function HomePage({
                           <button
                             type="button"
                             onClick={() => onOpenAssignment(assignment)}
-                            className="w-full px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap"
+                            className="w-full px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
                           >
                             {isCompleted ? 'Ôn lại' : 'Làm bài (+30 XP)'}
                           </button>
@@ -1437,15 +1437,15 @@ export function HomePage({
           </section>
         )}
 
-        {/* TAB 3: PHÒNG NGỮ PHÁP (GỌN NHẸ, KHÔNG CHỮ DÀI) */}
+        {/* TAB 3: PHÒNG NGỮ PHÁP */}
         {activeTab === 'grammar' && (
           <section id="grammar-lab" className="space-y-5 atelier-card-enter">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-2xl font-bold text-[#182945]">
+                <h2 className="font-display text-2xl font-extrabold text-[#0F2744]">
                   Ngữ pháp Cambridge Flyers
                 </h2>
-                <p className="text-xs font-semibold text-[#158D64] mt-0.5 tabular-nums">
+                <p className="text-xs font-bold text-[#059669] mt-0.5 tabular-nums">
                   Đã xong {grammarDoneCount}/{availableGrammarTopics.length} chủ điểm
                 </p>
               </div>
@@ -1454,7 +1454,7 @@ export function HomePage({
                 <button
                   type="button"
                   onClick={() => onOpenGrammar(availableGrammarTopics[0].id, activeClassInfo?.id)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#158D64] hover:bg-[#0F7652] rounded-xl transition-colors whitespace-nowrap self-start sm:self-auto"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap self-start sm:self-auto"
                 >
                   <GraduationCap className="w-4 h-4" />
                   <span>Mở Phòng Ngữ pháp</span>
@@ -1463,9 +1463,9 @@ export function HomePage({
             </div>
 
             {availableGrammarTopics.length === 0 ? (
-              <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center space-y-2">
-                <GraduationCap className="w-9 h-9 text-[#158D64] mx-auto" />
-                <h3 className="font-display text-lg font-bold text-[#182945]">
+              <div className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-8 text-center space-y-2 shadow-sm">
+                <GraduationCap className="w-9 h-9 text-[#059669] mx-auto" />
+                <h3 className="font-display text-lg font-extrabold text-[#0F2744]">
                   {activeClassInfo
                     ? `Lớp ${activeClassInfo.name} chưa mở chủ điểm ngữ pháp nào`
                     : 'Hãy vào lớp học để mở Ngữ pháp của lớp'}
@@ -1479,7 +1479,7 @@ export function HomePage({
                   <button
                     type="button"
                     onClick={() => switchTab('classroom')}
-                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
+                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
                   >
                     <KeyRound className="w-3.5 h-3.5" />
                     <span>Vào lớp học ngay</span>
@@ -1500,20 +1500,20 @@ export function HomePage({
                     return (
                       <article
                         key={topic.id}
-                        className={`rounded-2xl border p-4 flex flex-col justify-between gap-4 transition-all duration-150 hover:-translate-y-0.5 ${
+                        className={`rounded-2xl border-2 p-4 flex flex-col justify-between gap-4 transition-all duration-150 hover:-translate-y-0.5 shadow-xs ${
                           isDone
-                            ? 'bg-[#F4FBF7] border-[#158D64]/35'
-                            : 'bg-[#FFFDF8] border-[#E6DEC8] hover:border-[#1769AA]/45'
+                            ? 'bg-gradient-to-br from-[#FFFFFF] via-[#ECFDF5]/60 to-[#F4FAFF] border-[#6EE7B7]'
+                            : 'bg-white border-[#DCE7F5] hover:border-[#7DD3FC]'
                         }`}
                       >
                         <div className="space-y-1">
-                          <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                            <span className="text-[#1769AA] truncate">{topic.unitTag}</span>
-                            <span className={isDone ? 'text-[#158D64]' : 'text-[#64748B] tabular-nums'}>
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                            <span className="text-[#0284C7] truncate">{topic.unitTag}</span>
+                            <span className={isDone ? 'text-[#059669]' : 'text-[#64748B] tabular-nums'}>
                               {isDone ? 'Đã xong' : `${bestCorrect}/${topic.exercises.length} câu`}
                             </span>
                           </div>
-                          <h3 className="font-display text-base font-bold text-[#182945] leading-snug">
+                          <h3 className="font-display text-base font-extrabold text-[#0F2744] leading-snug">
                             {topic.viTitle}
                           </h3>
                         </div>
@@ -1521,10 +1521,10 @@ export function HomePage({
                         <button
                           type="button"
                           onClick={() => onOpenGrammar(topic.id, activeClassInfo?.id)}
-                          className={`w-full px-3.5 py-2 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                          className={`w-full px-3.5 py-2 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                             isDone
-                              ? 'bg-[#FFFDF8] border border-[#158D64]/35 text-[#0F694A] hover:bg-[#E7F7EF]'
-                              : 'bg-[#1769AA] hover:bg-[#12558B] text-white'
+                              ? 'bg-white border border-[#6EE7B7] text-[#059669] hover:bg-[#ECFDF5]'
+                              : 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 text-white shadow-xs'
                           }`}
                         >
                           {isDone ? 'Ôn lại' : `Luyện ngay (+${topic.xpReward} XP)`}
@@ -1551,9 +1551,9 @@ export function HomePage({
                   className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
                 >
                   {spotlightWord && (
-                    <div className="lg:col-span-5 bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-5 flex flex-col justify-between gap-3.5 shadow-xs">
+                    <div className="lg:col-span-5 bg-gradient-to-br from-[#FFFFFF] via-[#FFFBF2] to-[#FEF3C7]/40 border-2 border-[#FDE68A] rounded-3xl p-5 flex flex-col justify-between gap-3.5 shadow-sm">
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-xs font-semibold text-[#D97706] tabular-nums">
+                        <span className="text-xs font-extrabold text-[#D97706] tabular-nums">
                           Thẻ nhanh · {(spotlightIndex % gamesSpotlightPool.length) + 1}/
                           {gamesSpotlightPool.length}
                         </span>
@@ -1562,7 +1562,7 @@ export function HomePage({
                             type="button"
                             onClick={() => speakEnglish(spotlightWord.en)}
                             aria-label={`Nghe phát âm ${spotlightWord.en}`}
-                            className="p-2 text-[#1769AA] bg-[#E8F3FC] hover:bg-[#D7ECFB] rounded-xl transition-colors"
+                            className="p-2 text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors"
                           >
                             <Volume2 className="w-4 h-4" />
                           </button>
@@ -1570,7 +1570,7 @@ export function HomePage({
                             type="button"
                             onClick={handleNextSpotlight}
                             aria-label="Đổi từ khác"
-                            className="group inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#334155] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap"
+                            className="group inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap"
                           >
                             <Shuffle className="w-3.5 h-3.5 transition-transform duration-300 group-hover:rotate-180" />
                             <span>Đổi từ</span>
@@ -1589,19 +1589,19 @@ export function HomePage({
                             spotlightFlipped ? 'is-flipped' : ''
                           }`}
                         >
-                          <div className="atelier-flip-face col-start-1 row-start-1 rounded-2xl p-4 bg-[#FBF8F1] hover:bg-[#F6EFE0] transition-colors flex flex-col justify-between min-h-[158px]">
+                          <div className="atelier-flip-face col-start-1 row-start-1 rounded-2xl p-4 bg-[#FFFDF7] border border-[#FDE68A]/80 hover:bg-[#FFFBEB] transition-colors flex flex-col justify-between min-h-[158px]">
                             <div className="flex items-start gap-3.5">
                               {spotlightWord.image && (
                                 <img
                                   src={spotlightWord.image}
                                   alt={spotlightWord.en}
                                   referrerPolicy="no-referrer"
-                                  className="w-16 h-16 rounded-xl object-cover border border-[#E6DEC8] bg-white shrink-0"
+                                  className="w-16 h-16 rounded-xl object-cover border border-[#DCE7F5] bg-white shrink-0"
                                 />
                               )}
 
                               <div className="min-w-0 flex-1 space-y-1">
-                                <p className="font-display text-2xl font-extrabold text-[#182945] tracking-tight break-words">
+                                <p className="font-display text-2xl font-extrabold text-[#0F2744] tracking-tight break-words">
                                   {spotlightWord.en}
                                 </p>
                                 {(spotlightWord.pos || spotlightWord.ipa) && (
@@ -1618,18 +1618,18 @@ export function HomePage({
                               </div>
                             </div>
 
-                            <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1769AA]">
+                            <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-[#0284C7]">
                               <RotateCw className="w-3.5 h-3.5" />
                               <span>Chạm xem nghĩa tiếng Việt</span>
                             </p>
                           </div>
 
-                          <div className="atelier-flip-face atelier-flip-back col-start-1 row-start-1 rounded-2xl p-4 bg-[#EEF6FD] flex flex-col justify-between min-h-[158px]">
+                          <div className="atelier-flip-face atelier-flip-back col-start-1 row-start-1 rounded-2xl p-4 bg-[#EFF6FF] border border-[#BFDBFE] flex flex-col justify-between min-h-[158px]">
                             <div className="min-w-0 space-y-1.5">
-                              <p className="text-[11px] font-semibold text-[#1769AA]/80">
+                              <p className="text-[11px] font-bold text-[#0284C7]">
                                 {spotlightWord.en}
                               </p>
-                              <p className="font-display text-xl font-bold text-[#1769AA] break-words">
+                              <p className="font-display text-xl font-extrabold text-[#0369A1] break-words">
                                 {spotlightWord.vi}
                               </p>
                               {spotlightWord.exampleVi && (
@@ -1638,7 +1638,7 @@ export function HomePage({
                                 </p>
                               )}
                             </div>
-                            <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1769AA]">
+                            <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-[#0284C7]">
                               <RotateCw className="w-3.5 h-3.5" />
                               <span>Chạm để lật lại</span>
                             </p>
@@ -1651,7 +1651,7 @@ export function HomePage({
                   <div
                     className={`${
                       spotlightWord ? 'lg:col-span-7' : 'lg:col-span-12'
-                    } bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-5 flex flex-col justify-between gap-4 shadow-xs`}
+                    } bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-5 flex flex-col justify-between gap-4 shadow-sm`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-center gap-3.5 min-w-0">
@@ -1659,10 +1659,10 @@ export function HomePage({
                           src={vocabExplorerImg}
                           alt="Khám phá từ vựng Flyers"
                           referrerPolicy="no-referrer"
-                          className="w-12 h-12 rounded-2xl object-cover border border-[#E6DEC8] shrink-0"
+                          className="w-12 h-12 rounded-2xl object-cover border border-[#BFDBFE] shrink-0"
                         />
                         <div className="min-w-0 flex-1">
-                          <h3 className="font-display text-lg font-bold text-[#182945] leading-snug">
+                          <h3 className="font-display text-lg font-extrabold text-[#0F2744] leading-snug">
                             Chọn chế độ luyện tập
                           </h3>
                           <p className="text-xs text-[#5A6577] tabular-nums mt-0.5">
@@ -1682,7 +1682,7 @@ export function HomePage({
                             setSpotlightIndex(0);
                             setSpotlightFlipped(false);
                           }}
-                          className="sm:max-w-[230px] px-3 py-1.5 text-xs font-semibold bg-[#FBF8F1] border border-[#D8CEB8] rounded-xl text-[#182945] focus:outline-none focus:border-[#1769AA] truncate"
+                          className="sm:max-w-[230px] px-3 py-1.5 text-xs font-bold bg-white border border-[#BFDBFE] rounded-xl text-[#0F2744] focus:outline-none focus:border-[#0EA5E9] truncate"
                         >
                           {scopedDecks.map((d) => (
                             <option key={d.id} value={d.id}>
@@ -1697,11 +1697,11 @@ export function HomePage({
                       <button
                         type="button"
                         onClick={() => onOpenDeck(quickDeck, 'typing')}
-                        className="group text-left p-3.5 rounded-2xl bg-[#FBF8F1] hover:bg-[#EEF6FD] border border-[#E6DEC8] hover:border-[#1769AA]/45 transition-all duration-150 hover:-translate-y-0.5 flex flex-col gap-2"
+                        className="group text-left p-3.5 rounded-2xl bg-[#F8FBFF] hover:bg-[#EFF6FF] border border-[#DCE7F5] hover:border-[#7DD3FC] transition-all duration-150 hover:-translate-y-0.5 flex flex-col gap-2"
                       >
-                        <Keyboard className="w-5 h-5 text-[#1769AA]" />
+                        <Keyboard className="w-5 h-5 text-[#0284C7]" />
                         <div>
-                          <span className="block font-display text-sm font-bold text-[#182945]">
+                          <span className="block font-display text-sm font-extrabold text-[#0F2744]">
                             Gõ từ nhanh
                           </span>
                           <span className="block text-[11px] text-[#64748B] mt-0.5">
@@ -1713,11 +1713,11 @@ export function HomePage({
                       <button
                         type="button"
                         onClick={() => onOpenDeck(quickDeck, 'dictation')}
-                        className="group text-left p-3.5 rounded-2xl bg-[#FBF8F1] hover:bg-[#FDF2F4] border border-[#E6DEC8] hover:border-[#D44D68]/45 transition-all duration-150 hover:-translate-y-0.5 flex flex-col gap-2"
+                        className="group text-left p-3.5 rounded-2xl bg-[#FFF8FA] hover:bg-[#FFF1F2] border border-[#FECDD3]/70 hover:border-[#FB7185] transition-all duration-150 hover:-translate-y-0.5 flex flex-col gap-2"
                       >
-                        <Headphones className="w-5 h-5 text-[#D44D68]" />
+                        <Headphones className="w-5 h-5 text-[#E11D48]" />
                         <div>
-                          <span className="block font-display text-sm font-bold text-[#182945]">
+                          <span className="block font-display text-sm font-extrabold text-[#0F2744]">
                             Nghe viết
                           </span>
                           <span className="block text-[11px] text-[#64748B] mt-0.5">
@@ -1729,11 +1729,11 @@ export function HomePage({
                       <button
                         type="button"
                         onClick={() => onOpenDeck(quickDeck, 'flashcards')}
-                        className="group text-left p-3.5 rounded-2xl bg-[#FBF8F1] hover:bg-[#EFFAF4] border border-[#E6DEC8] hover:border-[#158D64]/45 transition-all duration-150 hover:-translate-y-0.5 flex flex-col gap-2"
+                        className="group text-left p-3.5 rounded-2xl bg-[#F4FBF7] hover:bg-[#ECFDF5] border border-[#A7F3D0]/80 hover:border-[#34D399] transition-all duration-150 hover:-translate-y-0.5 flex flex-col gap-2"
                       >
-                        <Layers className="w-5 h-5 text-[#158D64]" />
+                        <Layers className="w-5 h-5 text-[#059669]" />
                         <div>
-                          <span className="block font-display text-sm font-bold text-[#182945]">
+                          <span className="block font-display text-sm font-extrabold text-[#0F2744]">
                             Lật thẻ
                           </span>
                           <span className="block text-[11px] text-[#64748B] mt-0.5">
@@ -1745,11 +1745,11 @@ export function HomePage({
                       <button
                         type="button"
                         onClick={() => onOpenDeck(quickDeck, 'game')}
-                        className="group text-left p-3.5 rounded-2xl bg-[#FBF8F1] hover:bg-[#FEF6E6] border border-[#E6DEC8] hover:border-[#D97706]/45 transition-all duration-150 hover:-translate-y-0.5 flex flex-col gap-2"
+                        className="group text-left p-3.5 rounded-2xl bg-[#FFFBEB] hover:bg-[#FEF3C7]/80 border border-[#FDE68A] hover:border-[#F59E0B] transition-all duration-150 hover:-translate-y-0.5 flex flex-col gap-2"
                       >
                         <Gamepad2 className="w-5 h-5 text-[#D97706]" />
                         <div>
-                          <span className="block font-display text-sm font-bold text-[#182945]">
+                          <span className="block font-display text-sm font-extrabold text-[#0F2744]">
                             Mini Game
                           </span>
                           <span className="block text-[11px] text-[#64748B] mt-0.5">
@@ -1766,7 +1766,7 @@ export function HomePage({
             <section id="deck-library" className="space-y-4">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-display text-2xl font-bold text-[#182945]">
+                  <h2 className="font-display text-2xl font-extrabold text-[#0F2744]">
                     {activeClassInfo ? `Kho bộ từ lớp ${activeClassInfo.name}` : 'Kho bộ từ lớp học'}
                   </h2>
                   <p className="text-xs text-[#64748B] tabular-nums">
@@ -1783,7 +1783,7 @@ export function HomePage({
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Tìm bộ từ..."
                       aria-label="Tìm bộ từ vựng"
-                      className="w-full sm:w-52 pl-9 pr-3 py-2 text-sm bg-[#FFFDF8] border border-[#D8CEB8] rounded-xl text-[#182945] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#1769AA]"
+                      className="w-full sm:w-52 pl-9 pr-3 py-2 text-sm bg-white border border-[#BFDBFE] rounded-xl text-[#0F2744] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20"
                     />
                   </div>
 
@@ -1791,15 +1791,15 @@ export function HomePage({
                     <div
                       role="group"
                       aria-label="Lọc loại bộ từ"
-                      className="inline-flex items-center gap-1 p-1 bg-[#EFE8D8] rounded-xl shrink-0"
+                      className="inline-flex items-center gap-1 p-1 bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl shrink-0"
                     >
                       <button
                         type="button"
                         onClick={() => setFilter('all')}
-                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                        className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                           filter === 'all'
-                            ? 'bg-[#FFFDF8] text-[#182945] shadow-xs'
-                            : 'text-[#475569] hover:text-[#182945]'
+                            ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                            : 'text-[#334155] hover:text-[#0369A1]'
                         }`}
                       >
                         Tất cả
@@ -1807,10 +1807,10 @@ export function HomePage({
                       <button
                         type="button"
                         onClick={() => setFilter('builtin')}
-                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                        className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                           filter === 'builtin'
-                            ? 'bg-[#FFFDF8] text-[#182945] shadow-xs'
-                            : 'text-[#475569] hover:text-[#182945]'
+                            ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                            : 'text-[#334155] hover:text-[#0369A1]'
                         }`}
                       >
                         Mặc định
@@ -1818,10 +1818,10 @@ export function HomePage({
                       <button
                         type="button"
                         onClick={() => setFilter('custom')}
-                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                        className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                           filter === 'custom'
-                            ? 'bg-[#FFFDF8] text-[#182945] shadow-xs'
-                            : 'text-[#475569] hover:text-[#182945]'
+                            ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                            : 'text-[#334155] hover:text-[#0369A1]'
                         }`}
                       >
                         Tự tạo ({customDecks.length})
@@ -1832,9 +1832,9 @@ export function HomePage({
               </div>
 
               {filteredDecks.length === 0 ? (
-                <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center space-y-2">
-                  <BookOpen className="w-8 h-8 text-[#1769AA] mx-auto" />
-                  <h3 className="mt-2 font-display text-base font-bold text-[#182945]">
+                <div className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-8 text-center space-y-2 shadow-sm">
+                  <BookOpen className="w-8 h-8 text-[#0284C7] mx-auto" />
+                  <h3 className="mt-2 font-display text-base font-extrabold text-[#0F2744]">
                     {scopedDecks.length === 0
                       ? activeClassInfo
                         ? `Lớp ${activeClassInfo.name} chưa có bộ từ luyện tập nào`
@@ -1851,7 +1851,7 @@ export function HomePage({
                       <button
                         type="button"
                         onClick={() => switchTab('classroom')}
-                        className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
+                        className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
                       >
                         <KeyRound className="w-3.5 h-3.5" />
                         <span>{activeClassInfo ? 'Mở Lớp học' : 'Vào lớp học ngay'}</span>
@@ -1865,7 +1865,7 @@ export function HomePage({
                           setSearchQuery('');
                           setFilter('all');
                         }}
-                        className="mt-3 px-4 py-2 text-xs font-semibold text-[#182945] bg-[#EFE8D8] hover:bg-[#E4DAC4] rounded-xl transition-colors"
+                        className="mt-3 px-4 py-2 text-xs font-bold text-[#0F2744] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded-xl transition-colors"
                       >
                         Hiện tất cả
                       </button>
@@ -1891,19 +1891,23 @@ export function HomePage({
                     return (
                       <article
                         key={deck.id}
-                        className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#1769AA]/45"
+                        className={`rounded-2xl border-2 p-4 sm:p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 shadow-xs ${
+                          isCompleted
+                            ? 'bg-gradient-to-br from-[#FFFFFF] via-[#ECFDF5]/50 to-[#F4FAFF] border-[#6EE7B7]'
+                            : 'bg-white border-[#DCE7F5] hover:border-[#7DD3FC]'
+                        }`}
                       >
                         <div className="space-y-2 min-w-0">
-                          <div className="flex items-center justify-between gap-2 text-[11px] font-semibold tabular-nums">
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums">
                             <span className="text-[#64748B]">
                               {deck.isCustom ? 'Tự tạo' : 'Flyers'} · {total} từ
                             </span>
                             <span
                               className={
                                 isCompleted
-                                  ? 'text-[#158D64]'
+                                  ? 'text-[#059669]'
                                   : mastered > 0
-                                  ? 'text-[#1769AA]'
+                                  ? 'text-[#0284C7]'
                                   : 'text-[#64748B]'
                               }
                             >
@@ -1915,7 +1919,7 @@ export function HomePage({
                             </span>
                           </div>
 
-                          <h3 className="font-display text-base font-bold text-[#182945] leading-snug">
+                          <h3 className="font-display text-base font-extrabold text-[#0F2744] leading-snug">
                             {deck.title}
                           </h3>
 
@@ -1934,7 +1938,7 @@ export function HomePage({
                                   alt=""
                                   aria-hidden="true"
                                   referrerPolicy="no-referrer"
-                                  className="w-8 h-8 rounded-lg object-cover border border-[#E6DEC8] bg-white shrink-0"
+                                  className="w-8 h-8 rounded-lg object-cover border border-[#DCE7F5] bg-white shrink-0"
                                 />
                               ))}
                               {sampleWords.length > 0 && (
@@ -1945,7 +1949,7 @@ export function HomePage({
                             </div>
                           ) : (
                             sampleWords.length > 0 && (
-                              <p className="text-[11px] font-medium text-[#1769AA]/85 truncate pt-0.5">
+                              <p className="text-[11px] font-semibold text-[#0284C7] truncate pt-0.5">
                                 {sampleWords.join(' · ')}
                               </p>
                             )
@@ -1954,21 +1958,23 @@ export function HomePage({
 
                         <div className="space-y-3 pt-1">
                           {mastered > 0 && (
-                            <div className="h-1 w-full bg-[#EFE8D8] rounded-full overflow-hidden">
+                            <div className="h-1.5 w-full bg-[#E2E8F0] rounded-full overflow-hidden">
                               <div
                                 className={`h-full rounded-full transition-all duration-500 ${
-                                  isCompleted ? 'bg-[#158D64]' : 'bg-[#1769AA]'
+                                  isCompleted
+                                    ? 'bg-[#10B981]'
+                                    : 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB]'
                                 }`}
                                 style={{ width: `${pct}%` }}
                               />
                             </div>
                           )}
 
-                          <div className="pt-2.5 border-t border-[#EAE2CF] flex items-center justify-between gap-2">
+                          <div className="pt-2.5 border-t border-[#E2E8F0] flex items-center justify-between gap-2">
                             <button
                               type="button"
                               onClick={() => onOpenDeck(deck, 'typing')}
-                              className="flex-1 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap"
+                              className="flex-1 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
                             >
                               {isCompleted ? 'Ôn lại' : 'Học ngay'}
                             </button>
@@ -1976,7 +1982,7 @@ export function HomePage({
                             <button
                               type="button"
                               onClick={() => onOpenDeck(deck, 'game')}
-                              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#9A4B04] bg-[#FEF3DE] hover:bg-[#FDE8C3] rounded-xl transition-colors whitespace-nowrap shrink-0"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#B45309] bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#FCD34D] rounded-xl transition-colors whitespace-nowrap shrink-0"
                             >
                               <Gamepad2 className="w-3.5 h-3.5" />
                               <span>Game</span>
@@ -2000,7 +2006,7 @@ export function HomePage({
             <button
               type="button"
               onClick={onOpenAdmin}
-              className="text-[#5A6577] hover:text-[#1769AA] transition-colors font-medium"
+              className="text-[#5A6577] hover:text-[#0369A1] transition-colors font-bold"
             >
               {role === 'teacher' ? 'Giao bài & Quản trị lớp học' : 'Góc Cô giáo (Quản trị)'}
             </button>

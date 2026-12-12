@@ -190,7 +190,7 @@ export function Header({
   homeLabel = 'Trang chủ',
 }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-30 bg-[#FFFDF8]/95 backdrop-blur border-b border-[#E6DEC8]">
+    <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
       <div className="max-w-[1200px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 xl:gap-4">
         <button
           type="button"
@@ -202,7 +202,7 @@ export function Header({
 
         <nav
           aria-label="Điều hướng học từ vựng"
-          className="hidden lg:flex items-center justify-center gap-1 p-1 rounded-2xl bg-[#F5EFE2] border border-[#E6DEC8]"
+          className="hidden lg:flex items-center justify-center gap-1.5 xl:gap-2"
         >
           {NAV_ITEMS.map((item) => {
             const active = mode === item.id;
@@ -215,10 +215,10 @@ export function Header({
                   if (e.detail > 0) e.currentTarget.blur();
                   onModeChange(item.id);
                 }}
-                className={`inline-flex items-center justify-center gap-1 xl:gap-1.5 px-2.5 py-1.5 border rounded-xl text-[11px] xl:text-xs font-bold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1769AA]/30 ${
-                  active
-                    ? 'bg-[#FFFDF8] border-[#1769AA]/35 text-[#1769AA] shadow-xs'
-                    : 'bg-transparent border-transparent text-[#5A6577] hover:text-[#182945] hover:bg-[#FFFDF8]/70'
+                className={`inline-flex items-center justify-center gap-1 xl:gap-1.5 px-2.5 xl:px-3 py-1.5 border rounded-xl text-[11px] xl:text-xs font-bold whitespace-nowrap shrink-0 transition-all focus-visible:outline-none ${
+                  item.baseClass
+                } ${item.hoverClass} ${
+                  active ? `${item.activeClass} -translate-y-px` : 'opacity-85 hover:opacity-100'
                 }`}
               >
                 {item.icon}
@@ -233,7 +233,7 @@ export function Header({
             <button
               type="button"
               onClick={onGoHome}
-              className="px-2.5 xl:px-3 py-1.5 text-xs xl:text-sm font-semibold text-[#182945] bg-[#FFFDF8] border border-[#E6DEC8] rounded-xl hover:bg-[#F5EFE2] transition-colors whitespace-nowrap shrink-0"
+              className="px-2.5 xl:px-3 py-1.5 text-xs xl:text-sm font-bold text-[#334155] bg-white border border-[#DCE7F5] rounded-xl hover:border-[#7DD3FC] hover:text-[#0369A1] transition-colors whitespace-nowrap shrink-0"
             >
               {homeLabel}
             </button>
@@ -241,7 +241,7 @@ export function Header({
           <button
             type="button"
             onClick={onRestart}
-            className="px-2.5 xl:px-3.5 py-1.5 text-xs xl:text-sm font-semibold text-[#182945] bg-[#F5EFE2] border border-[#E6DEC8] rounded-xl hover:bg-[#EDE4D2] transition-colors whitespace-nowrap shrink-0"
+            className="px-2.5 xl:px-3.5 py-1.5 text-xs xl:text-sm font-bold text-[#0369A1] bg-[#E0F2FE] border border-[#7DD3FC] rounded-xl hover:bg-[#BAE6FD] transition-colors whitespace-nowrap shrink-0"
           >
             Làm lại từ đầu
           </button>
@@ -250,7 +250,7 @@ export function Header({
 
       <nav
         aria-label="Điều hướng học từ vựng trên di động"
-        className="lg:hidden border-t border-[#E6DEC8] bg-[#F6EFE0]/90 px-3 sm:px-6 py-1.5 flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto"
+        className="lg:hidden border-t border-[#DCE7F5] bg-[#F8FBFF]/95 px-3 sm:px-6 py-1.5 flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto"
       >
         {NAV_ITEMS.map((item) => {
           const active = mode === item.id;
@@ -263,10 +263,10 @@ export function Header({
                 if (e.detail > 0) e.currentTarget.blur();
                 onModeChange(item.id);
               }}
-              className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 border rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none ${
-                active
-                  ? 'bg-[#FFFDF8] border-[#1769AA]/40 text-[#1769AA] shadow-xs'
-                  : 'bg-[#FFFDF8]/75 border-[#E6DEC8] text-[#5A6577] hover:text-[#182945]'
+              className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 border rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all focus-visible:outline-none ${
+                item.baseClass
+              } ${item.hoverClass} ${
+                active ? item.activeClass : 'opacity-85 hover:opacity-100'
               }`}
             >
               {item.icon}

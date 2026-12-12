@@ -225,19 +225,19 @@ export function Part1AssignmentSheet({
   return (
     <div className="space-y-4">
       {/* Control Toolbar */}
-      <div className="no-print bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-5 space-y-3.5">
+      <div className="no-print bg-white border border-[#DCE7F5] rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="font-display text-lg sm:text-xl font-bold text-[#182945] leading-snug">
+            <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#0F2744] leading-snug">
               {assignment.title}
             </h1>
             <p className="text-xs text-[#5A6577] mt-1">
               Đã điền{' '}
-              <span className="font-semibold text-[#182945] tabular-nums">
+              <span className="font-bold text-[#0F2744] tabular-nums">
                 {answeredCount}/{pack.items.length}
               </span>{' '}
               câu · Thuộc{' '}
-              <span className="font-semibold text-[#158D64] tabular-nums">
+              <span className="font-bold text-[#059669] tabular-nums">
                 {masteredSoFar}/{assignment.items.length}
               </span>{' '}
               từ
@@ -245,7 +245,7 @@ export function Part1AssignmentSheet({
                 <>
                   {' '}
                   · Cao nhất{' '}
-                  <span className="font-semibold text-[#1769AA] tabular-nums">
+                  <span className="font-bold text-[#0284C7] tabular-nums">
                     {bestScore}/{assignment.items.length}
                   </span>
                 </>
@@ -257,10 +257,10 @@ export function Part1AssignmentSheet({
             <button
               type="button"
               onClick={() => void handlePlayAllSequential()}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl transition-colors whitespace-nowrap ${
                 playingAll
-                  ? 'bg-[#D44D68] hover:bg-[#B83952] text-white'
-                  : 'bg-[#E8F3FC] hover:bg-[#D7ECFB] text-[#1769AA]'
+                  ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                  : 'bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#0369A1] border border-[#7DD3FC]'
               }`}
             >
               {playingAll ? (
@@ -283,10 +283,10 @@ export function Part1AssignmentSheet({
               onClick={() => {
                 setPrintPreview((prev) => !prev);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border transition-colors whitespace-nowrap ${
                 printPreview
-                  ? 'bg-[#182945] text-white border-[#182945]'
-                  : 'bg-[#FFFDF8] text-[#182945] border-[#D8CEB8] hover:bg-[#F5EFE2]'
+                  ? 'bg-[#0F2744] text-white border-[#0F2744]'
+                  : 'bg-white text-[#334155] border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1]'
               }`}
             >
               {printPreview ? (
@@ -305,9 +305,9 @@ export function Part1AssignmentSheet({
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#334155] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-xl transition-colors whitespace-nowrap"
             >
-              <Printer className="w-3.5 h-3.5" />
+              <Printer className="w-3.5 h-3.5 text-[#0284C7]" />
               <span>In phiếu</span>
             </button>
           </div>
@@ -317,12 +317,12 @@ export function Part1AssignmentSheet({
         {checked && (
           <div
             role="status"
-            className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            className={`rounded-2xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
               gradingSummary.pct >= 80
-                ? 'bg-[#E7F7EF] border-[#158D64]/35 text-[#0F694A]'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                 : gradingSummary.pct >= 50
-                ? 'bg-[#EEF6FD] border-[#1769AA]/30 text-[#182945]'
-                : 'bg-[#FEF3DE] border-[#D97706]/35 text-[#92400E]'
+                ? 'bg-[#EFF6FF] border-[#BFDBFE] text-[#0F2744]'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
             }`}
           >
             <div className="flex items-start sm:items-center gap-2.5">
@@ -345,7 +345,7 @@ export function Part1AssignmentSheet({
                 <button
                   type="button"
                   onClick={() => onPracticeMissed(gradingSummary.missedItems)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                   <span>Ôn {gradingSummary.missedItems.length} từ chưa đúng</span>
@@ -354,7 +354,7 @@ export function Part1AssignmentSheet({
               <button
                 type="button"
                 onClick={handleResetAll}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#182945] bg-white/80 hover:bg-white border border-black/10 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#0F2744] bg-white hover:bg-[#F8FBFF] border border-[#DCE7F5] rounded-xl transition-colors whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Làm lại</span>
@@ -366,10 +366,10 @@ export function Part1AssignmentSheet({
 
       {/* Numbered Part 1 Sheet */}
       <div
-        className={`rounded-2xl border p-5 sm:p-7 ${
+        className={`rounded-3xl p-5 sm:p-7 ${
           printPreview
-            ? 'bg-white border-slate-300 shadow-none'
-            : 'bg-[#FFFDF8] border-[#E6DEC8]'
+            ? 'bg-white border border-slate-300 shadow-none'
+            : 'bg-white border-2 border-[#BFDBFE] shadow-sm'
         }`}
       >
         <ReviewPart1Dictation
@@ -383,13 +383,13 @@ export function Part1AssignmentSheet({
         />
 
         {/* Bottom Action Footer */}
-        <div className="no-print mt-6 pt-4 border-t border-[#EAE2CF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="no-print mt-6 pt-4 border-t border-[#DCE7F5] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 text-xs text-[#5A6577]">
             {printPreview && (
               <button
                 type="button"
                 onClick={() => setShowAnswerKey((prev) => !prev)}
-                className="font-semibold text-[#1769AA] hover:underline"
+                className="font-bold text-[#0284C7] hover:underline"
               >
                 {showAnswerKey ? 'Ẩn đáp án in' : 'Hiện đáp án trên bản in'}
               </button>
@@ -398,7 +398,7 @@ export function Part1AssignmentSheet({
               <button
                 type="button"
                 onClick={onSwitchToStepByStep}
-                className="font-semibold text-[#1769AA] hover:underline"
+                className="font-bold text-[#0284C7] hover:underline"
               >
                 Chuyển sang luyện nghe từng từ →
               </button>
@@ -410,7 +410,7 @@ export function Part1AssignmentSheet({
               <button
                 type="button"
                 onClick={handleResetAll}
-                className="px-3.5 py-2.5 text-xs font-semibold text-[#5A6577] hover:text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors whitespace-nowrap"
+                className="px-3.5 py-2.5 text-xs font-bold text-[#334155] hover:text-[#0F2744] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap"
               >
                 Xóa làm lại
               </button>
@@ -418,7 +418,7 @@ export function Part1AssignmentSheet({
             <button
               type="button"
               onClick={handleSubmit}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>{checked ? 'Chấm lại bài Part 1' : 'Nộp bài & Chấm điểm Part 1'}</span>

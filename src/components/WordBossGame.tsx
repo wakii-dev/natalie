@@ -571,7 +571,7 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
                     onClick={() => setDifficulty(level)}
                     className={`p-2.5 sm:p-3 rounded-xl border text-center transition-colors ${
                       selected
-                        ? 'bg-[#1769AA] border-sky-400 text-white'
+                        ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] border-sky-400 text-white'
                         : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800'
                     }`}
                   >
@@ -771,7 +771,7 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
             {currentItem.ipa && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono text-[#1769AA] font-semibold">
+                <span className="font-mono text-[#0284C7] font-semibold">
                   {currentItem.ipa}
                 </span>
               </>
@@ -794,7 +794,7 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
                   <Shield
                     key={idx}
                     className={`w-3.5 h-3.5 ${
-                      idx < shields ? 'text-[#1769AA] fill-[#1769AA]/20' : 'text-slate-300'
+                      idx < shields ? 'text-[#0284C7] fill-[#0284C7]/20' : 'text-slate-300'
                     }`}
                   />
                 ))}
@@ -811,7 +811,7 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
                   onClick={() => speakEnglish(currentItem.en)}
                   className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
                 >
-                  <Volume2 className="w-3.5 h-3.5 text-[#1769AA]" />
+                  <Volume2 className="w-3.5 h-3.5 text-[#0284C7]" />
                   Nghe từ
                 </button>
 
@@ -830,7 +830,7 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
                   type="button"
                   disabled={usedLetterHint}
                   onClick={handleRevealOneLetter}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#1769AA] bg-sky-50 hover:bg-sky-100 disabled:opacity-45 rounded-lg transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] disabled:opacity-45 rounded-lg transition-colors"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   Mở 1 chữ (-30đ)
@@ -914,7 +914,7 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
                         ? 'bg-emerald-600 border-emerald-400 text-white opacity-90'
                         : isMiss
                         ? 'bg-slate-800 border-slate-700 text-slate-500 opacity-45'
-                        : 'bg-slate-700/90 border-slate-500 text-white hover:bg-[#1769AA] hover:border-sky-400 active:scale-95'
+                        : 'bg-slate-700/90 border-slate-500 text-white hover:bg-[#0284C7] hover:border-sky-400 active:scale-95'
                     }`}
                   >
                     {letter}

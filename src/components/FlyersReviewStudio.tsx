@@ -34,6 +34,7 @@ import {
   buildClassScopedPart2Data,
   gradeClassScopedPart2,
 } from './ClassReviewPart2Practice';
+import { extractLessonUnitGroup } from '../utils/part2Generator';
 import { ReviewBoardGallery } from './ReviewBoardGallery';
 
 export type ReviewTabView = 'full' | 'part1' | 'part2' | 'boards';
@@ -41,9 +42,14 @@ export type ReviewTabView = 'full' | 'part1' | 'part2' | 'boards';
 interface FlyersReviewStudioProps {
   initialTab?: ReviewTabView;
   initialClassLevel?: ClassLevel;
+  initialUnitKey?: string;
+  initialLessonId?: string;
+  isStudentView?: boolean;
   activeClassId?: string;
   activeClassName?: string;
   activeClassSubtitle?: string;
+  availableClasses?: Array<{ id: string; name: string }>;
+  onSelectClass?: (classId: string) => void;
   classLessons?: ClassLesson[];
   classAssignments?: TeacherAssignment[];
   loading?: boolean;
@@ -74,9 +80,14 @@ function buildDictationPrefix(word: string): string {
 export function FlyersReviewStudio({
   initialTab = 'full',
   initialClassLevel,
+  initialUnitKey,
+  initialLessonId,
+  isStudentView = false,
   activeClassId,
   activeClassName,
-  activeClassSubtitle,
+  activeClassSubtitle: _activeClassSubtitle,
+  availableClasses = [],
+  onSelectClass,
   classLessons = [],
   classAssignments = [],
   loading = false,
@@ -85,35 +96,22 @@ export function FlyersReviewStudio({
   onAwardStudyXp,
   onGoHome,
 }: FlyersReviewStudioProps) {
-  const isLegacyBoardReviewClass = useMemo(() => {
-    if (!activeClassId && !activeClassName) {
-      return true;
-    }
-    const text = `${activeClassName || ''} ${activeClassSubtitle || ''} ${classLessons
-      .map((l) => `${l.unitLabel} ${l.title}`)
-      .join(' ')}`.toLowerCase();
-    return (
-      text.includes('prepare 3') ||
-      text.includes('lớp a') ||
-      text.includes('lớp b') ||
-      text.includes('unit 1') ||
-      text.includes('unit 2') ||
-      text.includes('unit 4')
-    );
-  }, [activeClassId, activeClassName, activeClassSubtitle, classLessons]);
-
-  const useClassScopedReview = Boolean(activeClassId && !isLegacyBoardReviewClass);
+  // Whenever a classroom is active (or in student view), Part 1 & Part 2 strictly follow that class & its units
+  const useClassScopedReview = Boolean(activeClassId) || isStudentView;
+  const hideScopeBar = isStudentView;
 
   const [activeView, setActiveView] = useState<ReviewTabView>(
     initialTab === 'boards' && useClassScopedReview ? 'full' : initialTab
   );
   const [classLevel, setClassLevel] = useState<ClassLevel>(initialClassLevel || 'B');
   const [packId, setPackId] = useState<string>('dec6-both');
-  const [selectedLessonFilter, setSelectedLessonFilter] = useState<string>('all');
+  const [selectedUnitFilter, setSelectedUnitFilter] = useState<string>(initialUnitKey || 'all');
+  const [selectedLessonFilter, setSelectedLessonFilter] = useState<string>(
+    initialLessonId || 'all'
+  );
   const [printPreview, setPrintPreview] = useState(false);
   const [checked, setChecked] = useState(false);
   const [showAnswerKey, setShowAnswerKey] = useState(false);
-  const [showBoardTags, setShowBoardTags] = useState(true);
   const [rewardBanner, setRewardBanner] = useState<string | null>(null);
 
   const [studentName, setStudentName] = useState(defaultStudentName);
@@ -138,13 +136,14 @@ export function FlyersReviewStudio({
   }, [initialClassLevel]);
 
   useEffect(() => {
-    setSelectedLessonFilter('all');
+    setSelectedUnitFilter(initialUnitKey || 'all');
+    setSelectedLessonFilter(initialLessonId || 'all');
     setChecked(false);
     setRewardBanner(null);
     if (activeClassName) {
       setStudentClass(activeClassName);
     }
-  }, [activeClassId, activeClassName]);
+  }, [activeClassId, activeClassName, initialUnitKey, initialLessonId]);
 
   useEffect(() => {
     try {
@@ -217,22 +216,102 @@ export function FlyersReviewStudio({
     [availableLegacyPacks, packId]
   );
 
-  // --- Active-class dynamic lessons, vocab & Part 1/Part 2 data ---
+  // --- Active-class dynamic units, lessons, vocab & Part 1/Part 2 data ---
   const lessonsWithVocab = useMemo(
     () => classLessons.filter((l) => l.vocabItems.length > 0),
     [classLessons]
   );
 
+  const unitGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; label: string; lessons: ClassLesson[]; wordCount: number }
+    >();
+    for (const lesson of lessonsWithVocab) {
+      const info = extractLessonUnitGroup(lesson);
+      const existing = map.get(info.key);
+      if (existing) {
+        existing.lessons.push(lesson);
+        existing.wordCount += lesson.vocabItems.length;
+      } else {
+        map.set(info.key, {
+          key: info.key,
+          label: info.label,
+          lessons: [lesson],
+          wordCount: lesson.vocabItems.length,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [lessonsWithVocab]);
+
+  useEffect(() => {
+    if (initialLessonId) {
+      const matched = lessonsWithVocab.find((l) => l.id === initialLessonId);
+      if (matched) {
+        const unitInfo = extractLessonUnitGroup(matched);
+        setSelectedUnitFilter(unitInfo.key);
+        setSelectedLessonFilter(matched.id);
+        return;
+      }
+    }
+    if (initialUnitKey && unitGroups.some((g) => g.key === initialUnitKey)) {
+      setSelectedUnitFilter(initialUnitKey);
+      setSelectedLessonFilter('all');
+    }
+  }, [initialLessonId, initialUnitKey, lessonsWithVocab, unitGroups]);
+
+  const activeUnitGroup = useMemo(
+    () => unitGroups.find((g) => g.key === selectedUnitFilter) || null,
+    [unitGroups, selectedUnitFilter]
+  );
+
+  const effectiveUnitFilter = activeUnitGroup ? activeUnitGroup.key : 'all';
+
+  const lessonsInSelectedUnit = useMemo(
+    () =>
+      effectiveUnitFilter === 'all'
+        ? lessonsWithVocab
+        : lessonsWithVocab.filter(
+            (l) => extractLessonUnitGroup(l).key === effectiveUnitFilter
+          ),
+    [lessonsWithVocab, effectiveUnitFilter]
+  );
+
+  const effectiveLessonFilter = useMemo(
+    () =>
+      selectedLessonFilter !== 'all' &&
+      lessonsInSelectedUnit.some((l) => l.id === selectedLessonFilter)
+        ? selectedLessonFilter
+        : 'all',
+    [selectedLessonFilter, lessonsInSelectedUnit]
+  );
+
+  const scopedTargetLessons = useMemo(
+    () =>
+      effectiveLessonFilter === 'all'
+        ? lessonsInSelectedUnit
+        : lessonsInSelectedUnit.filter((l) => l.id === effectiveLessonFilter),
+    [lessonsInSelectedUnit, effectiveLessonFilter]
+  );
+
+  const scopedGrammarLessons = useMemo(() => {
+    if (effectiveLessonFilter !== 'all') {
+      return classLessons.filter((l) => l.id === effectiveLessonFilter);
+    }
+    if (effectiveUnitFilter !== 'all') {
+      return classLessons.filter(
+        (l) => extractLessonUnitGroup(l).key === effectiveUnitFilter
+      );
+    }
+    return classLessons;
+  }, [classLessons, effectiveUnitFilter, effectiveLessonFilter]);
+
   const scopedVocabSources = useMemo(() => {
     const collected: Array<VocabItem & { sourceLabel: string }> = [];
     const seenEn = new Set<string>();
 
-    const targetLessons =
-      selectedLessonFilter === 'all'
-        ? lessonsWithVocab
-        : lessonsWithVocab.filter((l) => l.id === selectedLessonFilter);
-
-    for (const lesson of targetLessons) {
+    for (const lesson of scopedTargetLessons) {
       const sourceLabel = lesson.unitLabel || lesson.title;
       for (const item of lesson.vocabItems) {
         const key = item.en.trim().toLowerCase();
@@ -242,7 +321,11 @@ export function FlyersReviewStudio({
       }
     }
 
-    if (collected.length === 0 && selectedLessonFilter === 'all') {
+    if (
+      collected.length === 0 &&
+      effectiveUnitFilter === 'all' &&
+      effectiveLessonFilter === 'all'
+    ) {
       for (const asg of classAssignments) {
         for (const item of asg.items) {
           const key = item.en.trim().toLowerCase();
@@ -254,12 +337,12 @@ export function FlyersReviewStudio({
     }
 
     return collected;
-  }, [lessonsWithVocab, selectedLessonFilter, classAssignments]);
+  }, [scopedTargetLessons, effectiveUnitFilter, effectiveLessonFilter, classAssignments]);
 
   const classScopedDictationPack = useMemo<DictationPack>(() => {
     const selectedLesson =
-      selectedLessonFilter !== 'all'
-        ? lessonsWithVocab.find((l) => l.id === selectedLessonFilter)
+      effectiveLessonFilter !== 'all'
+        ? lessonsInSelectedUnit.find((l) => l.id === effectiveLessonFilter)
         : undefined;
 
     const items: DictationItem[] = scopedVocabSources.map((item) => ({
@@ -270,41 +353,49 @@ export function FlyersReviewStudio({
       boardTag: item.sourceLabel,
     }));
 
+    const unitScopeLabel = selectedLesson
+      ? selectedLesson.unitLabel
+        ? `${selectedLesson.unitLabel} — ${selectedLesson.title}`
+        : selectedLesson.title
+      : activeUnitGroup
+      ? activeUnitGroup.label
+      : 'Tất cả Unit';
+
     return {
-      id: `class-${activeClassId || 'current'}-${selectedLessonFilter}`,
+      id: `class-${activeClassId || 'current'}-${effectiveUnitFilter}-${effectiveLessonFilter}`,
       title: selectedLesson
         ? `${selectedLesson.unitLabel ? `${selectedLesson.unitLabel} — ` : ''}${selectedLesson.title}`
+        : activeUnitGroup
+        ? `${activeUnitGroup.label}${activeClassName ? ` · Lớp ${activeClassName}` : ''}`
         : `Tổng hợp lớp ${activeClassName || ''}`.trim(),
-      dateLabel: activeClassName ? `Lớp ${activeClassName}` : 'Lớp đang học',
+      dateLabel: `${activeClassName ? `Lớp ${activeClassName}` : 'Lớp đang học'} · ${
+        activeUnitGroup ? activeUnitGroup.label : `${unitGroups.length || 1} Unit`
+      }`,
       description: selectedLesson
         ? `Tổng hợp ${items.length} từ vựng trọng tâm từ bài "${selectedLesson.title}".`
+        : activeUnitGroup
+        ? `Tổng hợp ${items.length} từ vựng từ ${activeUnitGroup.lessons.length} bài học thuộc ${activeUnitGroup.label}.`
         : `Tổng hợp ${items.length} từ vựng từ ${lessonsWithVocab.length || 1} bài học của lớp.`,
-      worksheetHeading: selectedLesson
-        ? (selectedLesson.unitLabel || selectedLesson.title).toUpperCase()
-        : `${(activeClassName || 'CLASS').toUpperCase()} · FLYERS REVIEW`,
+      worksheetHeading: `${(activeClassName || 'CLASS').toUpperCase()} · ${unitScopeLabel.toUpperCase()}`,
       subtitle: 'VOCABULARY DICTATION & PRACTICE',
       includesUnit4: false,
       items,
     };
   }, [
     scopedVocabSources,
-    selectedLessonFilter,
-    lessonsWithVocab,
+    effectiveLessonFilter,
+    effectiveUnitFilter,
+    lessonsInSelectedUnit,
+    activeUnitGroup,
+    unitGroups.length,
+    lessonsWithVocab.length,
     activeClassId,
     activeClassName,
   ]);
 
-  const scopedTargetLessons = useMemo(
-    () =>
-      selectedLessonFilter === 'all'
-        ? lessonsWithVocab
-        : lessonsWithVocab.filter((l) => l.id === selectedLessonFilter),
-    [lessonsWithVocab, selectedLessonFilter]
-  );
-
   const classScopedPart2Data = useMemo(
-    () => buildClassScopedPart2Data(scopedVocabSources, scopedTargetLessons),
-    [scopedVocabSources, scopedTargetLessons]
+    () => buildClassScopedPart2Data(scopedVocabSources, scopedGrammarLessons),
+    [scopedVocabSources, scopedGrammarLessons]
   );
 
   const activePack = useClassScopedReview ? classScopedDictationPack : currentLegacyPack;
@@ -464,7 +555,7 @@ export function FlyersReviewStudio({
         scoreSummary.p2Correct / scoreSummary.p2Total >= 0.5
       ) {
         const part2TaskId = useClassScopedReview
-          ? `review-p2-class-${activeClassId || 'current'}`
+          ? `review-p2-class-${activeClassId || 'current'}-${effectiveUnitFilter}-${effectiveLessonFilter}`
           : `review-p2-${classLevel}`;
         onAwardStudyXp(35, part2TaskId);
         earnedParts.push('+35 XP Part 2');
@@ -562,15 +653,15 @@ export function FlyersReviewStudio({
   }, [useClassScopedReview]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
       {/* Top Bar (Hidden when printing) */}
-      <header className="no-print bg-[#FFFDF8]/95 backdrop-blur-xs border-b border-[#E6DEC8] sticky top-0 z-30">
+      <header className="no-print bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5] sticky top-0 z-30">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onGoHome}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Trang chủ</span>
@@ -586,17 +677,17 @@ export function FlyersReviewStudio({
 
           <nav
             aria-label="Chuyển phần ôn tập"
-            className="hidden lg:flex items-center gap-5 text-sm font-medium text-[#475569]"
+            className="hidden lg:flex items-center gap-1 p-1 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs"
           >
             {navItems.map((nav) => (
               <button
                 key={nav.id}
                 type="button"
                 onClick={() => setActiveView(nav.id)}
-                className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                className={`whitespace-nowrap shrink-0 px-3 py-1.5 rounded-xl font-bold transition-all ${
                   activeView === nav.id
-                    ? 'text-[#1769AA] border-[#1769AA] font-semibold'
-                    : 'text-[#475569] border-transparent hover:text-[#182945]'
+                    ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                    : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
                 }`}
               >
                 {nav.label}
@@ -604,26 +695,32 @@ export function FlyersReviewStudio({
             ))}
           </nav>
 
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>In phiếu A4</span>
-          </button>
+          {!hideScopeBar ? (
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>In phiếu A4</span>
+            </button>
+          ) : (
+            <div className="hidden sm:block text-xs font-bold text-[#0369A1] tabular-nums shrink-0">
+              {activePack.items.length} từ · {activeUnitGroup ? activeUnitGroup.label : activeClassName || 'Lớp học'}
+            </div>
+          )}
         </div>
 
-        <div className="lg:hidden border-t border-[#EAE2CF] px-4 py-2 flex items-center gap-4 overflow-x-auto">
+        <div className="lg:hidden border-t border-[#DCE7F5] px-4 py-2 flex items-center gap-2 overflow-x-auto bg-[#F8FBFF]">
           {navItems.map((nav) => (
             <button
               key={nav.id}
               type="button"
               onClick={() => setActiveView(nav.id)}
-              className={`text-xs font-semibold whitespace-nowrap shrink-0 py-1 border-b-2 ${
+              className={`text-xs font-bold whitespace-nowrap shrink-0 px-3 py-1.5 rounded-xl transition-all ${
                 activeView === nav.id
-                  ? 'text-[#1769AA] border-[#1769AA]'
-                  : 'text-[#475569] border-transparent'
+                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                  : 'text-[#334155] hover:text-[#0369A1]'
               }`}
             >
               {nav.label}
@@ -638,7 +735,7 @@ export function FlyersReviewStudio({
         ) : (
           <>
             {/* Companion Motivation Strip (Hidden when printing) */}
-            <section className="no-print bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <section className="no-print bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="scale-75 -my-3 -mx-2 shrink-0">
                   <CompanionMascot
@@ -649,11 +746,12 @@ export function FlyersReviewStudio({
                   />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#1769AA] inline-flex items-center gap-1">
+                  <p className="text-xs font-bold text-[#0284C7] inline-flex items-center gap-1">
                     <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
                     <span>
                       {companion.companionName} đồng hành ôn kiểm tra
                       {activeClassName ? ` · Lớp ${activeClassName}` : ''}
+                      {activeUnitGroup ? ` · ${activeUnitGroup.label}` : ''}
                     </span>
                   </p>
                   <p className="text-xs sm:text-sm text-[#334155] mt-0.5">
@@ -663,7 +761,7 @@ export function FlyersReviewStudio({
                 </div>
               </div>
 
-              <div className="text-xs font-semibold text-[#64748B] tabular-nums shrink-0">
+              <div className="text-xs font-bold text-[#0369A1] bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-1.5 rounded-xl tabular-nums shrink-0">
                 {companion.xp} XP · Chuỗi {companion.streak} ngày
               </div>
             </section>
@@ -671,63 +769,170 @@ export function FlyersReviewStudio({
             {/* Control Bar (Hidden when printing) */}
             <section
               aria-label="Điều khiển phiếu ôn tập"
-              className="no-print bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs"
+              className="no-print bg-white border border-[#DCE7F5] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs"
             >
               <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-                {useClassScopedReview ? (
-                  <div className="flex flex-col sm:flex-row sm:items-end gap-4 flex-1 min-w-0">
-                    <div className="space-y-1 shrink-0">
-                      <span className="block text-xs font-semibold text-[#475569]">
-                        Lớp đang học
-                      </span>
-                      <div className="px-3.5 py-2 rounded-xl bg-[#E8F3FC] border border-[#1769AA]/25 text-xs font-bold text-[#1769AA] whitespace-nowrap">
-                        {activeClassName}
+                {hideScopeBar ? (
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569] min-w-0 flex-1">
+                    <span className="font-bold text-[#0F2744]">{activePack.dateLabel}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{activePack.description}</span>
+                  </div>
+                ) : useClassScopedReview ? (
+                  <div className="flex flex-col gap-3 flex-1 min-w-0">
+                    <div className="flex flex-col sm:flex-row sm:items-end gap-3 flex-wrap">
+                      <div className="space-y-1 shrink-0">
+                        <label
+                          htmlFor="review-class-select"
+                          className="block text-xs font-bold text-[#5A6577]"
+                        >
+                          Lớp đang học
+                        </label>
+                        {availableClasses.length > 1 && onSelectClass ? (
+                          <select
+                            id="review-class-select"
+                            value={activeClassId}
+                            onChange={(e) => {
+                              onSelectClass(e.target.value);
+                              setSelectedUnitFilter('all');
+                              setSelectedLessonFilter('all');
+                              setChecked(false);
+                              setRewardBanner(null);
+                            }}
+                            className="rounded-xl border border-[#7DD3FC] bg-[#E0F2FE] px-3 py-2 text-xs font-bold text-[#0369A1] focus:outline-none focus:border-[#0EA5E9]"
+                          >
+                            {availableClasses.map((cls) => (
+                              <option key={cls.id} value={cls.id}>
+                                {cls.name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <div className="px-3.5 py-2 rounded-xl bg-[#E0F2FE] border border-[#7DD3FC] text-xs font-bold text-[#0369A1] whitespace-nowrap">
+                            {activeClassName || 'Lớp hiện tại'}
+                          </div>
+                        )}
                       </div>
-                    </div>
 
-                    <div className="space-y-1 flex-1 min-w-0">
-                      <label
-                        htmlFor="review-lesson-select"
-                        className="block text-xs font-semibold text-[#475569]"
-                      >
-                        Nguồn bài học của lớp {activeClassName}
-                      </label>
-                      <select
-                        id="review-lesson-select"
-                        value={selectedLessonFilter}
-                        onChange={(e) => {
-                          setSelectedLessonFilter(e.target.value);
-                          setChecked(false);
-                          setRewardBanner(null);
-                        }}
-                        className="w-full rounded-xl border border-[#D8CEB8] bg-[#FBF8F1] px-3 py-2 text-sm font-medium text-[#182945] focus:border-[#1769AA] focus:outline-none"
-                      >
-                        <option value="all">
-                          Tất cả bài học trong lớp ({lessonsWithVocab.length} bài)
-                        </option>
-                        {lessonsWithVocab.map((les) => (
-                          <option key={les.id} value={les.id}>
-                            {les.unitLabel ? `${les.unitLabel} — ` : ''}
-                            {les.title} ({les.vocabItems.length} từ)
+                      {unitGroups.length > 0 && (
+                        <div className="space-y-1 min-w-0">
+                          <span className="block text-xs font-bold text-[#5A6577]">
+                            Unit của lớp
+                          </span>
+                          {unitGroups.length <= 4 ? (
+                            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedUnitFilter('all');
+                                  setSelectedLessonFilter('all');
+                                  setChecked(false);
+                                  setRewardBanner(null);
+                                }}
+                                className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                                  effectiveUnitFilter === 'all'
+                                    ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                                    : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
+                                }`}
+                              >
+                                Tất cả Unit ({lessonsWithVocab.length})
+                              </button>
+                              {unitGroups.map((grp) => {
+                                const isActive = effectiveUnitFilter === grp.key;
+                                return (
+                                  <button
+                                    key={grp.key}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedUnitFilter(grp.key);
+                                      setSelectedLessonFilter('all');
+                                      setChecked(false);
+                                      setRewardBanner(null);
+                                    }}
+                                    className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                                      isActive
+                                        ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                                        : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
+                                    }`}
+                                  >
+                                    {grp.label} ({grp.wordCount} từ)
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <select
+                              aria-label="Chọn Unit của lớp"
+                              value={effectiveUnitFilter}
+                              onChange={(e) => {
+                                setSelectedUnitFilter(e.target.value);
+                                setSelectedLessonFilter('all');
+                                setChecked(false);
+                                setRewardBanner(null);
+                              }}
+                              className="rounded-xl border border-[#BFDBFE] bg-[#F8FBFF] px-3 py-2 text-xs font-bold text-[#0F2744] focus:bg-white focus:border-[#0EA5E9] focus:outline-none"
+                            >
+                              <option value="all">
+                                Tất cả Unit ({lessonsWithVocab.length} bài)
+                              </option>
+                              {unitGroups.map((grp) => (
+                                <option key={grp.key} value={grp.key}>
+                                  {grp.label} ({grp.lessons.length} bài · {grp.wordCount} từ)
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="space-y-1 flex-1 min-w-[220px]">
+                        <label
+                          htmlFor="review-lesson-select"
+                          className="block text-xs font-bold text-[#5A6577]"
+                        >
+                          {activeUnitGroup
+                            ? `Bài học trong ${activeUnitGroup.label}`
+                            : `Nguồn bài học của lớp ${activeClassName || ''}`}
+                        </label>
+                        <select
+                          id="review-lesson-select"
+                          value={effectiveLessonFilter}
+                          onChange={(e) => {
+                            setSelectedLessonFilter(e.target.value);
+                            setChecked(false);
+                            setRewardBanner(null);
+                          }}
+                          className="w-full rounded-xl border border-[#BFDBFE] bg-[#F8FBFF] px-3 py-2 text-sm font-semibold text-[#0F2744] focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 focus:outline-none"
+                        >
+                          <option value="all">
+                            {activeUnitGroup
+                              ? `Tất cả bài trong ${activeUnitGroup.label} (${lessonsInSelectedUnit.length} bài)`
+                              : `Tất cả bài học trong lớp (${lessonsInSelectedUnit.length} bài)`}
                           </option>
-                        ))}
-                      </select>
+                          {lessonsInSelectedUnit.map((les) => (
+                            <option key={les.id} value={les.id}>
+                              {les.unitLabel ? `${les.unitLabel} — ` : ''}
+                              {les.title} ({les.vocabItems.length} từ)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
                   </div>
                 ) : (
                   <div className="flex flex-col sm:flex-row sm:items-end gap-4 flex-1 min-w-0">
                     <div className="space-y-1 shrink-0">
-                      <span className="block text-xs font-semibold text-[#475569]">
+                      <span className="block text-xs font-bold text-[#5A6577]">
                         Phạm vi lớp học
                       </span>
-                      <div className="flex items-center gap-1 p-1 bg-[#EFE8D8] rounded-xl">
+                      <div className="flex items-center gap-1 p-1 bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl">
                         <button
                           type="button"
                           onClick={() => handleClassChange('A')}
-                          className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                          className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
                             classLevel === 'A'
-                              ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
-                              : 'text-[#475569] hover:text-[#182945]'
+                              ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                              : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
                           }`}
                         >
                           Lớp A · Unit 1 &amp; 2
@@ -735,10 +940,10 @@ export function FlyersReviewStudio({
                         <button
                           type="button"
                           onClick={() => handleClassChange('B')}
-                          className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                          className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
                             classLevel === 'B'
-                              ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
-                              : 'text-[#475569] hover:text-[#182945]'
+                              ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                              : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
                           }`}
                         >
                           Lớp B · Unit 1, 2 &amp; 4
@@ -749,7 +954,7 @@ export function FlyersReviewStudio({
                     <div className="space-y-1 flex-1 min-w-0">
                       <label
                         htmlFor="review-pack-select"
-                        className="block text-xs font-semibold text-[#475569]"
+                        className="block text-xs font-bold text-[#5A6577]"
                       >
                         Nguồn từ Part 1 (theo bảng lớp học)
                       </label>
@@ -761,7 +966,7 @@ export function FlyersReviewStudio({
                           setChecked(false);
                           setRewardBanner(null);
                         }}
-                        className="w-full rounded-xl border border-[#D8CEB8] bg-[#FBF8F1] px-3 py-2 text-sm font-medium text-[#182945] focus:border-[#1769AA] focus:outline-none"
+                        className="w-full rounded-xl border border-[#BFDBFE] bg-[#F8FBFF] px-3 py-2 text-sm font-semibold text-[#0F2744] focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 focus:outline-none"
                       >
                         {availableLegacyPacks.map((p) => (
                           <option key={p.id} value={p.id}>
@@ -774,40 +979,42 @@ export function FlyersReviewStudio({
                 )}
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <div className="flex items-center gap-1 p-1 bg-[#EFE8D8] rounded-xl">
-                    <button
-                      type="button"
-                      onClick={() => setPrintPreview(false)}
-                      className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                        !printPreview
-                          ? 'bg-[#FFFDF8] text-[#182945] shadow-xs'
-                          : 'text-[#475569] hover:text-[#182945]'
-                      }`}
-                    >
-                      Làm trực tuyến
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPrintPreview(true)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                        printPreview
-                          ? 'bg-[#FFFDF8] text-[#182945] shadow-xs'
-                          : 'text-[#475569] hover:text-[#182945]'
-                      }`}
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>Bản in A4</span>
-                    </button>
-                  </div>
+                  {!hideScopeBar && (
+                    <div className="flex items-center gap-1 p-1 bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl">
+                      <button
+                        type="button"
+                        onClick={() => setPrintPreview(false)}
+                        className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                          !printPreview
+                            ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                            : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
+                        }`}
+                      >
+                        Làm trực tuyến
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPrintPreview(true)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                          printPreview
+                            ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                            : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
+                        }`}
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Bản in A4</span>
+                      </button>
+                    </div>
+                  )}
 
                   {!printPreview && (
                     <button
                       type="button"
                       onClick={handleToggleCheck}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 ${
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0 ${
                         checked
-                          ? 'bg-[#158D64] text-white hover:bg-[#0F7652]'
-                          : 'bg-[#182945] text-white hover:bg-[#0F1C33]'
+                          ? 'bg-gradient-to-r from-[#10B981] to-[#059669] text-white hover:brightness-105'
+                          : 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white hover:brightness-105'
                       }`}
                     >
                       <CheckSquare className="w-3.5 h-3.5" />
@@ -818,10 +1025,10 @@ export function FlyersReviewStudio({
                   <button
                     type="button"
                     onClick={() => setShowAnswerKey((k) => !k)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
                       showAnswerKey
-                        ? 'border-[#1769AA] bg-[#E8F3FC] text-[#1769AA]'
-                        : 'border-[#D8CEB8] bg-[#FFFDF8] text-[#475569] hover:text-[#182945]'
+                        ? 'border-[#7DD3FC] bg-[#E0F2FE] text-[#0369A1]'
+                        : 'border-[#DCE7F5] bg-white text-[#334155] hover:border-[#7DD3FC] hover:text-[#0369A1]'
                     }`}
                   >
                     {showAnswerKey ? (
@@ -836,7 +1043,7 @@ export function FlyersReviewStudio({
                     <button
                       type="button"
                       onClick={handleReset}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-[#D8CEB8] bg-[#FFFDF8] text-[#475569] hover:text-[#182945] transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border border-[#DCE7F5] bg-white text-[#334155] hover:border-[#7DD3FC] hover:text-[#0369A1] transition-colors whitespace-nowrap shrink-0"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Làm lại</span>
@@ -845,44 +1052,37 @@ export function FlyersReviewStudio({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#EAE2CF] text-xs text-[#64748B]">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-[#182945]">{activePack.dateLabel}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{activePack.description}</span>
-                </div>
+              {(!hideScopeBar || checked) && (
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#DCE7F5] text-xs text-[#64748B]">
+                  {!hideScopeBar ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-[#0F2744]">{activePack.dateLabel}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{activePack.description}</span>
+                    </div>
+                  ) : (
+                    <span />
+                  )}
 
-                <div className="flex items-center gap-4 tabular-nums">
-                  {checked && (
-                    <span className="font-semibold text-[#158D64]">
-                      Điểm: Part 1 ({scoreSummary.p1Correct}/{scoreSummary.p1Total}) · Part 2 (
-                      {scoreSummary.p2Correct}/{scoreSummary.p2Total})
-                    </span>
-                  )}
-                  {!printPreview && (
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-[#475569]">
-                      <input
-                        type="checkbox"
-                        checked={showBoardTags}
-                        onChange={(e) => setShowBoardTags(e.target.checked)}
-                        className="rounded border-[#D8CEB8] text-[#1769AA] focus:ring-[#1769AA]"
-                      />
-                      <span>
-                        {useClassScopedReview ? 'Hiện bài học nguồn' : 'Hiện nguồn bảng lớp'}
+                  <div className="flex items-center gap-4 tabular-nums">
+                    {checked && (
+                      <span className="font-bold text-[#059669]">
+                        Điểm: Part 1 ({scoreSummary.p1Correct}/{scoreSummary.p1Total}) · Part 2 (
+                        {scoreSummary.p2Correct}/{scoreSummary.p2Total})
                       </span>
-                    </label>
-                  )}
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </section>
 
             {loading && useClassScopedReview ? (
-              <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-8 text-center text-sm text-[#64748B]">
+              <div className="bg-white border border-[#DCE7F5] rounded-3xl p-8 text-center text-sm text-[#64748B] shadow-xs">
                 Đang tải học liệu của lớp {activeClassName}...
               </div>
             ) : useClassScopedReview && activePack.items.length === 0 ? (
-              <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-8 text-center space-y-2">
-                <h2 className="font-display text-lg font-bold text-[#182945]">
+              <div className="bg-white border border-[#DCE7F5] rounded-3xl p-8 text-center space-y-2 shadow-xs">
+                <h2 className="font-display text-lg font-extrabold text-[#0F2744]">
                   Lớp {activeClassName} chưa có từ vựng trong giáo án
                 </h2>
                 <p className="text-xs sm:text-sm text-[#64748B] max-w-md mx-auto leading-relaxed">
@@ -893,10 +1093,10 @@ export function FlyersReviewStudio({
             ) : (
               /* Main Worksheet Sheet */
               <div
-                className={`print-sheet rounded-3xl border p-6 sm:p-10 shadow-xs transition-colors ${
+                className={`print-sheet rounded-3xl p-6 sm:p-10 transition-colors ${
                   printPreview
-                    ? 'bg-white border-slate-300'
-                    : 'bg-[#FFFDF8] border-[#E6DEC8]'
+                    ? 'bg-white border border-slate-300 shadow-xs'
+                    : 'bg-white border-2 border-[#BFDBFE] shadow-sm'
                 }`}
               >
                 <table className="print-layout-table w-full">
@@ -916,12 +1116,12 @@ export function FlyersReviewStudio({
                         <div className="space-y-8">
                           <header
                             className={`text-center space-y-1.5 border-b pb-5 ${
-                              printPreview ? 'border-slate-300' : 'border-[#E6DEC8]'
+                              printPreview ? 'border-slate-300' : 'border-[#DCE7F5]'
                             }`}
                           >
                             <h1
                               className={`font-worksheet text-2xl sm:text-[26px] font-bold tracking-wide uppercase ${
-                                printPreview ? 'text-blue-900' : 'text-[#1769AA]'
+                                printPreview ? 'text-blue-900' : 'text-[#0284C7]'
                               }`}
                               style={{ textWrap: 'balance' }}
                             >
@@ -941,7 +1141,7 @@ export function FlyersReviewStudio({
                                 : activePack.subtitle}
                             </p>
 
-                            <div className="pt-3 flex flex-wrap items-baseline justify-center gap-x-6 gap-y-2 font-worksheet text-sm text-[#182945]">
+                            <div className="pt-3 flex flex-wrap items-baseline justify-center gap-x-6 gap-y-2 font-worksheet text-sm text-[#0F2744]">
                               <label className="inline-flex items-baseline gap-1.5">
                                 <span className="font-semibold">NAME:</span>
                                 {printPreview ? (
@@ -954,7 +1154,7 @@ export function FlyersReviewStudio({
                                     value={studentName}
                                     onChange={(e) => setStudentName(e.target.value)}
                                     placeholder="Họ và tên học sinh"
-                                    className="w-44 border-b border-[#94A3B8] bg-transparent px-1 py-0.5 text-sm focus:border-[#1769AA] focus:outline-none"
+                                    className="w-44 border-b border-[#94A3B8] bg-transparent px-1 py-0.5 text-sm focus:border-[#0EA5E9] focus:outline-none"
                                   />
                                 )}
                               </label>
@@ -971,7 +1171,7 @@ export function FlyersReviewStudio({
                                     value={studentDate}
                                     onChange={(e) => setStudentDate(e.target.value)}
                                     placeholder="DD/MM/2026"
-                                    className="w-32 border-b border-[#94A3B8] bg-transparent px-1 py-0.5 text-sm focus:border-[#1769AA] focus:outline-none"
+                                    className="w-32 border-b border-[#94A3B8] bg-transparent px-1 py-0.5 text-sm focus:border-[#0EA5E9] focus:outline-none"
                                   />
                                 )}
                               </label>
@@ -990,7 +1190,7 @@ export function FlyersReviewStudio({
                                     value={studentClass}
                                     onChange={(e) => setStudentClass(e.target.value)}
                                     placeholder={activeClassName || `Class ${classLevel}`}
-                                    className="w-28 border-b border-[#94A3B8] bg-transparent px-1 py-0.5 text-sm focus:border-[#1769AA] focus:outline-none"
+                                    className="w-28 border-b border-[#94A3B8] bg-transparent px-1 py-0.5 text-sm focus:border-[#0EA5E9] focus:outline-none"
                                   />
                                 )}
                               </label>
@@ -1007,18 +1207,22 @@ export function FlyersReviewStudio({
                               checked={checked}
                               showAnswerKey={showAnswerKey}
                               printPreview={printPreview}
-                              showBoardTags={showBoardTags}
+                              showBoardTags={false}
                             />
                           )}
 
                           {activeView === 'full' && (
-                            <div className="print-break-before border-t-2 border-dashed border-[#E6DEC8] pt-6 print:border-none print:pt-0" />
+                            <div className="print-break-before border-t-2 border-dashed border-[#DCE7F5] pt-6 print:border-none print:pt-0" />
                           )}
 
                           {(activeView === 'full' || activeView === 'part2') &&
                             (useClassScopedReview ? (
                               <ClassReviewPart2Practice
-                                classNameLabel={activeClassName || 'đang học'}
+                                classNameLabel={
+                                  activeUnitGroup
+                                    ? `${activeClassName || 'lớp'} · ${activeUnitGroup.label}`
+                                    : activeClassName || 'đang học'
+                                }
                                 data={classScopedPart2Data}
                                 answers={part2Answers}
                                 onChangeAnswer={(id, val) =>
@@ -1027,7 +1231,7 @@ export function FlyersReviewStudio({
                                 checked={checked}
                                 showAnswerKey={showAnswerKey}
                                 printPreview={printPreview}
-                                showSourceTags={showBoardTags}
+                                showSourceTags={false}
                               />
                             ) : (
                               <ReviewPart2Practice
@@ -1039,7 +1243,7 @@ export function FlyersReviewStudio({
                                 checked={checked}
                                 showAnswerKey={showAnswerKey}
                                 printPreview={printPreview}
-                                showBoardTags={showBoardTags}
+                                showBoardTags={false}
                               />
                             ))}
                         </div>

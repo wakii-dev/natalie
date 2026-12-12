@@ -1710,15 +1710,15 @@ export function GoogleClassroomHub({
     });
   };
 
-  // --- Shared visual tokens matching Teacher Portal vs Student Atelier ---
+  // --- Shared visual tokens matching Student Atelier ---
   const cardSurface = isTeacher
-    ? 'bg-white border border-slate-200 rounded-xl'
-    : 'bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl shadow-xs';
+    ? 'bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-sm'
+    : 'bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-sm';
   const subSurface = isTeacher
-    ? 'bg-slate-50 border border-slate-200 rounded-xl'
-    : 'bg-[#FBF8F1] border border-[#E6DEC8] rounded-2xl';
-  const headingColor = isTeacher ? 'text-slate-900' : 'text-[#182945] font-display';
-  const mutedColor = isTeacher ? 'text-slate-600' : 'text-[#475569]';
+    ? 'bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl'
+    : 'bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl';
+  const headingColor = 'font-display font-extrabold text-[#0F2744]';
+  const mutedColor = 'text-[#5A6577]';
 
   const renderMaterialLinkChip = (
     lk: { url: string; title: string },
@@ -1732,7 +1732,7 @@ export function GoogleClassroomHub({
           key={key}
           type="button"
           onClick={() => onOpenAppUrl(parsed.relativeUrl)}
-          className={`inline-flex items-center gap-1.5 font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors max-w-xs truncate ${
+          className={`inline-flex items-center gap-1.5 font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all max-w-xs truncate ${
             compact ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-xs'
           }`}
         >
@@ -1747,8 +1747,8 @@ export function GoogleClassroomHub({
         href={lk.url}
         target="_blank"
         rel="noopener noreferrer"
-        className={`inline-flex items-center gap-1.5 font-semibold text-[#1769AA] bg-[#E8F3FC] hover:bg-[#D7ECFB] rounded-lg transition-colors max-w-xs truncate ${
-          compact ? 'px-2 py-1 text-xs' : 'px-2.5 py-1 text-xs'
+        className={`inline-flex items-center gap-1.5 font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-xl transition-colors max-w-xs truncate ${
+          compact ? 'px-2.5 py-1 text-xs' : 'px-3 py-1 text-xs'
         }`}
       >
         <Link2 className="w-3.5 h-3.5 shrink-0" />
@@ -1763,11 +1763,11 @@ export function GoogleClassroomHub({
       <section className={`${cardSurface} p-6 sm:p-8`}>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#1769AA]">
+            <div className="inline-flex items-center gap-2 text-xs font-bold text-[#0284C7]">
               <GraduationCap className="w-4 h-4" />
               <span>Tích hợp Google Classroom</span>
             </div>
-            <h2 className={`text-xl sm:text-2xl font-bold ${headingColor}`}>
+            <h2 className={`text-xl sm:text-2xl ${headingColor}`}>
               {isTeacher
                 ? 'Kết nối Google Classroom để đồng bộ lớp & giao bài tập'
                 : 'Kết nối Google Classroom để xem bài tập & thông báo từ lớp'}
@@ -1778,12 +1778,12 @@ export function GoogleClassroomHub({
                 : 'Đăng nhập bằng tài khoản Google để xem các lớp Google Classroom em đang học, theo dõi hạn nộp bài tập, điểm số và tài liệu cô giáo chia sẻ.'}
             </p>
             {authNotice && (
-              <p role="status" className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              <p role="status" className="text-xs font-semibold text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-xl px-3 py-2">
                 {authNotice}
               </p>
             )}
             {errorMessage && (
-              <p role="alert" className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+              <p role="alert" className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
                 {errorMessage}
               </p>
             )}
@@ -1807,11 +1807,11 @@ export function GoogleClassroomHub({
       <section className={`${cardSurface} p-5 sm:p-6 space-y-5`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1769AA]">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0284C7]">
               <GraduationCap className="w-4 h-4" />
               <span>Google Classroom đã kết nối</span>
             </div>
-            <h2 className={`mt-1 text-xl font-bold ${headingColor}`}>
+            <h2 className={`mt-1 text-xl ${headingColor}`}>
               {isTeacher ? 'Quản lý lớp trên Google Classroom' : 'Lớp học Google Classroom của em'}
             </h2>
             <p className={`mt-0.5 text-xs sm:text-sm ${mutedColor}`}>
@@ -1830,7 +1830,7 @@ export function GoogleClassroomHub({
               type="button"
               onClick={() => void loadCourses()}
               disabled={coursesLoading}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap disabled:opacity-60"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${coursesLoading ? 'animate-spin' : ''}`} />
               <span>Làm mới</span>
@@ -1841,10 +1841,10 @@ export function GoogleClassroomHub({
                 <button
                   type="button"
                   onClick={() => setShowArchived((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border transition-colors whitespace-nowrap ${
                     showArchived
-                      ? 'bg-slate-800 text-white border-slate-800'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      ? 'bg-[#0F2744] text-white border-[#0F2744]'
+                      : 'bg-white text-[#334155] border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1]'
                   }`}
                 >
                   <Archive className="w-3.5 h-3.5" />
@@ -1853,7 +1853,7 @@ export function GoogleClassroomHub({
                 <button
                   type="button"
                   onClick={() => setShowCreateCourseForm((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Tạo lớp Classroom</span>
@@ -1866,14 +1866,14 @@ export function GoogleClassroomHub({
         {statusMessage && (
           <div
             role="status"
-            className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium flex items-center justify-between gap-3"
+            className="bg-[#ECFDF5] border border-[#6EE7B7] text-[#065F46] rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3"
           >
             <span>{statusMessage}</span>
             <button
               type="button"
               onClick={() => setStatusMessage(null)}
               aria-label="Đóng thông báo"
-              className="text-emerald-700 hover:text-emerald-950"
+              className="text-[#059669] hover:text-[#065F46]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1883,7 +1883,7 @@ export function GoogleClassroomHub({
         {errorMessage && (
           <div
             role="alert"
-            className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium flex items-center justify-between gap-3"
+            className="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3"
           >
             <span>{errorMessage}</span>
             <button
@@ -1904,17 +1904,19 @@ export function GoogleClassroomHub({
             className={`${subSurface} p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5`}
           >
             <div className="sm:col-span-2 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Tạo lớp học mới trên Google Classroom</h3>
+              <h3 className="font-display text-sm font-extrabold text-[#0F2744]">
+                Tạo lớp học mới trên Google Classroom
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowCreateCourseForm(false)}
-                className="text-xs text-slate-500 hover:text-slate-900"
+                className="text-xs font-bold text-[#0369A1] hover:underline"
               >
                 Đóng
               </button>
             </div>
             <div>
-              <label htmlFor="gc-course-name" className="block text-xs font-medium text-slate-700">
+              <label htmlFor="gc-course-name" className="block text-xs font-bold text-[#334155]">
                 Tên lớp học *
               </label>
               <input
@@ -1924,11 +1926,11 @@ export function GoogleClassroomHub({
                 value={newCourseName}
                 onChange={(e) => setNewCourseName(e.target.value)}
                 placeholder="VD: Cambridge Flyers - Tối T3/T5"
-                className="mt-1 w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
               />
             </div>
             <div>
-              <label htmlFor="gc-course-section" className="block text-xs font-medium text-slate-700">
+              <label htmlFor="gc-course-section" className="block text-xs font-bold text-[#334155]">
                 Phân nhóm / Lịch học
               </label>
               <input
@@ -1937,11 +1939,11 @@ export function GoogleClassroomHub({
                 value={newCourseSection}
                 onChange={(e) => setNewCourseSection(e.target.value)}
                 placeholder="VD: Prepare 3 · Học kỳ 2"
-                className="mt-1 w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
               />
             </div>
             <div>
-              <label htmlFor="gc-course-room" className="block text-xs font-medium text-slate-700">
+              <label htmlFor="gc-course-room" className="block text-xs font-bold text-[#334155]">
                 Phòng học (tùy chọn)
               </label>
               <input
@@ -1950,11 +1952,11 @@ export function GoogleClassroomHub({
                 value={newCourseRoom}
                 onChange={(e) => setNewCourseRoom(e.target.value)}
                 placeholder="VD: Phòng 201 / Online"
-                className="mt-1 w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
               />
             </div>
             <div>
-              <label htmlFor="gc-course-desc" className="block text-xs font-medium text-slate-700">
+              <label htmlFor="gc-course-desc" className="block text-xs font-bold text-[#334155]">
                 Mô tả ngắn (tùy chọn)
               </label>
               <input
@@ -1963,20 +1965,20 @@ export function GoogleClassroomHub({
                 value={newCourseDesc}
                 onChange={(e) => setNewCourseDesc(e.target.value)}
                 placeholder="VD: Luyện từ vựng, nghe chính tả và đề Flyers"
-                className="mt-1 w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
               />
             </div>
             <div className="sm:col-span-2 flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setShowCreateCourseForm(false)}
-                className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg"
+                className="px-3.5 py-2 text-xs font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:bg-[#F1F5F9] rounded-xl transition-colors"
               >
                 Hủy
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg"
+                className="px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
               >
                 Tiếp tục & Xác nhận tạo lớp
               </button>
@@ -1986,16 +1988,16 @@ export function GoogleClassroomHub({
 
         {/* Courses Grid */}
         {coursesLoading ? (
-          <div className="py-8 text-center text-xs sm:text-sm text-slate-500">
+          <div className="py-8 text-center text-xs sm:text-sm text-[#64748B]">
             Đang tải danh sách lớp từ Google Classroom...
           </div>
         ) : visibleCourses.length === 0 ? (
-          <div className="border border-dashed border-slate-300 rounded-xl p-8 text-center">
-            <GraduationCap className="w-8 h-8 text-slate-400 mx-auto" />
-            <p className="mt-2 text-sm font-semibold text-slate-900">
+          <div className="border-2 border-dashed border-[#BFDBFE] bg-[#F8FBFF] rounded-2xl p-8 text-center">
+            <GraduationCap className="w-9 h-9 text-[#0284C7] mx-auto" />
+            <p className="mt-2 font-display text-sm font-bold text-[#0F2744]">
               Chưa tìm thấy lớp Google Classroom nào
             </p>
-            <p className="mt-1 text-xs text-slate-500 max-w-md mx-auto">
+            <p className="mt-1 text-xs text-[#5A6577] max-w-md mx-auto">
               {isTeacher
                 ? 'Bạn có thể tạo lớp Google Classroom mới ngay tại đây hoặc bật "Hiện lớp lưu trữ" để kiểm tra các lớp cũ.'
                 : 'Tài khoản Google này hiện chưa tham gia lớp Google Classroom nào đang hoạt động.'}
@@ -2017,28 +2019,26 @@ export function GoogleClassroomHub({
                       setSelectedCourseId(course.id);
                     }
                   }}
-                  className={`text-left rounded-xl p-4 border transition-all flex flex-col justify-between gap-3 ${
+                  className={`text-left rounded-2xl p-4 border-2 transition-all flex flex-col justify-between gap-3 ${
                     isSelected
-                      ? 'bg-[#1769AA]/[0.05] border-[#1769AA] ring-1 ring-[#1769AA]/20'
-                      : isTeacher
-                      ? 'bg-white border-slate-200 hover:border-slate-300'
-                      : 'bg-[#FBF8F1] border-[#E6DEC8] hover:border-[#1769AA]/45'
+                      ? 'bg-[#EFF6FF] border-[#0EA5E9] shadow-xs'
+                      : 'bg-white border-[#DCE7F5] hover:border-[#7DD3FC]'
                   }`}
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded-lg ${
                             course.courseState === 'ACTIVE'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-slate-100 text-slate-600'
+                              ? 'bg-[#ECFDF5] text-[#059669]'
+                              : 'bg-[#F1F5F9] text-[#64748B]'
                           }`}
                         >
                           {course.courseState === 'ACTIVE' ? 'Đang hoạt động' : course.courseState}
                         </span>
                         {isTeacher && linkedAppClassByCourseId[course.id] && (
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#1769AA]/10 text-[#1769AA] truncate max-w-[160px]">
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-[#E0F2FE] text-[#0369A1] truncate max-w-[160px]">
                             App: {linkedAppClassByCourseId[course.id].name}
                           </span>
                         )}
@@ -2050,17 +2050,17 @@ export function GoogleClassroomHub({
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
                           title="Mở trên Google Classroom"
-                          className="p-1 text-slate-400 hover:text-[#1769AA] rounded"
+                          className="p-1 text-[#64748B] hover:text-[#0369A1] rounded-lg"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       )}
                     </div>
-                    <h3 className="mt-2 text-sm font-bold text-slate-900 line-clamp-1">
+                    <h3 className="mt-2 font-display text-sm font-extrabold text-[#0F2744] line-clamp-1">
                       {course.name}
                     </h3>
                     {(course.section || course.room) && (
-                      <p className="mt-0.5 text-xs text-slate-500 line-clamp-1">
+                      <p className="mt-0.5 text-xs text-[#64748B] line-clamp-1">
                         {[course.section, course.room ? `Phòng ${course.room}` : '']
                           .filter(Boolean)
                           .join(' · ')}
@@ -2068,7 +2068,7 @@ export function GoogleClassroomHub({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EFF6FF] text-xs">
                     {course.enrollmentCode ? (
                       <button
                         type="button"
@@ -2076,11 +2076,11 @@ export function GoogleClassroomHub({
                           e.stopPropagation();
                           void copyText(course.enrollmentCode || '', `code-${course.id}`);
                         }}
-                        className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-slate-700 hover:text-[#1769AA]"
+                        className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-[#334155] hover:text-[#0369A1]"
                       >
                         {copiedKey === `code-${course.id}` ? (
                           <>
-                            <Check className="w-3 h-3 text-emerald-600" />
+                            <Check className="w-3 h-3 text-[#059669]" />
                             <span>Đã chép mã</span>
                           </>
                         ) : (
@@ -2091,10 +2091,10 @@ export function GoogleClassroomHub({
                         )}
                       </button>
                     ) : (
-                      <span className="text-[11px] text-slate-400">Google Classroom</span>
+                      <span className="text-[11px] text-[#64748B]">Google Classroom</span>
                     )}
 
-                    <span className={`text-[11px] font-semibold ${isSelected ? 'text-[#1769AA]' : 'text-slate-500'}`}>
+                    <span className={`text-[11px] font-bold ${isSelected ? 'text-[#0284C7]' : 'text-[#64748B]'}`}>
                       {isSelected ? 'Đang xem' : 'Chọn lớp →'}
                     </span>
                   </div>
@@ -2108,13 +2108,13 @@ export function GoogleClassroomHub({
       {/* Selected Course Workspace */}
       {selectedCourse && (
         <section className={`${cardSurface} p-5 sm:p-6 space-y-5`}>
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#DCE7F5]">
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#1769AA]">
+              <p className="text-xs font-bold text-[#0284C7]">
                 Lớp đang chọn
                 {selectedCourse.enrollmentCode ? ` · Mã lớp: ${selectedCourse.enrollmentCode}` : ''}
               </p>
-              <h3 className={`mt-0.5 text-lg font-bold truncate ${headingColor}`}>
+              <h3 className={`mt-0.5 text-lg truncate ${headingColor}`}>
                 {selectedCourse.name}
               </h3>
               {selectedCourse.description && (
@@ -2130,7 +2130,7 @@ export function GoogleClassroomHub({
                   href={selectedCourse.alternateLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-xl transition-colors whitespace-nowrap"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>Mở trên Classroom</span>
@@ -2141,7 +2141,7 @@ export function GoogleClassroomHub({
                   <button
                     type="button"
                     onClick={() => handleRequestToggleCourseState(selectedCourse)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap"
                   >
                     {selectedCourse.courseState === 'ARCHIVED' ? (
                       <>
@@ -2159,7 +2159,7 @@ export function GoogleClassroomHub({
                     <button
                       type="button"
                       onClick={() => handleRequestDeleteCourse(selectedCourse)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Xóa lớp</span>
@@ -2172,20 +2172,20 @@ export function GoogleClassroomHub({
 
           {/* Feature 3: Teacher Course <-> App Class Linking Bar */}
           {isTeacher && (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
               {linkedAppClass ? (
                 <>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-900 flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 text-emerald-700">
+                    <p className="text-xs font-bold text-[#0F2744] flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-[#059669]">
                         <Check className="w-3.5 h-3.5" />
                         <span>Đã liên kết lớp App: {linkedAppClass.name}</span>
                       </span>
-                      <span className="font-mono text-[11px] px-2 py-0.5 bg-white border border-slate-200 rounded text-slate-700">
+                      <span className="font-mono text-[11px] px-2 py-0.5 bg-white border border-[#BFDBFE] rounded-lg text-[#0369A1]">
                         Mã lớp App: {linkedAppClass.joinCode}
                       </span>
                     </p>
-                    <p className="mt-0.5 text-[11px] text-slate-600">
+                    <p className="mt-0.5 text-[11px] text-[#5A6577]">
                       Học sinh đăng nhập Google có lớp Classroom này sẽ tự động vào lớp App mà không cần nhập mã.
                     </p>
                   </div>
@@ -2193,7 +2193,7 @@ export function GoogleClassroomHub({
                     type="button"
                     disabled={linkingBusy}
                     onClick={() => void handleUnlinkSelectedCourse()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
                   >
                     <Link2Off className="w-3.5 h-3.5" />
                     <span>{linkingBusy ? 'Đang xử lý...' : 'Hủy liên kết'}</span>
@@ -2202,10 +2202,10 @@ export function GoogleClassroomHub({
               ) : (
                 <>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-900">
+                    <p className="text-xs font-bold text-[#0F2744]">
                       Liên kết với lớp học trong App (tự nhận diện học sinh &amp; đồng bộ điểm)
                     </p>
-                    <p className="mt-0.5 text-[11px] text-slate-600">
+                    <p className="mt-0.5 text-[11px] text-[#5A6577]">
                       Chọn lớp App sẵn có hoặc tạo nhanh một lớp App mới tương ứng với lớp Google Classroom này.
                     </p>
                   </div>
@@ -2216,7 +2216,7 @@ export function GoogleClassroomHub({
                           aria-label="Chọn lớp App để liên kết"
                           value={linkCandidateClassId}
                           onChange={(e) => setLinkCandidateClassId(e.target.value)}
-                          className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none max-w-[200px]"
+                          className="px-2.5 py-1.5 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none max-w-[200px]"
                         >
                           {appClasses.map((cls) => (
                             <option key={cls.id} value={cls.id}>
@@ -2228,7 +2228,7 @@ export function GoogleClassroomHub({
                           type="button"
                           disabled={linkingBusy || !linkCandidateClassId}
                           onClick={() => void handleLinkSelectedCourseToAppClass()}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap disabled:opacity-50"
                         >
                           <Link2 className="w-3.5 h-3.5" />
                           <span>Liên kết lớp</span>
@@ -2239,7 +2239,7 @@ export function GoogleClassroomHub({
                       type="button"
                       disabled={linkingBusy || !user}
                       onClick={() => void handleCreateAndLinkAppClassFromCourse()}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap disabled:opacity-50"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Tạo &amp; liên kết lớp App</span>
@@ -2251,14 +2251,14 @@ export function GoogleClassroomHub({
           )}
 
           {/* Sub-navigation Tabs */}
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200/80 pb-3">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE]">
             <button
               type="button"
               onClick={() => setSubTab('coursework')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                 subTab === 'coursework'
-                  ? 'bg-[#1769AA] text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
+                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                  : 'text-[#334155] hover:bg-white/70'
               }`}
             >
               <ClipboardCheck className="w-3.5 h-3.5" />
@@ -2267,10 +2267,10 @@ export function GoogleClassroomHub({
             <button
               type="button"
               onClick={() => setSubTab('stream')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                 subTab === 'stream'
-                  ? 'bg-[#1769AA] text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
+                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                  : 'text-[#334155] hover:bg-white/70'
               }`}
             >
               <Megaphone className="w-3.5 h-3.5" />
@@ -2280,10 +2280,10 @@ export function GoogleClassroomHub({
               <button
                 type="button"
                 onClick={() => setSubTab('roster')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                   subTab === 'roster'
-                    ? 'bg-[#1769AA] text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                    : 'text-[#334155] hover:bg-white/70'
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
@@ -2294,10 +2294,10 @@ export function GoogleClassroomHub({
               <button
                 type="button"
                 onClick={() => setSubTab('topics')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                   subTab === 'topics'
-                    ? 'bg-[#1769AA] text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                    : 'text-[#334155] hover:bg-white/70'
                 }`}
               >
                 <FolderKanban className="w-3.5 h-3.5" />
@@ -2307,7 +2307,7 @@ export function GoogleClassroomHub({
           </div>
 
           {detailLoading ? (
-            <div className="py-10 text-center text-xs sm:text-sm text-slate-500">
+            <div className="py-10 text-center text-xs sm:text-sm text-[#64748B]">
               Đang đồng bộ dữ liệu lớp từ Google Classroom...
             </div>
           ) : (
@@ -2317,7 +2317,7 @@ export function GoogleClassroomHub({
                 <div className="space-y-5">
                   {isTeacher && (
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <p className="text-xs text-slate-600">
+                      <p className="text-xs text-[#5A6577]">
                         Đẩy trọn bộ Unit/Lesson hoặc giao từng bài tập kèm liên kết luyện tập trực tuyến.
                       </p>
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2327,10 +2327,10 @@ export function GoogleClassroomHub({
                             setShowBundlePushPanel((v) => !v);
                             setShowCreateWorkForm(false);
                           }}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border transition-all whitespace-nowrap ${
                             showBundlePushPanel
-                              ? 'bg-slate-900 text-white border-slate-900'
-                              : 'bg-[#1769AA]/10 text-[#1769AA] border-[#1769AA]/20 hover:bg-[#1769AA]/15'
+                              ? 'bg-[#0F2744] text-white border-[#0F2744]'
+                              : 'text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border-[#7DD3FC]'
                           }`}
                         >
                           <Layers className="w-3.5 h-3.5" />
@@ -2342,7 +2342,7 @@ export function GoogleClassroomHub({
                             setShowCreateWorkForm((v) => !v);
                             setShowBundlePushPanel(false);
                           }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>{showCreateWorkForm ? 'Ẩn biểu mẫu' : 'Giao bài lẻ'}</span>
@@ -2359,39 +2359,39 @@ export function GoogleClassroomHub({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <h4 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                            <Layers className="w-4 h-4 text-[#1769AA]" />
+                          <h4 className="font-display text-sm font-extrabold text-[#0F2744] flex items-center gap-1.5">
+                            <Layers className="w-4 h-4 text-[#0284C7]" />
                             <span>Đẩy trọn bộ Unit / Lesson lên Google Classroom</span>
                           </h4>
-                          <p className="text-xs text-slate-600 mt-0.5">
+                          <p className="text-xs text-[#5A6577] mt-0.5">
                             Tự tạo Chủ đề (Topic), đăng link Bài giảng, Bộ 19 bảng ôn và các Worksheet / Bài tập từ vựng đi kèm.
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => setShowBundlePushPanel(false)}
-                          className="text-xs text-slate-500 hover:text-slate-900"
+                          className="text-xs font-semibold text-[#64748B] hover:text-[#0F2744]"
                         >
                           Đóng
                         </button>
                       </div>
 
                       {appClasses.length === 0 ? (
-                        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                        <p className="text-xs text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl px-3.5 py-2.5 font-medium">
                           Chưa có lớp học nào trong App để lấy giáo án. Cô giáo hãy tạo lớp App trước.
                         </p>
                       ) : (
                         <div className="space-y-4">
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                              <label htmlFor="bundle-class" className="block text-xs font-medium text-slate-700">
+                              <label htmlFor="bundle-class" className="block text-xs font-bold text-[#334155]">
                                 Lớp App nguồn
                               </label>
                               <select
                                 id="bundle-class"
                                 value={bundleClassId}
                                 onChange={(e) => setBundleClassId(e.target.value)}
-                                className="mt-1 w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                                className="mt-1 w-full px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                               >
                                 {appClasses.map((c) => (
                                   <option key={c.id} value={c.id}>
@@ -2402,7 +2402,7 @@ export function GoogleClassroomHub({
                             </div>
 
                             <div>
-                              <label htmlFor="bundle-lesson" className="block text-xs font-medium text-slate-700">
+                              <label htmlFor="bundle-lesson" className="block text-xs font-bold text-[#334155]">
                                 Buổi học / Unit
                               </label>
                               <select
@@ -2410,7 +2410,7 @@ export function GoogleClassroomHub({
                                 value={bundleLessonId}
                                 onChange={(e) => setBundleLessonId(e.target.value)}
                                 disabled={bundleDataLoading || bundleLessons.length === 0}
-                                className="mt-1 w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none disabled:opacity-60"
+                                className="mt-1 w-full px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none disabled:opacity-60"
                               >
                                 {bundleLessons.length === 0 ? (
                                   <option value="">
@@ -2428,7 +2428,7 @@ export function GoogleClassroomHub({
                             </div>
 
                             <div>
-                              <label htmlFor="bundle-due" className="block text-xs font-medium text-slate-700">
+                              <label htmlFor="bundle-due" className="block text-xs font-bold text-[#334155]">
                                 Hạn nộp chung (tùy chọn)
                               </label>
                               <input
@@ -2436,24 +2436,24 @@ export function GoogleClassroomHub({
                                 type="date"
                                 value={bundleDueDate}
                                 onChange={(e) => setBundleDueDate(e.target.value)}
-                                className="mt-1 w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                                className="mt-1 w-full px-3 py-1.5 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                               />
                             </div>
                           </div>
 
                           {selectedBundleLesson && (
-                            <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5 text-xs">
-                              <p className="font-bold text-slate-800">Chọn thành phần muốn đẩy:</p>
+                            <div className="bg-white border border-[#DCE7F5] rounded-2xl p-3.5 space-y-2.5 text-xs">
+                              <p className="font-bold text-[#0F2744]">Chọn thành phần muốn đẩy:</p>
                               <label className="flex items-center gap-2 cursor-pointer">
                                 <input
                                   type="checkbox"
                                   checked={bundleIncludeTopic}
                                   onChange={(e) => setBundleIncludeTopic(e.target.checked)}
-                                  className="rounded border-slate-300 text-[#1769AA]"
+                                  className="rounded border-[#BFDBFE] text-[#0EA5E9]"
                                 />
                                 <span>
                                   Tự động tạo/dùng Chủ đề (Topic):{' '}
-                                  <strong className="text-slate-900">
+                                  <strong className="text-[#0F2744]">
                                     {selectedBundleLesson.unitLabel
                                       ? `${selectedBundleLesson.unitLabel} · ${selectedBundleLesson.title}`
                                       : selectedBundleLesson.title}
@@ -2465,7 +2465,7 @@ export function GoogleClassroomHub({
                                   type="checkbox"
                                   checked={bundleIncludeLessonMaterial}
                                   onChange={(e) => setBundleIncludeLessonMaterial(e.target.checked)}
-                                  className="rounded border-slate-300 text-[#1769AA]"
+                                  className="rounded border-[#BFDBFE] text-[#0EA5E9]"
                                 />
                                 <span>
                                   Tài liệu bài giảng: <strong>{selectedBundleLesson.title}</strong> ({selectedBundleLesson.vocabItems.length} từ vựng)
@@ -2476,14 +2476,14 @@ export function GoogleClassroomHub({
                                   type="checkbox"
                                   checked={bundleIncludeReviewBoards}
                                   onChange={(e) => setBundleIncludeReviewBoards(e.target.checked)}
-                                  className="rounded border-slate-300 text-[#1769AA]"
+                                  className="rounded border-[#BFDBFE] text-[#0EA5E9]"
                                 />
                                 <span>Đính kèm tài liệu Bộ 19 Bảng ôn Flyers</span>
                               </label>
 
                               {bundleAvailableWorksheets.length > 0 && (
-                                <div className="pt-2 border-t border-slate-100 space-y-1.5">
-                                  <p className="font-semibold text-slate-600">
+                                <div className="pt-2 border-t border-[#EFF6FF] space-y-1.5">
+                                  <p className="font-bold text-[#334155]">
                                     Phiếu Worksheet đi kèm ({bundleAvailableWorksheets.length}):
                                   </p>
                                   {bundleAvailableWorksheets.map((ws) => (
@@ -2497,7 +2497,7 @@ export function GoogleClassroomHub({
                                             [ws.id]: e.target.checked,
                                           }))
                                         }
-                                        className="rounded border-slate-300 text-[#1769AA]"
+                                        className="rounded border-[#BFDBFE] text-[#0EA5E9]"
                                       />
                                       <span>
                                         [Worksheet] {ws.title} ({ws.totalPoints} điểm)
@@ -2509,8 +2509,8 @@ export function GoogleClassroomHub({
                               )}
 
                               {bundleAvailableAssignments.length > 0 && (
-                                <div className="pt-2 border-t border-slate-100 space-y-1.5">
-                                  <p className="font-semibold text-slate-600">
+                                <div className="pt-2 border-t border-[#EFF6FF] space-y-1.5">
+                                  <p className="font-bold text-[#334155]">
                                     Bài luyện từ vựng đi kèm ({bundleAvailableAssignments.length}):
                                   </p>
                                   {bundleAvailableAssignments.map((asg) => (
@@ -2524,7 +2524,7 @@ export function GoogleClassroomHub({
                                             [asg.id]: e.target.checked,
                                           }))
                                         }
-                                        className="rounded border-slate-300 text-[#1769AA]"
+                                        className="rounded border-[#BFDBFE] text-[#0EA5E9]"
                                       />
                                       <span>
                                         [Từ vựng] {asg.title} ({asg.items.length} từ)
@@ -2541,14 +2541,14 @@ export function GoogleClassroomHub({
                             <button
                               type="button"
                               onClick={() => setShowBundlePushPanel(false)}
-                              className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg"
+                              className="px-3.5 py-2 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors"
                             >
                               Hủy
                             </button>
                             <button
                               type="submit"
                               disabled={!selectedBundleLesson}
-                              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all disabled:opacity-50"
                             >
                               <Send className="w-3.5 h-3.5" />
                               <span>Xem trước &amp; Đẩy trọn bộ</span>
@@ -2565,7 +2565,7 @@ export function GoogleClassroomHub({
                       className={`${subSurface} p-4 sm:p-5 space-y-4`}
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <h4 className="text-sm font-bold text-slate-900">
+                        <h4 className="font-display text-sm font-extrabold text-[#0F2744]">
                           Tạo bài tập mới trên Google Classroom
                         </h4>
                         {(appAssignments.length > 0 || builtInDecks.length > 0) && (
@@ -2573,7 +2573,7 @@ export function GoogleClassroomHub({
                             aria-label="Điền nhanh từ kho bài tập Flyers"
                             defaultValue=""
                             onChange={(e) => handleQuickFillFromAppResource(e.target.value)}
-                            className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                            className="px-3 py-1.5 text-xs font-medium bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] outline-none"
                           >
                             <option value="">⚡ Điền nhanh từ bài tập / bộ từ trong app...</option>
                             {appAssignments.length > 0 && (
@@ -2600,7 +2600,7 @@ export function GoogleClassroomHub({
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div className="sm:col-span-2">
-                          <label htmlFor="cw-title" className="block text-xs font-medium text-slate-700">
+                          <label htmlFor="cw-title" className="block text-xs font-bold text-[#334155]">
                             Tiêu đề bài tập *
                           </label>
                           <input
@@ -2610,12 +2610,12 @@ export function GoogleClassroomHub({
                             value={cwTitle}
                             onChange={(e) => setCwTitle(e.target.value)}
                             placeholder="VD: Bài tập từ vựng Unit 5 - Gõ từ & Nghe chính tả"
-                            className="mt-1 w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                            className="mt-1 w-full px-3 py-2 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                           />
                         </div>
 
                         <div className="sm:col-span-2">
-                          <label htmlFor="cw-desc" className="block text-xs font-medium text-slate-700">
+                          <label htmlFor="cw-desc" className="block text-xs font-bold text-[#334155]">
                             Hướng dẫn cho học viên
                           </label>
                           <textarea
@@ -2624,12 +2624,12 @@ export function GoogleClassroomHub({
                             value={cwDesc}
                             onChange={(e) => setCwDesc(e.target.value)}
                             placeholder="Nhập yêu cầu bài tập hoặc dặn dò của cô giáo..."
-                            className="mt-1 w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                            className="mt-1 w-full px-3 py-2 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                           />
                         </div>
 
                         <div className="sm:col-span-2">
-                          <label htmlFor="cw-link" className="block text-xs font-medium text-slate-700">
+                          <label htmlFor="cw-link" className="block text-xs font-bold text-[#334155]">
                             Link đính kèm (bài tập trong app hoặc học liệu ngoài)
                           </label>
                           <input
@@ -2638,12 +2638,12 @@ export function GoogleClassroomHub({
                             value={cwLink}
                             onChange={(e) => setCwLink(e.target.value)}
                             placeholder="https://..."
-                            className="mt-1 w-full px-3 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                            className="mt-1 w-full px-3 py-2 text-xs font-mono bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                           />
                         </div>
 
                         <div>
-                          <label htmlFor="cw-due" className="block text-xs font-medium text-slate-700">
+                          <label htmlFor="cw-due" className="block text-xs font-bold text-[#334155]">
                             Hạn nộp (tùy chọn)
                           </label>
                           <input
@@ -2651,13 +2651,13 @@ export function GoogleClassroomHub({
                             type="date"
                             value={cwDueDate}
                             onChange={(e) => setCwDueDate(e.target.value)}
-                            className="mt-1 w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                            className="mt-1 w-full px-3 py-2 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                           />
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
                           <div>
-                            <label htmlFor="cw-points" className="block text-xs font-medium text-slate-700">
+                            <label htmlFor="cw-points" className="block text-xs font-bold text-[#334155]">
                               Điểm tối đa
                             </label>
                             <input
@@ -2667,18 +2667,18 @@ export function GoogleClassroomHub({
                               max={1000}
                               value={cwMaxPoints}
                               onChange={(e) => setCwMaxPoints(e.target.value)}
-                              className="mt-1 w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                              className="mt-1 w-full px-3 py-2 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                             />
                           </div>
                           <div>
-                            <label htmlFor="cw-topic" className="block text-xs font-medium text-slate-700">
+                            <label htmlFor="cw-topic" className="block text-xs font-bold text-[#334155]">
                               Chủ đề
                             </label>
                             <select
                               id="cw-topic"
                               value={cwTopicId}
                               onChange={(e) => setCwTopicId(e.target.value)}
-                              className="mt-1 w-full px-2.5 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                              className="mt-1 w-full px-2.5 py-2 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                             >
                               <option value="">Không chọn</option>
                               {topics.map((t) => (
@@ -2695,13 +2695,13 @@ export function GoogleClassroomHub({
                         <button
                           type="button"
                           onClick={() => setShowCreateWorkForm(false)}
-                          className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg"
+                          className="px-3.5 py-2 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors"
                         >
                           Hủy
                         </button>
                         <button
                           type="submit"
-                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
                         >
                           <Send className="w-3.5 h-3.5" />
                           <span>Tiếp tục &amp; Xác nhận giao bài</span>
@@ -2711,7 +2711,7 @@ export function GoogleClassroomHub({
                   )}
 
                   {courseWork.length === 0 ? (
-                    <div className="border border-dashed border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">
+                    <div className="border-2 border-dashed border-[#BFDBFE] bg-[#F8FBFF] rounded-2xl p-8 text-center text-xs text-[#64748B]">
                       Chưa có bài tập nào trong lớp Google Classroom này.
                     </div>
                   ) : (
@@ -2725,24 +2725,24 @@ export function GoogleClassroomHub({
                         return (
                           <article
                             key={cw.id}
-                            className={`rounded-xl p-4 border transition-colors ${
+                            className={`rounded-2xl p-4 border transition-all ${
                               isInspecting
-                                ? 'bg-[#1769AA]/[0.03] border-[#1769AA]'
+                                ? 'bg-[#F4FAFF] border-2 border-[#0EA5E9] shadow-xs'
                                 : isTeacher
-                                ? 'bg-white border-slate-200'
-                                : 'bg-[#FBF8F1] border-[#E6DEC8]'
+                                ? 'bg-white border-[#DCE7F5]'
+                                : 'bg-[#FFFDF4] border-[#FDE68A]'
                             }`}
                           >
                             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                               <div className="min-w-0 space-y-1">
-                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#64748B]">
                                   {cw.topicId && topicNameById[cw.topicId] && (
-                                    <span className="font-semibold text-[#1769AA] bg-[#1769AA]/10 px-2 py-0.5 rounded">
+                                    <span className="font-bold text-[#0369A1] bg-[#E0F2FE] px-2 py-0.5 rounded-lg">
                                       {topicNameById[cw.topicId]}
                                     </span>
                                   )}
                                   {cw.dueDate && (
-                                    <span className="font-medium text-amber-800">
+                                    <span className="font-semibold text-[#B45309]">
                                       Hạn nộp: {formatClassroomDate(cw.dueDate)}
                                     </span>
                                   )}
@@ -2750,7 +2750,7 @@ export function GoogleClassroomHub({
                                     <span>Thang điểm: {cw.maxPoints}</span>
                                   )}
                                   {subMeta && (
-                                    <span className={`px-2 py-0.5 rounded font-semibold ${subMeta.className}`}>
+                                    <span className={`px-2 py-0.5 rounded-lg font-bold ${subMeta.className}`}>
                                       {subMeta.label}
                                       {mySub?.assignedGrade !== undefined
                                         ? ` · ${mySub.assignedGrade}${cw.maxPoints ? `/${cw.maxPoints}` : ''} điểm`
@@ -2758,11 +2758,11 @@ export function GoogleClassroomHub({
                                     </span>
                                   )}
                                 </div>
-                                <h4 className="text-sm sm:text-base font-bold text-slate-900">
+                                <h4 className="font-display text-sm sm:text-base font-extrabold text-[#0F2744]">
                                   {cw.title}
                                 </h4>
                                 {cw.description && (
-                                  <p className="text-xs sm:text-sm text-slate-600 whitespace-pre-line leading-relaxed">
+                                  <p className="text-xs sm:text-sm text-[#5A6577] whitespace-pre-line leading-relaxed">
                                     {cw.description}
                                   </p>
                                 )}
@@ -2780,10 +2780,10 @@ export function GoogleClassroomHub({
                                   <button
                                     type="button"
                                     onClick={() => void handleInspectSubmissions(cw)}
-                                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                                    className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                                       isInspecting
-                                        ? 'bg-[#1769AA] text-white'
-                                        : 'bg-[#1769AA]/10 text-[#1769AA] hover:bg-[#1769AA]/15'
+                                        ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                                        : 'text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD]'
                                     }`}
                                   >
                                     Bài nộp &amp; Chấm điểm
@@ -2794,7 +2794,7 @@ export function GoogleClassroomHub({
                                     href={cw.alternateLink}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap"
                                   >
                                     <ExternalLink className="w-3.5 h-3.5" />
                                     <span>Mở bài</span>
@@ -2805,7 +2805,7 @@ export function GoogleClassroomHub({
                                     type="button"
                                     onClick={() => handleRequestDeleteCourseWork(cw)}
                                     title="Xóa bài tập"
-                                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                                    className="p-1.5 text-[#64748B] hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
                                   >
                                     <Trash2 className="w-4 h-4" />
                                   </button>
@@ -2815,9 +2815,9 @@ export function GoogleClassroomHub({
 
                             {/* Teacher Submissions & Grading Drawer */}
                             {isTeacher && isInspecting && (
-                              <div className="mt-4 pt-4 border-t border-slate-200 space-y-3">
+                              <div className="mt-4 pt-4 border-t border-[#DCE7F5] space-y-3">
                                 <div className="flex items-center justify-between">
-                                  <h5 className="text-xs font-bold text-slate-900">
+                                  <h5 className="text-xs font-bold text-[#0F2744]">
                                     Danh sách bài nộp ({workSubmissions.length})
                                   </h5>
                                   <button
@@ -2826,7 +2826,7 @@ export function GoogleClassroomHub({
                                       setActiveWorkForSubmissions(null);
                                       setWorkSubmissions([]);
                                     }}
-                                    className="text-xs text-slate-500 hover:text-slate-900"
+                                    className="text-xs font-semibold text-[#64748B] hover:text-[#0F2744]"
                                   >
                                     Đóng
                                   </button>
@@ -2834,14 +2834,14 @@ export function GoogleClassroomHub({
 
                                 {/* Feature 2: Grade Sync from App */}
                                 {gradeSyncSourceOptions.length > 0 && (
-                                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+                                  <div className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl p-3.5 space-y-2.5">
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                       <div>
-                                        <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                                          <Award className="w-3.5 h-3.5 text-[#1769AA]" />
+                                        <p className="text-xs font-bold text-[#0F2744] flex items-center gap-1.5">
+                                          <Award className="w-3.5 h-3.5 text-[#0284C7]" />
                                           <span>Đồng bộ điểm từ App sang Classroom</span>
                                         </p>
-                                        <p className="text-[11px] text-slate-600">
+                                        <p className="text-[11px] text-[#5A6577]">
                                           Chọn Worksheet hoặc Bài tập từ vựng trong App để tự khớp học viên và quy đổi điểm.
                                         </p>
                                       </div>
@@ -2854,7 +2854,7 @@ export function GoogleClassroomHub({
                                             setGradeSyncSourceKey(next);
                                             void loadGradeSyncData(next);
                                           }}
-                                          className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none max-w-[260px]"
+                                          className="px-2.5 py-1.5 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none max-w-[260px]"
                                         >
                                           <option value="">-- Chọn bài App đối chiếu điểm --</option>
                                           {gradeSyncSourceOptions.map((opt) => (
@@ -2867,7 +2867,7 @@ export function GoogleClassroomHub({
                                           <button
                                             type="button"
                                             onClick={handleRequestBulkGradeSync}
-                                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#158D64] hover:bg-[#117352] rounded-lg transition-colors whitespace-nowrap"
+                                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
                                           >
                                             <Check className="w-3.5 h-3.5" />
                                             <span>
@@ -2879,11 +2879,11 @@ export function GoogleClassroomHub({
                                     </div>
 
                                     {gradeSyncLoading ? (
-                                      <p className="text-[11px] text-slate-500">
+                                      <p className="text-[11px] text-[#64748B]">
                                         Đang tải điểm học viên từ App...
                                       </p>
                                     ) : gradeSyncSourceKey && gradeSyncAppSubs.length === 0 ? (
-                                      <p className="text-[11px] text-amber-700">
+                                      <p className="text-[11px] font-medium text-[#B45309]">
                                         Chưa có học viên nào nộp bài này trên App.
                                       </p>
                                     ) : null}
@@ -2891,26 +2891,26 @@ export function GoogleClassroomHub({
                                 )}
 
                                 {submissionsLoading ? (
-                                  <p className="text-xs text-slate-500">Đang tải bài nộp...</p>
+                                  <p className="text-xs text-[#64748B]">Đang tải bài nộp...</p>
                                 ) : workSubmissions.length === 0 ? (
-                                  <p className="text-xs text-slate-500">
+                                  <p className="text-xs text-[#64748B]">
                                     Chưa có bài nộp nào cho bài tập này.
                                   </p>
                                 ) : (
-                                  <div className="overflow-x-auto border border-slate-200 rounded-lg bg-white">
+                                  <div className="overflow-x-auto border border-[#DCE7F5] rounded-2xl bg-white">
                                     <table className="w-full text-left border-collapse text-xs">
                                       <thead>
-                                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
-                                          <th className="py-2 px-3">Học viên</th>
-                                          <th className="py-2 px-3">Trạng thái</th>
+                                        <tr className="bg-[#EFF6FF] border-b border-[#DCE7F5] text-[#334155] font-bold">
+                                          <th className="py-2.5 px-3">Học viên</th>
+                                          <th className="py-2.5 px-3">Trạng thái</th>
                                           {gradeSyncAppSubs.length > 0 && (
-                                            <th className="py-2 px-3">Điểm trên App</th>
+                                            <th className="py-2.5 px-3">Điểm trên App</th>
                                           )}
-                                          <th className="py-2 px-3">Điểm Classroom</th>
-                                          <th className="py-2 px-3 text-right">Thao tác</th>
+                                          <th className="py-2.5 px-3">Điểm Classroom</th>
+                                          <th className="py-2.5 px-3 text-right">Thao tác</th>
                                         </tr>
                                       </thead>
-                                      <tbody className="divide-y divide-slate-100">
+                                      <tbody className="divide-y divide-[#EFF6FF]">
                                         {workSubmissions.map((sub) => {
                                           const stu = studentByUserId[sub.userId];
                                           const meta = SUBMISSION_STATE_LABELS[sub.state];
@@ -2918,23 +2918,23 @@ export function GoogleClassroomHub({
                                             (r) => r.sub.id === sub.id
                                           );
                                           return (
-                                            <tr key={sub.id}>
+                                            <tr key={sub.id} className="hover:bg-[#F8FBFF]">
                                               <td className="py-2.5 px-3">
-                                                <div className="font-semibold text-slate-900">
+                                                <div className="font-bold text-[#0F2744]">
                                                   {stu?.profile?.name?.fullName || `User ${sub.userId.slice(0, 8)}`}
                                                 </div>
                                                 {stu?.profile?.emailAddress && (
-                                                  <div className="text-[11px] text-slate-500">
+                                                  <div className="text-[11px] text-[#64748B]">
                                                     {stu.profile.emailAddress}
                                                   </div>
                                                 )}
                                               </td>
                                               <td className="py-2.5 px-3 whitespace-nowrap">
-                                                <span className={`px-2 py-0.5 rounded font-semibold ${meta.className}`}>
+                                                <span className={`px-2 py-0.5 rounded-lg font-bold ${meta.className}`}>
                                                   {meta.label}
                                                 </span>
                                                 {sub.late && (
-                                                  <span className="ml-1.5 text-[11px] font-semibold text-rose-600">
+                                                  <span className="ml-1.5 text-[11px] font-bold text-rose-600">
                                                     Nộp muộn
                                                   </span>
                                                 )}
@@ -2954,7 +2954,7 @@ export function GoogleClassroomHub({
                                                         [sub.id]: e.target.value,
                                                       }))
                                                     }
-                                                    className="px-2 py-1 text-[11px] bg-slate-50 border border-slate-200 rounded max-w-[190px]"
+                                                    className="px-2 py-1 text-[11px] bg-[#F8FBFF] border border-[#BFDBFE] rounded-lg max-w-[190px] focus:border-[#0EA5E9] outline-none"
                                                   >
                                                     <option value="__none__">— Chưa ghép —</option>
                                                     {gradeSyncAppSubs.map((appSub) => (
@@ -2964,7 +2964,7 @@ export function GoogleClassroomHub({
                                                     ))}
                                                   </select>
                                                   {syncRow?.scaledGrade !== null && syncRow && (
-                                                    <p className="mt-0.5 text-[11px] font-semibold text-[#158D64]">
+                                                    <p className="mt-0.5 text-[11px] font-bold text-[#059669]">
                                                       → Quy đổi: {syncRow.scaledGrade}/{cw.maxPoints || 100}
                                                     </p>
                                                   )}
@@ -2985,10 +2985,10 @@ export function GoogleClassroomHub({
                                                       }))
                                                     }
                                                     placeholder="—"
-                                                    className="w-20 px-2 py-1 text-xs bg-slate-50 border border-slate-200 rounded focus:bg-white focus:border-[#1769AA] outline-none"
+                                                    className="w-20 px-2 py-1 text-xs bg-[#F8FBFF] border border-[#BFDBFE] rounded-lg focus:bg-white focus:border-[#0EA5E9] outline-none"
                                                   />
                                                   {typeof cw.maxPoints === 'number' && (
-                                                    <span className="text-slate-400">/ {cw.maxPoints}</span>
+                                                    <span className="text-[#64748B]">/ {cw.maxPoints}</span>
                                                   )}
                                                 </div>
                                               </td>
@@ -2996,7 +2996,7 @@ export function GoogleClassroomHub({
                                                 <button
                                                   type="button"
                                                   onClick={() => handleRequestSaveGrade(sub)}
-                                                  className="px-2.5 py-1 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded transition-colors"
+                                                  className="px-2.5 py-1 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg shadow-xs transition-all"
                                                 >
                                                   Lưu điểm
                                                 </button>
@@ -3023,8 +3023,8 @@ export function GoogleClassroomHub({
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                   {/* Announcements column */}
                   <div className="lg:col-span-7 space-y-4">
-                    <h4 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                      <Megaphone className="w-4 h-4 text-[#1769AA]" />
+                    <h4 className="font-display text-sm font-extrabold text-[#0F2744] flex items-center gap-1.5">
+                      <Megaphone className="w-4 h-4 text-[#0284C7]" />
                       <span>Thông báo lớp học ({announcements.length})</span>
                     </h4>
 
@@ -3034,7 +3034,7 @@ export function GoogleClassroomHub({
                         className={`${subSurface} p-4 space-y-3`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-slate-700">
+                          <span className="text-xs font-bold text-[#334155]">
                             Soạn thông báo Stream
                           </span>
                           {appClasses.length > 0 && (
@@ -3042,7 +3042,7 @@ export function GoogleClassroomHub({
                               type="button"
                               disabled={weeklyDraftBusy}
                               onClick={() => void handleGenerateWeeklySummaryDraft()}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors disabled:opacity-60"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-xl transition-colors disabled:opacity-60"
                             >
                               <Sparkles className="w-3.5 h-3.5" />
                               <span>
@@ -3058,7 +3058,7 @@ export function GoogleClassroomHub({
                           value={announcementText}
                           onChange={(e) => setAnnouncementText(e.target.value)}
                           placeholder="Viết thông báo gửi tới cả lớp trên Google Classroom..."
-                          className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                          className="w-full px-3 py-2 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                         />
                         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                           <input
@@ -3066,11 +3066,11 @@ export function GoogleClassroomHub({
                             value={announcementLink}
                             onChange={(e) => setAnnouncementLink(e.target.value)}
                             placeholder="Đính kèm link bài học / ôn tập (tùy chọn)"
-                            className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                            className="flex-1 px-3 py-1.5 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                           />
                           <button
                             type="submit"
-                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg whitespace-nowrap shrink-0"
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0"
                           >
                             <Send className="w-3.5 h-3.5" />
                             <span>Đăng thông báo</span>
@@ -3080,7 +3080,7 @@ export function GoogleClassroomHub({
                     )}
 
                     {announcements.length === 0 ? (
-                      <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">
+                      <div className="border-2 border-dashed border-[#BFDBFE] bg-[#F8FBFF] rounded-2xl p-6 text-center text-xs text-[#64748B]">
                         Chưa có thông báo nào trên bảng tin lớp.
                       </div>
                     ) : (
@@ -3090,14 +3090,14 @@ export function GoogleClassroomHub({
                           return (
                             <article
                               key={ann.id}
-                              className={`rounded-xl p-4 border ${
+                              className={`rounded-2xl p-4 border ${
                                 isTeacher
-                                  ? 'bg-white border-slate-200'
-                                  : 'bg-[#FBF8F1] border-[#E6DEC8]'
+                                  ? 'bg-white border-[#DCE7F5]'
+                                  : 'bg-[#FFFDF4] border-[#FDE68A]'
                               }`}
                             >
                               <div className="flex items-start justify-between gap-2">
-                                <p className="text-[11px] text-slate-500">
+                                <p className="text-[11px] font-medium text-[#64748B]">
                                   {formatIsoDateTime(ann.updateTime || ann.creationTime)}
                                 </p>
                                 <div className="flex items-center gap-1 shrink-0">
@@ -3106,7 +3106,7 @@ export function GoogleClassroomHub({
                                       href={ann.alternateLink}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="p-1 text-slate-400 hover:text-[#1769AA]"
+                                      className="p-1 text-[#64748B] hover:text-[#0284C7] rounded-lg transition-colors"
                                       title="Mở trên Google Classroom"
                                     >
                                       <ExternalLink className="w-3.5 h-3.5" />
@@ -3116,7 +3116,7 @@ export function GoogleClassroomHub({
                                     <button
                                       type="button"
                                       onClick={() => handleRequestDeleteAnnouncement(ann)}
-                                      className="p-1 text-slate-400 hover:text-rose-600"
+                                      className="p-1 text-[#64748B] hover:text-rose-600 rounded-lg transition-colors"
                                       title="Xóa thông báo"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -3124,7 +3124,7 @@ export function GoogleClassroomHub({
                                   )}
                                 </div>
                               </div>
-                              <p className="mt-1.5 text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+                              <p className="mt-1.5 text-sm text-[#182945] whitespace-pre-line leading-relaxed">
                                 {ann.text}
                               </p>
                               {links.length > 0 && (
@@ -3144,15 +3144,15 @@ export function GoogleClassroomHub({
                   {/* Materials column */}
                   <div className="lg:col-span-5 space-y-4">
                     <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                        <FileText className="w-4 h-4 text-[#158D64]" />
+                      <h4 className="font-display text-sm font-extrabold text-[#0F2744] flex items-center gap-1.5">
+                        <FileText className="w-4 h-4 text-[#059669]" />
                         <span>Tài liệu học tập ({materials.length})</span>
                       </h4>
                       {isTeacher && (
                         <button
                           type="button"
                           onClick={() => setShowMaterialForm((v) => !v)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-xl transition-colors"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Thêm tài liệu</span>
@@ -3171,27 +3171,27 @@ export function GoogleClassroomHub({
                           value={matTitle}
                           onChange={(e) => setMatTitle(e.target.value)}
                           placeholder="Tiêu đề tài liệu *"
-                          className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                          className="w-full px-3 py-2 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                         />
                         <textarea
                           rows={2}
                           value={matDesc}
                           onChange={(e) => setMatDesc(e.target.value)}
                           placeholder="Mô tả nội dung tài liệu..."
-                          className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                          className="w-full px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                         />
                         <input
                           type="url"
                           value={matLink}
                           onChange={(e) => setMatLink(e.target.value)}
                           placeholder="Link đính kèm (VD: link bộ từ hoặc phiếu ôn tập)"
-                          className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                          className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                         />
                         {topics.length > 0 && (
                           <select
                             value={matTopicId}
                             onChange={(e) => setMatTopicId(e.target.value)}
-                            className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                            className="w-full px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                           >
                             <option value="">Không gắn chủ đề</option>
                             {topics.map((t) => (
@@ -3205,13 +3205,13 @@ export function GoogleClassroomHub({
                           <button
                             type="button"
                             onClick={() => setShowMaterialForm(false)}
-                            className="px-3 py-1.5 text-xs text-slate-600 bg-white border border-slate-200 rounded-lg"
+                            className="px-3 py-1.5 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors"
                           >
                             Hủy
                           </button>
                           <button
                             type="submit"
-                            className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg"
+                            className="px-3.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
                           >
                             Đăng tài liệu
                           </button>
@@ -3220,7 +3220,7 @@ export function GoogleClassroomHub({
                     )}
 
                     {materials.length === 0 ? (
-                      <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">
+                      <div className="border-2 border-dashed border-[#BFDBFE] bg-[#F8FBFF] rounded-2xl p-6 text-center text-xs text-[#64748B]">
                         Chưa có tài liệu học tập nào trong lớp.
                       </div>
                     ) : (
@@ -3230,22 +3230,22 @@ export function GoogleClassroomHub({
                           return (
                             <article
                               key={mat.id}
-                              className={`rounded-xl p-3.5 border ${
+                              className={`rounded-2xl p-3.5 border ${
                                 isTeacher
-                                  ? 'bg-white border-slate-200'
-                                  : 'bg-[#FBF8F1] border-[#E6DEC8]'
+                                  ? 'bg-white border-[#DCE7F5]'
+                                  : 'bg-[#FFFDF4] border-[#FDE68A]'
                               }`}
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
                                   {mat.topicId && topicNameById[mat.topicId] && (
-                                    <span className="inline-block text-[10px] font-semibold text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded mb-1">
+                                    <span className="inline-block text-[10px] font-bold text-[#065F46] bg-[#ECFDF5] border border-[#6EE7B7] px-2 py-0.5 rounded-lg mb-1">
                                       {topicNameById[mat.topicId]}
                                     </span>
                                   )}
-                                  <h5 className="text-sm font-bold text-slate-900">{mat.title}</h5>
+                                  <h5 className="text-sm font-bold text-[#0F2744]">{mat.title}</h5>
                                   {mat.description && (
-                                    <p className="mt-1 text-xs text-slate-600 whitespace-pre-line">
+                                    <p className="mt-1 text-xs text-[#5A6577] whitespace-pre-line">
                                       {mat.description}
                                     </p>
                                   )}
@@ -3254,7 +3254,7 @@ export function GoogleClassroomHub({
                                   <button
                                     type="button"
                                     onClick={() => handleRequestDeleteMaterial(mat)}
-                                    className="p-1 text-slate-400 hover:text-rose-600 shrink-0"
+                                    className="p-1 text-[#64748B] hover:text-rose-600 rounded-lg shrink-0 transition-colors"
                                     title="Xóa tài liệu"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -3270,7 +3270,7 @@ export function GoogleClassroomHub({
                                     href={mat.alternateLink}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-md"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-lg transition-colors"
                                   >
                                     <ExternalLink className="w-3 h-3" />
                                     <span>Mở Classroom</span>
@@ -3290,14 +3290,14 @@ export function GoogleClassroomHub({
               {isTeacher && subTab === 'roster' && (
                 <div className="space-y-5">
                   <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[#64748B] mb-2.5">
                       Giáo viên ({teachers.length})
                     </h4>
                     <div className="flex flex-wrap gap-2.5">
                       {teachers.map((t) => (
                         <div
                           key={t.userId}
-                          className="inline-flex items-center gap-2.5 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg"
+                          className="inline-flex items-center gap-2.5 px-3 py-2 bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl"
                         >
                           {t.profile?.photoUrl ? (
                             <img
@@ -3311,16 +3311,16 @@ export function GoogleClassroomHub({
                               className="w-7 h-7 rounded-full object-cover"
                             />
                           ) : (
-                            <span className="w-7 h-7 rounded-full bg-[#1769AA]/12 text-[#1769AA] text-[11px] font-bold flex items-center justify-center">
+                            <span className="w-7 h-7 rounded-full bg-[#E0F2FE] text-[#0369A1] text-[11px] font-bold flex items-center justify-center">
                               {getInitials(t.profile?.name?.fullName, t.profile?.emailAddress)}
                             </span>
                           )}
                           <div className="text-xs">
-                            <p className="font-semibold text-slate-900">
+                            <p className="font-bold text-[#0F2744]">
                               {t.profile?.name?.fullName || 'Giáo viên'}
                             </p>
                             {t.profile?.emailAddress && (
-                              <p className="text-[11px] text-slate-500">{t.profile.emailAddress}</p>
+                              <p className="text-[11px] text-[#64748B]">{t.profile.emailAddress}</p>
                             )}
                           </div>
                         </div>
@@ -3330,7 +3330,7 @@ export function GoogleClassroomHub({
 
                   <div>
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
                         Học viên trong lớp ({students.length})
                       </h4>
                       {students.length > 0 && (
@@ -3338,7 +3338,7 @@ export function GoogleClassroomHub({
                           type="button"
                           disabled={guardiansLoading}
                           onClick={() => void handleLoadGuardians()}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg self-start sm:self-auto disabled:opacity-60"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-xl self-start sm:self-auto transition-colors disabled:opacity-60"
                         >
                           <CalendarClock className="w-3.5 h-3.5" />
                           <span>
@@ -3351,31 +3351,31 @@ export function GoogleClassroomHub({
                     </div>
 
                     {guardianNotice && (
-                      <div className="mb-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3.5 py-2.5 text-xs leading-relaxed">
+                      <div className="mb-3 bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed font-medium">
                         {guardianNotice}
                       </div>
                     )}
 
                     {students.length === 0 ? (
-                      <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">
+                      <div className="border-2 border-dashed border-[#BFDBFE] bg-[#F8FBFF] rounded-2xl p-6 text-center text-xs text-[#64748B]">
                         Chưa có học viên nào trong lớp Google Classroom này. Chia sẻ mã lớp{' '}
-                        <span className="font-mono font-semibold text-slate-800">
+                        <span className="font-mono font-bold text-[#0F2744]">
                           {selectedCourse.enrollmentCode || '—'}
                         </span>{' '}
                         để học viên tham gia.
                       </div>
                     ) : (
-                      <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                      <div className="overflow-x-auto border border-[#DCE7F5] rounded-2xl bg-white">
                         <table className="w-full text-left border-collapse text-xs sm:text-sm">
                           <thead>
-                            <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500">
+                            <tr className="bg-[#EFF6FF] border-b border-[#DCE7F5] text-xs font-bold text-[#334155]">
                               <th className="py-2.5 px-3.5">Học viên</th>
                               <th className="py-2.5 px-3.5">Email</th>
                               <th className="py-2.5 px-3.5">Phụ huynh (Guardian)</th>
                               <th className="py-2.5 px-3.5 text-right">Thao tác</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100">
+                          <tbody className="divide-y divide-[#EFF6FF]">
                             {students.map((stu) => {
                               const gRes = guardiansByStudentId[stu.userId];
                               const stuName = stu.profile?.name?.fullName || 'Học viên';
@@ -3387,7 +3387,7 @@ export function GoogleClassroomHub({
                               ].join('\n');
 
                               return (
-                                <tr key={stu.userId} className="hover:bg-slate-50/70">
+                                <tr key={stu.userId} className="hover:bg-[#F8FBFF]">
                                   <td className="py-2.5 px-3.5">
                                     <div className="flex items-center gap-2.5">
                                       {stu.profile?.photoUrl ? (
@@ -3402,28 +3402,28 @@ export function GoogleClassroomHub({
                                           className="w-7 h-7 rounded-full object-cover shrink-0"
                                         />
                                       ) : (
-                                        <span className="w-7 h-7 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center justify-center shrink-0">
+                                        <span className="w-7 h-7 rounded-full bg-[#E0F2FE] text-[#0369A1] text-[11px] font-bold flex items-center justify-center shrink-0">
                                           {getInitials(
                                             stu.profile?.name?.fullName,
                                             stu.profile?.emailAddress
                                           )}
                                         </span>
                                       )}
-                                      <span className="font-semibold text-slate-900">
+                                      <span className="font-bold text-[#0F2744]">
                                         {stuName}
                                       </span>
                                     </div>
                                   </td>
-                                  <td className="py-2.5 px-3.5 text-xs text-slate-600">
+                                  <td className="py-2.5 px-3.5 text-xs text-[#5A6577]">
                                     {stu.profile?.emailAddress || '—'}
                                   </td>
                                   <td className="py-2.5 px-3.5 text-xs">
                                     {!gRes ? (
-                                      <span className="text-slate-400">Chưa kiểm tra</span>
+                                      <span className="text-[#94A3B8]">Chưa kiểm tra</span>
                                     ) : gRes.unavailableReason ? (
-                                      <span className="text-slate-500">Không hỗ trợ Gmail cá nhân</span>
+                                      <span className="text-[#64748B]">Không hỗ trợ Gmail cá nhân</span>
                                     ) : gRes.guardians.length === 0 ? (
-                                      <span className="inline-block px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
+                                      <span className="inline-block px-2 py-0.5 rounded-lg bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] text-[11px] font-bold">
                                         Chưa liên kết
                                       </span>
                                     ) : (
@@ -3431,7 +3431,7 @@ export function GoogleClassroomHub({
                                         {gRes.guardians.map((g) => (
                                           <div
                                             key={g.guardianId}
-                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium mr-1"
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#ECFDF5] text-[#065F46] border border-[#6EE7B7] text-[11px] font-semibold mr-1"
                                           >
                                             <Check className="w-3 h-3" />
                                             <span>{g.invitedEmailAddress || 'Đã liên kết'}</span>
@@ -3447,7 +3447,7 @@ export function GoogleClassroomHub({
                                         onClick={() =>
                                           void copyText(parentMsg, `parent-${stu.userId}`)
                                         }
-                                        className="px-2 py-1 text-xs font-medium text-[#1769AA] hover:bg-[#1769AA]/10 rounded"
+                                        className="px-2 py-1 text-xs font-bold text-[#0369A1] hover:bg-[#E0F2FE] rounded-lg transition-colors"
                                       >
                                         {copiedKey === `parent-${stu.userId}`
                                           ? 'Đã chép tin nhắn'
@@ -3462,7 +3462,7 @@ export function GoogleClassroomHub({
                                               `email-${stu.userId}`
                                             )
                                           }
-                                          className="px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded"
+                                          className="px-2 py-1 text-xs font-bold text-[#5A6577] hover:text-[#0F2744] hover:bg-[#F1F5F9] rounded-lg transition-colors"
                                         >
                                           {copiedKey === `email-${stu.userId}` ? 'Đã chép' : 'Email'}
                                         </button>
@@ -3471,7 +3471,7 @@ export function GoogleClassroomHub({
                                         type="button"
                                         onClick={() => handleRequestRemoveStudent(stu)}
                                         title="Xóa học viên khỏi lớp"
-                                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                                        className="p-1.5 text-[#64748B] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                                       >
                                         <Trash2 className="w-3.5 h-3.5" />
                                       </button>
@@ -3500,11 +3500,11 @@ export function GoogleClassroomHub({
                       value={newTopicName}
                       onChange={(e) => setNewTopicName(e.target.value)}
                       placeholder="Nhập tên chủ đề mới (VD: Unit 6 · Vocabulary & Listening)..."
-                      className="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                      className="flex-1 px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
                     />
                     <button
                       type="submit"
-                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg whitespace-nowrap shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Thêm chủ đề</span>
@@ -3512,7 +3512,7 @@ export function GoogleClassroomHub({
                   </form>
 
                   {topics.length === 0 ? (
-                    <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">
+                    <div className="border-2 border-dashed border-[#BFDBFE] bg-[#F8FBFF] rounded-2xl p-6 text-center text-xs text-[#64748B]">
                       Chưa có chủ đề nào trong lớp.
                     </div>
                   ) : (
@@ -3520,16 +3520,16 @@ export function GoogleClassroomHub({
                       {topics.map((topic) => (
                         <div
                           key={topic.topicId}
-                          className="flex items-center justify-between gap-2 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl"
+                          className="flex items-center justify-between gap-2 px-4 py-3 bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl"
                         >
-                          <span className="text-sm font-semibold text-slate-900 truncate">
+                          <span className="text-sm font-bold text-[#0F2744] truncate">
                             {topic.name}
                           </span>
                           <button
                             type="button"
                             onClick={() => handleRequestDeleteTopic(topic)}
                             title="Xóa chủ đề"
-                            className="p-1 text-slate-400 hover:text-rose-600 rounded shrink-0"
+                            className="p-1 text-[#64748B] hover:text-rose-600 rounded-lg shrink-0 transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -3550,15 +3550,15 @@ export function GoogleClassroomHub({
           role="dialog"
           aria-modal="true"
           aria-labelledby="gc-confirm-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2744]/40 backdrop-blur-[2px] p-4"
         >
-          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl p-6 space-y-4">
+          <div className="w-full max-w-md bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-xl p-6 space-y-4">
             <div className="flex items-start gap-3">
               <div
                 className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                   confirmDialog.tone === 'danger'
                     ? 'bg-rose-50 text-rose-600'
-                    : 'bg-[#1769AA]/10 text-[#1769AA]'
+                    : 'bg-[#E0F2FE] text-[#0284C7]'
                 }`}
               >
                 {confirmDialog.tone === 'danger' ? (
@@ -3568,17 +3568,17 @@ export function GoogleClassroomHub({
                 )}
               </div>
               <div className="min-w-0">
-                <h3 id="gc-confirm-title" className="text-base font-bold text-slate-900">
+                <h3 id="gc-confirm-title" className="font-display text-base font-extrabold text-[#0F2744]">
                   {confirmDialog.title}
                 </h3>
-                <p className="mt-1 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                <p className="mt-1 text-xs sm:text-sm text-[#5A6577] leading-relaxed">
                   {confirmDialog.description}
                 </p>
               </div>
             </div>
 
             {confirmDialog.details && confirmDialog.details.length > 0 && (
-              <ul className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1 text-xs text-slate-700">
+              <ul className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl p-3 space-y-1 text-xs text-[#334155]">
                 {confirmDialog.details.map((line, idx) => (
                   <li key={idx} className="break-words">
                     • {line}
@@ -3592,7 +3592,7 @@ export function GoogleClassroomHub({
                 type="button"
                 disabled={confirmBusy}
                 onClick={() => setConfirmDialog(null)}
-                className="px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50"
+                className="px-4 py-2 text-xs sm:text-sm font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors disabled:opacity-50"
               >
                 Hủy
               </button>
@@ -3600,10 +3600,10 @@ export function GoogleClassroomHub({
                 type="button"
                 disabled={confirmBusy}
                 onClick={() => void executeConfirmedAction()}
-                className={`px-4 py-2 text-xs sm:text-sm font-semibold text-white rounded-lg transition-colors disabled:opacity-60 ${
+                className={`px-4 py-2 text-xs sm:text-sm font-bold text-white rounded-xl shadow-xs transition-all disabled:opacity-60 ${
                   confirmDialog.tone === 'danger'
                     ? 'bg-rose-600 hover:bg-rose-700'
-                    : 'bg-[#1769AA] hover:bg-[#12558B]'
+                    : 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105'
                 }`}
               >
                 {confirmBusy ? 'Đang xử lý...' : confirmDialog.confirmLabel}

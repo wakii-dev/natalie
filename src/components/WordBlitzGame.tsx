@@ -729,7 +729,7 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
             {question.askEn && question.item.ipa && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono font-semibold text-[#1769AA]">
+                <span className="font-mono font-semibold text-[#0284C7]">
                   {question.item.ipa}
                 </span>
               </>
@@ -744,7 +744,7 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
             <button
               type="button"
               onClick={() => speakEnglish(question.item.en)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-[#1769AA] bg-sky-50 hover:bg-sky-100 rounded-lg transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-lg transition-colors"
             >
               <Volume2 className="w-3.5 h-3.5" />
               Nghe lại

@@ -305,8 +305,8 @@ export function WorksheetRunner({
   const showGradedResult = Boolean(submission && !editingAgain);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
-      <header className="sticky top-0 z-30 bg-[#FFFDF8]/95 backdrop-blur-xs border-b border-[#E6DEC8]">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
           <button
             type="button"
@@ -316,7 +316,7 @@ export function WorksheetRunner({
             <BrandLogo size="sm" />
           </button>
 
-          <div className="hidden md:flex items-center gap-4 text-xs sm:text-sm text-[#475569] tabular-nums">
+          <div className="hidden md:flex items-center gap-4 text-xs sm:text-sm font-semibold text-[#5A6577] tabular-nums">
             <span>{classNameLabel}</span>
             <span aria-hidden="true">·</span>
             <span>
@@ -327,7 +327,7 @@ export function WorksheetRunner({
           <button
             type="button"
             onClick={onGoHome}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>{isTeacherPreview ? 'Quay lại Cổng Giáo viên' : 'Về Trang chủ'}</span>
@@ -336,22 +336,22 @@ export function WorksheetRunner({
       </header>
 
       <main className="flex-1 max-w-[940px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
-        <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl overflow-hidden shadow-xs">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch p-6 sm:p-8 bg-[#F9F4E8]/70">
+        <section className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl overflow-hidden shadow-sm">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch p-6 sm:p-8">
             <div className="md:col-span-8 flex flex-col justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold text-[#D97706]">
+                <p className="text-xs font-bold text-[#D97706]">
                   Worksheet · {classNameLabel} · {worksheet.teacherName}
                   {worksheet.dueDate ? ` · Hạn nộp: ${worksheet.dueDate}` : ''}
                 </p>
                 <h1
-                  className="mt-2 font-display text-2xl sm:text-3xl font-extrabold text-[#182945] tracking-tight"
+                  className="mt-2 font-display text-2xl sm:text-3xl font-extrabold text-[#0F2744] tracking-tight"
                   style={{ textWrap: 'balance' }}
                 >
                   {worksheet.title}
                 </h1>
                 {worksheet.instructions && (
-                  <p className="mt-2.5 text-sm sm:text-base text-[#475569] leading-relaxed">
+                  <p className="mt-2.5 text-sm sm:text-base text-[#5A6577] leading-relaxed">
                     {sanitizeClassroomCopy(worksheet.instructions, classroomEnabled)}
                   </p>
                 )}
@@ -363,13 +363,13 @@ export function WorksheetRunner({
                     {worksheet.questions.length} câu hỏi · Tổng điểm tối đa:{' '}
                     {worksheet.totalPoints}
                   </span>
-                  <span className="font-semibold text-[#182945]">
+                  <span className="font-bold text-[#0F2744]">
                     {answeredCount}/{worksheet.questions.length} câu ({progressPercent}%)
                   </span>
                 </div>
-                <div className="h-2 w-full bg-[#EFE8D8] rounded-full overflow-hidden">
+                <div className="h-2.5 w-full bg-[#E2E8F0] rounded-full overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-[#D97706] transition-all duration-200"
+                    className="h-full rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] transition-all duration-200"
                     style={{ width: `${progressPercent}%` }}
                   />
                 </div>
@@ -381,28 +381,28 @@ export function WorksheetRunner({
                 src={worksheetQuestImg}
                 alt="Minh họa phiếu bài tập khám phá, bút chì màu và dấu sao vàng"
                 theme="worksheet"
-                className="aspect-[4/3] md:h-full rounded-2xl border border-[#E6DEC8]"
+                className="aspect-[4/3] md:h-full rounded-2xl border border-[#BFDBFE]"
               />
             </div>
           </div>
         </section>
 
         {loadingSub ? (
-          <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-6 text-sm text-[#64748B] text-center">
+          <div className="bg-white border border-[#DCE7F5] rounded-2xl p-6 text-sm text-[#64748B] text-center shadow-xs">
             Đang mở phiếu bài tập...
           </div>
         ) : (
           <>
             {submission && (
-              <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
+              <section className="bg-white border-2 border-[#BFDBFE] rounded-3xl p-5 sm:p-6 space-y-4 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-center gap-4">
                     <div
                       className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 border ${
                         submission.maxScore > 0 &&
                         submission.score / submission.maxScore >= 0.8
-                          ? 'bg-[#FEF3DE] border-[#F59E0B]/40 text-[#D97706]'
-                          : 'bg-[#E8F3FC] border-[#1769AA]/30 text-[#1769AA]'
+                          ? 'bg-[#FEF3C7]/60 border-[#FDE68A] text-[#D97706]'
+                          : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#0284C7]'
                       }`}
                     >
                       <svg
@@ -430,12 +430,12 @@ export function WorksheetRunner({
                       </svg>
                     </div>
                     <div>
-                      <p className="text-xs font-semibold text-[#64748B]">
+                      <p className="text-xs font-bold text-[#64748B]">
                         {submission.status === 'reviewed'
                           ? 'Cô giáo đã chấm & nhận xét'
                           : 'Bài đã nộp · Hệ thống đã chấm tự động'}
                       </p>
-                      <p className="mt-0.5 font-display text-2xl sm:text-3xl font-extrabold text-[#1769AA] tabular-nums">
+                      <p className="mt-0.5 font-display text-2xl sm:text-3xl font-extrabold text-[#0284C7] tabular-nums">
                         {submission.score} / {submission.maxScore} điểm
                       </p>
                       <p className="text-xs sm:text-sm text-[#334155] mt-0.5">
@@ -451,7 +451,7 @@ export function WorksheetRunner({
                     <button
                       type="button"
                       onClick={() => setEditingAgain((prev) => !prev)}
-                      className="px-4 py-2.5 text-xs font-semibold text-[#1769AA] bg-[#E8F3FC] hover:bg-[#D7ECFB] rounded-xl transition-colors self-start sm:self-auto whitespace-nowrap shrink-0"
+                      className="px-4 py-2.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors self-start sm:self-auto whitespace-nowrap shrink-0"
                     >
                       {editingAgain ? 'Xem lại kết quả đã nộp' : 'Làm lại Worksheet'}
                     </button>
@@ -459,10 +459,10 @@ export function WorksheetRunner({
                 </div>
 
                 {submission.teacherFeedback && (
-                  <div className="bg-[#FBF8F1] border border-[#E6DEC8] rounded-xl p-4 text-sm text-[#182945] flex items-start gap-2.5">
-                    <MessageSquare className="w-4 h-4 text-[#1769AA] mt-0.5 shrink-0" />
+                  <div className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-xl p-4 text-sm text-[#0F2744] flex items-start gap-2.5">
+                    <MessageSquare className="w-4 h-4 text-[#0284C7] mt-0.5 shrink-0" />
                     <div>
-                      <p className="text-xs font-semibold text-[#1769AA]">
+                      <p className="text-xs font-bold text-[#0369A1]">
                         Nhận xét của cô giáo
                       </p>
                       <p className="mt-0.5 leading-relaxed">{submission.teacherFeedback}</p>
@@ -471,7 +471,7 @@ export function WorksheetRunner({
                 )}
 
                 {submitMessage && (
-                  <p className="text-xs font-medium text-[#158D64]">{submitMessage}</p>
+                  <p className="text-xs font-bold text-[#059669]">{submitMessage}</p>
                 )}
               </section>
             )}
@@ -480,10 +480,10 @@ export function WorksheetRunner({
               {worksheet.questions.length > 1 && (
                 <div
                   aria-label="Điều hướng nhanh các câu hỏi"
-                  className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 space-y-2.5 shadow-xs"
+                  className="bg-white border border-[#DCE7F5] rounded-2xl p-4 space-y-2.5 shadow-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-[#182945]">
+                    <span className="font-bold text-[#0F2744]">
                       Danh sách câu hỏi ({answeredCount}/{worksheet.questions.length} đã điền)
                     </span>
                     <span className="text-[#64748B]">
@@ -506,11 +506,11 @@ export function WorksheetRunner({
                           className={`min-w-[34px] h-8 px-2 rounded-lg font-mono text-xs font-bold tabular-nums border transition-colors ${
                             showGradedResult
                               ? isCorrectQ
-                                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                                ? 'bg-[#ECFDF5] border-[#6EE7B7] text-[#047857]'
                                 : 'bg-rose-50 border-rose-300 text-rose-800'
                               : val
-                              ? 'bg-[#E8F3FC] border-[#1769AA] text-[#1769AA]'
-                              : 'bg-[#FBF8F1] border-[#E6DEC8] text-[#64748B] hover:border-[#1769AA]/50'
+                              ? 'bg-[#E0F2FE] border-[#0EA5E9] text-[#0369A1]'
+                              : 'bg-[#F8FBFF] border-[#DCE7F5] text-[#64748B] hover:border-[#0EA5E9]/60'
                           }`}
                         >
                           {idx + 1}
@@ -533,7 +533,7 @@ export function WorksheetRunner({
                     {isNewSection && (
                       <div className="pt-2 space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                          <h2 className="font-display text-sm sm:text-base font-extrabold uppercase tracking-wide text-[#1769AA]">
+                          <h2 className="font-display text-sm sm:text-base font-extrabold uppercase tracking-wide text-[#0369A1]">
                             Phần {sectionTag}
                           </h2>
                           {wordBankEntry && !showGradedResult && (
@@ -544,7 +544,7 @@ export function WorksheetRunner({
                         </div>
 
                         {wordBankEntry && (
-                          <div className="bg-[#FFFDF8] border border-[#D8CEB8] rounded-2xl p-4 space-y-2 shadow-xs">
+                          <div className="bg-white border border-[#BFDBFE] rounded-2xl p-4 space-y-2 shadow-xs">
                             <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                               Word Bank · Chọn từ điền vào chỗ trống
                             </div>
@@ -570,7 +570,7 @@ export function WorksheetRunner({
                                     );
                                     setFocusedQuestionId(nextEmpty || targetId);
                                   }}
-                                  className="px-3 py-1.5 text-xs sm:text-sm font-semibold text-[#182945] bg-[#FBF8F1] border border-[#D8CEB8] hover:border-[#1769AA] hover:text-[#1769AA] hover:bg-[#EEF6FD] rounded-xl transition-colors disabled:opacity-60"
+                                  className="px-3 py-1.5 text-xs sm:text-sm font-bold text-[#0F2744] bg-[#F8FBFF] border border-[#BFDBFE] hover:border-[#0EA5E9] hover:text-[#0369A1] hover:bg-[#E0F2FE] rounded-xl transition-colors disabled:opacity-60"
                                 >
                                   {word}
                                 </button>
@@ -583,22 +583,22 @@ export function WorksheetRunner({
 
                     <article
                       id={`ws-question-${idx}`}
-                      className={`bg-[#FFFDF8] border rounded-2xl p-5 sm:p-6 space-y-3 shadow-xs ${
+                      className={`bg-white border rounded-2xl p-5 sm:p-6 space-y-3 shadow-xs ${
                         showGradedResult
                           ? correct
-                            ? 'border-emerald-300'
+                            ? 'border-[#6EE7B7]'
                             : 'border-rose-300'
-                          : 'border-[#E6DEC8]'
+                          : 'border-[#DCE7F5]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
-                        <h3 className="font-display text-base sm:text-lg font-bold text-[#182945] leading-snug">
-                          <span className="inline-block px-2 py-0.5 mr-2 rounded-lg bg-[#E8F3FC] text-[#1769AA] font-mono text-xs tabular-nums align-middle">
+                        <h3 className="font-display text-base sm:text-lg font-extrabold text-[#0F2744] leading-snug">
+                          <span className="inline-block px-2 py-0.5 mr-2 rounded-lg bg-[#E0F2FE] text-[#0369A1] font-mono text-xs tabular-nums align-middle">
                             Câu {idx + 1}
                           </span>
                           <span>{cleanPrompt}</span>
                         </h3>
-                        <span className="text-xs font-semibold text-[#64748B] tabular-nums shrink-0 pt-1">
+                        <span className="text-xs font-bold text-[#64748B] tabular-nums shrink-0 pt-1">
                           {q.points} điểm
                         </span>
                       </div>
@@ -622,12 +622,12 @@ export function WorksheetRunner({
                                   showGradedResult ? 'cursor-default' : 'cursor-pointer'
                                 } ${
                                   showGradedResult && isCorrectOpt
-                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-semibold'
+                                    ? 'bg-[#ECFDF5] border-[#6EE7B7] text-[#065F46] font-bold'
                                     : showGradedResult && isChosen && !correct
                                     ? 'bg-rose-50 border-rose-300 text-rose-900'
                                     : isChosen
-                                    ? 'bg-[#E8F3FC] border-[#1769AA] text-[#182945] font-semibold'
-                                    : 'bg-[#FBF8F1] border-[#E6DEC8] text-[#334155] hover:bg-[#F3EDE0]'
+                                    ? 'bg-[#EFF6FF] border-[#0EA5E9] text-[#0F2744] font-bold'
+                                    : 'bg-[#F8FBFF] border-[#DCE7F5] text-[#334155] hover:bg-[#EFF6FF]/60 hover:border-[#BFDBFE]'
                                 }`}
                               >
                                 <input
@@ -639,7 +639,7 @@ export function WorksheetRunner({
                                   onChange={() =>
                                     setAnswers((prev) => ({ ...prev, [q.id]: opt }))
                                   }
-                                  className="accent-[#1769AA]"
+                                  className="accent-[#0EA5E9]"
                                 />
                                 <span className="font-mono text-xs text-[#64748B]">
                                   {String.fromCharCode(65 + optIdx)}.
@@ -664,16 +664,16 @@ export function WorksheetRunner({
                                 ? 'Nhập từ còn thiếu vào đây...'
                                 : 'Viết câu trả lời hoàn chỉnh của bạn...'
                             }
-                            className="w-full px-4 py-3 text-sm bg-[#FBF8F1] border border-[#D8CEB8] rounded-xl focus:bg-white focus:border-[#1769AA] outline-none disabled:bg-[#F3EDE0]"
+                            className="w-full px-4 py-3 text-sm bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none disabled:bg-[#F1F5F9]"
                           />
                         </div>
                       )}
 
                       {showGradedResult && (
-                        <div className="pt-3 border-t border-[#EAE2CF] text-xs sm:text-sm space-y-1">
+                        <div className="pt-3 border-t border-[#DCE7F5] text-xs sm:text-sm space-y-1">
                           <p
-                            className={`font-semibold inline-flex items-center gap-1.5 ${
-                              correct ? 'text-[#158D64]' : 'text-rose-700'
+                            className={`font-bold inline-flex items-center gap-1.5 ${
+                              correct ? 'text-[#059669]' : 'text-rose-700'
                             }`}
                           >
                             {correct ? (
@@ -689,7 +689,7 @@ export function WorksheetRunner({
                             )}
                           </p>
                           {q.explanation && (
-                            <p className="text-[#475569]">{q.explanation}</p>
+                            <p className="text-[#5A6577]">{q.explanation}</p>
                           )}
                         </div>
                       )}
@@ -705,10 +705,10 @@ export function WorksheetRunner({
               )}
 
               {!showGradedResult && (
-                <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <p className="text-xs sm:text-sm text-[#475569] tabular-nums">
+                <div className="bg-white border border-[#DCE7F5] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                  <p className="text-xs sm:text-sm text-[#5A6577] tabular-nums">
                     Đã hoàn thành{' '}
-                    <span className="font-semibold text-[#182945]">
+                    <span className="font-bold text-[#0F2744]">
                       {answeredCount}/{worksheet.questions.length}
                     </span>{' '}
                     câu hỏi.
@@ -716,7 +716,7 @@ export function WorksheetRunner({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors disabled:opacity-60"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all disabled:opacity-60"
                   >
                     <Send className="w-4 h-4" />
                     <span>{submitting ? 'Đang nộp bài...' : 'Nộp bài Worksheet'}</span>

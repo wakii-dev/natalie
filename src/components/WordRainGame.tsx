@@ -856,7 +856,7 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
                     }`}
                   >
                     <div className="flex items-center justify-center gap-1 mb-0.5">
-                      <span className="text-[10px] font-mono font-extrabold text-[#1769AA] tabular-nums">
+                      <span className="text-[10px] font-mono font-extrabold text-[#0284C7] tabular-nums">
                         [{idx + 1}]
                       </span>
                       {isCaught && <CheckCircle2 className="w-3.5 h-3.5 text-white" />}
@@ -926,7 +926,7 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
                 {currentWave.target.ipa && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono font-semibold text-[#1769AA]">
+                    <span className="font-mono font-semibold text-[#0284C7]">
                       {currentWave.target.ipa}
                     </span>
                   </>
@@ -941,7 +941,7 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
           <button
             type="button"
             onClick={() => speakEnglish(currentWave.target.en)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#1769AA] bg-sky-50 hover:bg-sky-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <Volume2 className="w-4 h-4" />
             Nghe phát âm gợi ý

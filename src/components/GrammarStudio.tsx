@@ -359,8 +359,8 @@ export function GrammarStudio({
 
   if (!activeTopic) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
-        <header className="sticky top-0 z-30 bg-[#FFFDF8]/95 backdrop-blur-xs border-b border-[#E6DEC8]">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
             <button
               type="button"
@@ -372,7 +372,7 @@ export function GrammarStudio({
             <button
               type="button"
               onClick={onGoHome}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Về Trang chủ</span>
@@ -380,16 +380,16 @@ export function GrammarStudio({
           </div>
         </header>
         <main className="flex-1 max-w-[760px] w-full mx-auto px-4 sm:px-6 py-12 flex items-center justify-center">
-          <div className="w-full bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-8 text-center space-y-4 shadow-xs">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#E8F3FC] border border-[#C7E2FA] flex items-center justify-center">
-              <GraduationCap className="w-7 h-7 text-[#1769AA]" />
+          <div className="w-full bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-8 text-center space-y-4 shadow-sm">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#E0F2FE] border border-[#7DD3FC] flex items-center justify-center">
+              <GraduationCap className="w-7 h-7 text-[#0284C7]" />
             </div>
-            <h1 className="font-display text-2xl font-extrabold text-[#182945]">
+            <h1 className="font-display text-2xl font-extrabold text-[#0F2744]">
               {activeClassName
                 ? `Lớp ${activeClassName} chưa mở chủ điểm Ngữ pháp nào`
                 : 'Chưa vào lớp học để mở Ngữ pháp'}
             </h1>
-            <p className="text-sm text-[#475569] leading-relaxed max-w-md mx-auto">
+            <p className="text-sm text-[#5A6577] leading-relaxed max-w-md mx-auto">
               {activeClassName
                 ? 'Phòng Ngữ pháp chỉ hiển thị các chủ điểm thuộc lớp của bạn. Khi giáo viên đăng bài học hoặc bật chủ điểm mới, nội dung sẽ xuất hiện tại đây.'
                 : 'Hãy tham gia lớp học của giáo viên để xem và luyện tập các chủ điểm ngữ pháp thuộc lớp mình nhé.'}
@@ -397,7 +397,7 @@ export function GrammarStudio({
             <button
               type="button"
               onClick={onGoHome}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Quay lại Trang chủ</span>
@@ -425,9 +425,9 @@ export function GrammarStudio({
       : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
       {/* Sticky 3-Zone Header */}
-      <header className="sticky top-0 z-30 bg-[#FFFDF8]/95 backdrop-blur-xs border-b border-[#E6DEC8]">
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
           <button
             type="button"
@@ -440,17 +440,17 @@ export function GrammarStudio({
           <div
             role="tablist"
             aria-label="Chế độ học ngữ pháp"
-            className="hidden sm:inline-flex items-center gap-1 p-1 bg-[#F3EDE0] rounded-xl shrink-0"
+            className="hidden sm:inline-flex items-center gap-1 p-1 bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl shrink-0"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'learn'}
               onClick={() => setActiveTab('learn')}
-              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                 activeTab === 'learn'
-                  ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
-                  : 'text-[#475569] hover:text-[#182945]'
+                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                  : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
               }`}
             >
               Công thức &amp; Thử nghiệm
@@ -460,10 +460,10 @@ export function GrammarStudio({
               role="tab"
               aria-selected={activeTab === 'practice'}
               onClick={() => setActiveTab('practice')}
-              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                 activeTab === 'practice'
-                  ? 'bg-[#FFFDF8] text-[#158D64] shadow-xs'
-                  : 'text-[#475569] hover:text-[#182945]'
+                  ? 'bg-gradient-to-r from-[#10B981] to-[#059669] text-white shadow-xs'
+                  : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
               }`}
             >
               Luyện tập ({activeTopic.exercises.length} câu)
@@ -471,17 +471,17 @@ export function GrammarStudio({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F6EFE0] border border-[#E6DEC8] text-xs font-semibold tabular-nums">
+            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-bold tabular-nums">
               <Flame className="w-3.5 h-3.5 text-[#D97706]" />
-              <span>{streakInfo.displayStreak} ngày</span>
+              <span className="text-[#0F2744]">{streakInfo.displayStreak} ngày</span>
               <span className="text-[#94A3B8]">·</span>
-              <span className="text-[#1769AA]">{companion.xp} XP</span>
+              <span className="text-[#0284C7]">{companion.xp} XP</span>
             </div>
 
             <button
               type="button"
               onClick={onGoHome}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Về Trang chủ</span>
@@ -492,9 +492,9 @@ export function GrammarStudio({
 
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         {/* Studio Hero Banner with Companion Encouragement */}
-        <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-xs">
+        <section className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-sm">
           <div className="flex items-start sm:items-center gap-4">
-            <div className="hidden sm:flex w-20 h-20 rounded-2xl bg-[#F6EFE0] border border-[#E6DEC8] items-center justify-center shrink-0">
+            <div className="hidden sm:flex w-20 h-20 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] items-center justify-center shrink-0">
               <CompanionMascot
                 type={companion.companionType}
                 level={companionStage.stage.level}
@@ -504,31 +504,31 @@ export function GrammarStudio({
             </div>
 
             <div className="space-y-1">
-              <p className="text-xs font-semibold text-[#1769AA]">
+              <p className="text-xs font-bold text-[#0284C7]">
                 Phòng Ngữ pháp Cambridge A2 Flyers · Prepare 3
                 {activeClassName ? ` · Lớp ${activeClassName}` : ''}
               </p>
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#182945] tracking-tight">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F2744] tracking-tight">
                 Luyện Ngữ pháp &amp; Đặt câu chuẩn Flyers
               </h1>
-              <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#5A6577] leading-relaxed">
                 {companion.companionName} ({companionMeta.speciesLabel}) nhắc cậu: Học công thức,
                 thử đổi chủ ngữ rồi vượt qua {activeTopic.exercises.length} câu thực hành để nhận{' '}
-                <strong className="text-[#158D64]">+{activeTopic.xpReward} XP</strong> cho chủ điểm này!
+                <strong className="text-[#059669]">+{activeTopic.xpReward} XP</strong> cho chủ điểm này!
               </p>
             </div>
           </div>
 
-          <div className="flex items-center justify-between sm:justify-end gap-4 pt-3 lg:pt-0 border-t lg:border-t-0 border-[#EAE2CF] shrink-0">
+          <div className="flex items-center justify-between sm:justify-end gap-4 pt-3 lg:pt-0 border-t lg:border-t-0 border-[#DCE7F5] shrink-0">
             <div className="text-left sm:text-right tabular-nums">
               <p className="text-xs text-[#64748B]">Chủ điểm thông thạo</p>
-              <p className="font-display text-xl sm:text-2xl font-extrabold text-[#158D64]">
+              <p className="font-display text-xl sm:text-2xl font-extrabold text-[#059669]">
                 {masteredTopicsCount} / {availableTopics.length}
               </p>
             </div>
-            <div className="w-28 h-2.5 bg-[#EFE8D8] rounded-full overflow-hidden">
+            <div className="w-28 h-2.5 bg-[#E2E8F0] rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#158D64] rounded-full transition-[width] duration-300"
+                className="h-full bg-gradient-to-r from-[#10B981] to-[#059669] rounded-full transition-[width] duration-300"
                 style={{
                   width: `${Math.round(
                     (masteredTopicsCount / Math.max(1, availableTopics.length)) * 100
@@ -546,13 +546,13 @@ export function GrammarStudio({
             aria-label="Danh sách chủ điểm ngữ pháp"
             className="lg:col-span-4 space-y-3"
           >
-            <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-4 sm:p-5 space-y-3 shadow-xs">
+            <div className="bg-white border border-[#DCE7F5] rounded-3xl p-4 sm:p-5 space-y-3 shadow-xs">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-base font-bold text-[#182945] flex items-center gap-2">
-                  <GraduationCap className="w-4 h-4 text-[#1769AA]" />
+                <h2 className="font-display text-base font-extrabold text-[#0F2744] flex items-center gap-2">
+                  <GraduationCap className="w-4 h-4 text-[#0284C7]" />
                   <span>{availableTopics.length} Chủ điểm Flyers</span>
                 </h2>
-                <span className="text-xs text-[#64748B] tabular-nums">
+                <span className="text-xs font-bold text-[#64748B] tabular-nums">
                   +{activeTopic.xpReward} XP/bài
                 </span>
               </div>
@@ -573,16 +573,16 @@ export function GrammarStudio({
                       onClick={() => handleSelectTopic(topic.id)}
                       className={`w-full text-left p-3.5 rounded-2xl border transition-all duration-150 ${
                         isSelected
-                          ? 'bg-[#E8F3FC] border-[#1769AA] shadow-xs'
-                          : 'bg-[#FBF8F1] border-[#E6DEC8] hover:border-[#1769AA]/45'
+                          ? 'bg-[#EFF6FF] border-2 border-[#0EA5E9] shadow-xs'
+                          : 'bg-[#F8FBFF] border-[#DCE7F5] hover:border-[#7DD3FC]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-[11px] font-semibold text-[#1769AA] truncate">
+                          <p className="text-[11px] font-bold text-[#0284C7] truncate">
                             {String(topic.order).padStart(2, '0')} · {topic.unitTag}
                           </p>
-                          <h3 className="mt-0.5 font-display text-sm font-bold text-[#182945] leading-snug">
+                          <h3 className="mt-0.5 font-display text-sm font-extrabold text-[#0F2744] leading-snug">
                             {topic.viTitle}
                           </h3>
                           <p className="text-[11px] text-[#64748B] truncate mt-0.5">
@@ -592,11 +592,11 @@ export function GrammarStudio({
 
                         {isDone ? (
                           <CheckCircle2
-                            className="w-4 h-4 text-[#158D64] shrink-0 mt-0.5"
+                            className="w-4 h-4 text-[#059669] shrink-0 mt-0.5"
                             aria-label="Đã thông thạo"
                           />
                         ) : (
-                          <span className="text-[11px] font-semibold text-[#64748B] tabular-nums shrink-0 mt-0.5">
+                          <span className="text-[11px] font-bold text-[#64748B] tabular-nums shrink-0 mt-0.5">
                             {bestCount}/{topic.exercises.length}
                           </span>
                         )}
@@ -608,20 +608,20 @@ export function GrammarStudio({
             </div>
 
             {classGrammarNotes.length > 0 && (
-              <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-4 sm:p-5 space-y-3 shadow-xs">
-                <h2 className="font-display text-sm font-bold text-[#182945] flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-[#158D64]" />
+              <div className="bg-white border border-[#DCE7F5] rounded-3xl p-4 sm:p-5 space-y-3 shadow-xs">
+                <h2 className="font-display text-sm font-extrabold text-[#0F2744] flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-[#059669]" />
                   <span>Ghi chú ngữ pháp trong lớp</span>
                 </h2>
                 <div className="space-y-2.5">
                   {classGrammarNotes.slice(0, 3).map((note) => (
                     <div
                       key={note.lessonId}
-                      className="rounded-2xl bg-[#FBF8F1] border border-[#E6DEC8] p-3 space-y-1.5"
+                      className="rounded-2xl bg-[#F8FBFF] border border-[#DCE7F5] p-3 space-y-1.5"
                     >
-                      <p className="text-[11px] font-bold text-[#1769AA]">{note.unitLabel}</p>
-                      <p className="text-xs font-bold text-[#182945]">{note.lessonTitle}</p>
-                      <ul className="space-y-1 text-xs text-[#475569] leading-relaxed">
+                      <p className="text-[11px] font-bold text-[#0284C7]">{note.unitLabel}</p>
+                      <p className="text-xs font-extrabold text-[#0F2744]">{note.lessonTitle}</p>
+                      <ul className="space-y-1 text-xs text-[#5A6577] leading-relaxed">
                         {note.lines.slice(0, 3).map((line, i) => (
                           <li key={`${note.lessonId}-${i}`}>• {line}</li>
                         ))}
@@ -639,17 +639,17 @@ export function GrammarStudio({
             <div
               role="tablist"
               aria-label="Chế độ học ngữ pháp trên điện thoại"
-              className="sm:hidden grid grid-cols-2 gap-1.5 p-1 bg-[#EFE8D8] rounded-2xl"
+              className="sm:hidden grid grid-cols-2 gap-1.5 p-1 bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'learn'}
                 onClick={() => setActiveTab('learn')}
-                className={`py-2 text-xs font-semibold rounded-xl transition-colors ${
+                className={`py-2 text-xs font-bold rounded-xl transition-all ${
                   activeTab === 'learn'
-                    ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
-                    : 'text-[#475569]'
+                    ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                    : 'text-[#334155]'
                 }`}
               >
                 1. Công thức &amp; Thử
@@ -659,10 +659,10 @@ export function GrammarStudio({
                 role="tab"
                 aria-selected={activeTab === 'practice'}
                 onClick={() => setActiveTab('practice')}
-                className={`py-2 text-xs font-semibold rounded-xl transition-colors ${
+                className={`py-2 text-xs font-bold rounded-xl transition-all ${
                   activeTab === 'practice'
-                    ? 'bg-[#FFFDF8] text-[#158D64] shadow-xs'
-                    : 'text-[#475569]'
+                    ? 'bg-gradient-to-r from-[#10B981] to-[#059669] text-white shadow-xs'
+                    : 'text-[#334155]'
                 }`}
               >
                 2. Luyện tập ({activeTopic.exercises.length} câu)
@@ -670,32 +670,32 @@ export function GrammarStudio({
             </div>
 
             {/* Topic Title Card */}
-            <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-5 sm:p-6 shadow-xs">
+            <div className="bg-white border-2 border-[#BFDBFE] rounded-3xl p-5 sm:p-6 shadow-sm">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                 <div className="space-y-1">
-                  <p className="text-xs font-semibold text-[#D97706]">
+                  <p className="text-xs font-bold text-[#D97706]">
                     {activeTopic.unitTag} · {activeTopic.levelLabel}
                   </p>
-                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#182945]">
+                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2744]">
                     {activeTopic.viTitle}
                   </h2>
-                  <p className="font-mono text-xs text-[#1769AA] font-semibold">
+                  <p className="font-mono text-xs text-[#0284C7] font-bold">
                     {activeTopic.title}
                   </p>
-                  <p className="text-sm text-[#475569] leading-relaxed pt-1">
+                  <p className="text-sm text-[#5A6577] leading-relaxed pt-1">
                     {activeTopic.summary}
                   </p>
                 </div>
 
                 <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                  <div className="text-xs font-semibold tabular-nums">
+                  <div className="text-xs font-bold tabular-nums">
                     {activeTopicDone ? (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E7F7EF] text-[#0F694A] border border-[#158D64]/25">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#ECFDF5] text-[#047857] border border-[#6EE7B7]">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>Đã thông thạo (+{activeTopic.xpReward} XP)</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FEF3DE] text-[#9A4B04] border border-[#D97706]/25">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FEF3C7]/60 text-[#B45309] border border-[#FDE68A]">
                         <Sparkles className="w-3.5 h-3.5" />
                         <span>
                           Kỷ lục {activeTopicBest}/{activeTopic.exercises.length} câu
@@ -708,7 +708,7 @@ export function GrammarStudio({
                     <button
                       type="button"
                       onClick={() => setActiveTab('practice')}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#158D64] hover:bg-[#0F7652] rounded-xl transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
                     >
                       <span>Làm bài tập ngay</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -717,7 +717,7 @@ export function GrammarStudio({
                     <button
                       type="button"
                       onClick={() => setActiveTab('learn')}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1769AA] bg-[#E8F3FC] hover:bg-[#D7ECFB] rounded-xl transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap"
                     >
                       <BookOpen className="w-3.5 h-3.5" />
                       <span>Xem lại công thức</span>
@@ -730,13 +730,13 @@ export function GrammarStudio({
             {activeTab === 'learn' ? (
               <div className="space-y-5">
                 {/* Interactive Sentence Transformation Sandbox */}
-                <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-5 sm:p-6 space-y-4 shadow-xs">
+                <div className="bg-white border border-[#DCE7F5] rounded-3xl p-5 sm:p-6 space-y-4 shadow-xs">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-semibold text-[#1769AA]">
+                      <p className="text-xs font-bold text-[#0284C7]">
                         Bảng tương tác trực quan
                       </p>
-                      <h3 className="font-display text-lg font-bold text-[#182945]">
+                      <h3 className="font-display text-lg font-extrabold text-[#0F2744]">
                         {activeTopic.transformerTitle}
                       </h3>
                       <p className="text-xs text-[#64748B] mt-0.5">
@@ -748,7 +748,7 @@ export function GrammarStudio({
                   {/* Controls: Subject Row + Sentence Form */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <p className="text-xs font-semibold text-[#475569]">
+                      <p className="text-xs font-bold text-[#334155]">
                         Bước 1 · Chọn trường hợp / Chủ ngữ:
                       </p>
                       <div className="flex flex-wrap gap-1.5">
@@ -757,10 +757,10 @@ export function GrammarStudio({
                             key={row.subjectLabel}
                             type="button"
                             onClick={() => setRowIdx(idx)}
-                            className={`px-3 py-2 text-xs font-semibold rounded-xl border transition-colors ${
+                            className={`px-3 py-2 text-xs font-bold rounded-xl border transition-all ${
                               rowIdx === idx
-                                ? 'bg-[#1769AA] border-[#1769AA] text-white'
-                                : 'bg-[#FBF8F1] border-[#E6DEC8] text-[#182945] hover:border-[#1769AA]/45'
+                                ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] border-[#0EA5E9] text-white shadow-xs'
+                                : 'bg-[#F8FBFF] border-[#DCE7F5] text-[#0F2744] hover:border-[#7DD3FC]'
                             }`}
                           >
                             {row.subjectLabel}
@@ -770,10 +770,10 @@ export function GrammarStudio({
                     </div>
 
                     <div className="space-y-1.5">
-                      <p className="text-xs font-semibold text-[#475569]">
+                      <p className="text-xs font-bold text-[#334155]">
                         Bước 2 · Chọn dạng câu:
                       </p>
-                      <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#F3EDE0] rounded-xl">
+                      <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl">
                         {(
                           [
                             { id: 'affirmative', label: '+ Khẳng định' },
@@ -785,10 +785,10 @@ export function GrammarStudio({
                             key={opt.id}
                             type="button"
                             onClick={() => setTransformForm(opt.id)}
-                            className={`py-2 px-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                            className={`py-2 px-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap ${
                               transformForm === opt.id
-                                ? 'bg-[#FFFDF8] text-[#182945] shadow-xs'
-                                : 'text-[#475569] hover:text-[#182945]'
+                                ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                                : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
                             }`}
                           >
                             {opt.label}
@@ -799,18 +799,18 @@ export function GrammarStudio({
                   </div>
 
                   {/* Live Output Stage */}
-                  <div className="rounded-2xl bg-[#FBF8F1] border border-[#D8CEB8] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="rounded-2xl bg-[#F8FBFF] border border-[#BFDBFE] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="space-y-1.5">
                       <p className="text-xs font-semibold text-[#64748B]">
                         Mẫu câu kết quả ({activeTransformerRow.subjectExample}):
                       </p>
-                      <p className="font-display text-lg sm:text-xl font-bold text-[#182945] leading-snug">
+                      <p className="font-display text-lg sm:text-xl font-extrabold text-[#0F2744] leading-snug">
                         {renderHighlightedSentence(
                           activeTransformCell.sentence,
                           activeTransformCell.highlight
                         )}
                       </p>
-                      <p className="text-xs sm:text-sm text-[#1769AA] font-medium">
+                      <p className="text-xs sm:text-sm text-[#0369A1] font-semibold">
                         {activeTransformCell.vi}
                       </p>
                     </div>
@@ -818,7 +818,7 @@ export function GrammarStudio({
                       type="button"
                       onClick={() => speakEnglish(activeTransformCell.sentence)}
                       aria-label={`Nghe câu mẫu: ${activeTransformCell.sentence}`}
-                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-[#1769AA] bg-[#E8F3FC] hover:bg-[#D7ECFB] rounded-xl transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
                     >
                       <Volume2 className="w-4 h-4" />
                       <span>Nghe câu mẫu</span>
@@ -831,15 +831,15 @@ export function GrammarStudio({
                   {activeTopic.formulas.map((card) => {
                     const toneClass =
                       card.form === 'affirmative'
-                        ? 'bg-[#E7F7EF] text-[#0F694A]'
+                        ? 'bg-[#ECFDF5] text-[#047857]'
                         : card.form === 'negative'
                         ? 'bg-[#FDECF0] text-[#9F1D3B]'
-                        : 'bg-[#E8F3FC] text-[#0E4C80]';
+                        : 'bg-[#E0F2FE] text-[#0369A1]';
 
                     return (
                       <article
                         key={card.form}
-                        className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 shadow-xs"
+                        className="bg-white border border-[#DCE7F5] rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 shadow-xs"
                       >
                         <div className="space-y-2.5">
                           <span
@@ -847,14 +847,14 @@ export function GrammarStudio({
                           >
                             {card.label}
                           </span>
-                          <p className="font-mono text-xs sm:text-sm font-semibold text-[#182945] bg-[#FBF8F1] border border-[#EAE2CF] rounded-xl p-2.5 leading-relaxed">
+                          <p className="font-mono text-xs sm:text-sm font-bold text-[#0F2744] bg-[#F8FBFF] border border-[#DCE7F5] rounded-xl p-2.5 leading-relaxed">
                             {card.pattern}
                           </p>
                           <div className="space-y-1">
-                            <p className="text-sm font-semibold text-[#182945] leading-snug">
+                            <p className="text-sm font-bold text-[#0F2744] leading-snug">
                               “{card.exampleEn}”
                             </p>
-                            <p className="text-xs text-[#475569] leading-relaxed">
+                            <p className="text-xs text-[#5A6577] leading-relaxed">
                               {card.exampleVi}
                             </p>
                           </div>
@@ -863,7 +863,7 @@ export function GrammarStudio({
                         <button
                           type="button"
                           onClick={() => speakEnglish(card.exampleEn)}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1769AA] hover:underline self-start"
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0284C7] hover:underline self-start"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                           <span>Nghe phát âm ví dụ</span>
@@ -875,26 +875,26 @@ export function GrammarStudio({
 
                 {/* Signal Words & Common Mistakes */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-5 space-y-3 shadow-xs">
-                    <h3 className="font-display text-base font-bold text-[#182945] flex items-center gap-2">
+                  <div className="bg-white border border-[#DCE7F5] rounded-2xl p-5 space-y-3 shadow-xs">
+                    <h3 className="font-display text-base font-extrabold text-[#0F2744] flex items-center gap-2">
                       <Lightbulb className="w-4 h-4 text-[#D97706]" />
                       <span>Dấu hiệu nhận biết &amp; Mẹo nhớ</span>
                     </h3>
-                    <div className="divide-y divide-[#EAE2CF] border border-[#EAE2CF] rounded-xl overflow-hidden bg-[#FBF8F1]">
+                    <div className="divide-y divide-[#DCE7F5] border border-[#DCE7F5] rounded-xl overflow-hidden bg-[#F8FBFF]">
                       {activeTopic.signalWords.map((sig) => (
                         <div
                           key={sig.word}
                           className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
                         >
-                          <span className="font-mono font-bold text-[#1769AA]">{sig.word}</span>
-                          <span className="text-[#475569]">{sig.meaning}</span>
+                          <span className="font-mono font-bold text-[#0369A1]">{sig.word}</span>
+                          <span className="text-[#5A6577]">{sig.meaning}</span>
                         </div>
                       ))}
                     </div>
                   </div>
 
-                  <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-5 space-y-3 shadow-xs">
-                    <h3 className="font-display text-base font-bold text-[#182945] flex items-center gap-2">
+                  <div className="bg-white border border-[#DCE7F5] rounded-2xl p-5 space-y-3 shadow-xs">
+                    <h3 className="font-display text-base font-extrabold text-[#0F2744] flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 text-[#D44D68]" />
                       <span>Bẫy hay gặp cần tránh</span>
                     </h3>
@@ -902,17 +902,17 @@ export function GrammarStudio({
                       {activeTopic.watchOut.map((pair, idx) => (
                         <div
                           key={`${activeTopic.id}-trap-${idx}`}
-                          className="rounded-xl bg-[#FBF8F1] border border-[#EAE2CF] p-3 space-y-1.5 text-xs"
+                          className="rounded-xl bg-[#F8FBFF] border border-[#DCE7F5] p-3 space-y-1.5 text-xs"
                         >
                           <p className="flex items-start gap-1.5 text-[#9F1D3B] font-medium">
                             <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                             <span className="line-through">{pair.wrong}</span>
                           </p>
-                          <p className="flex items-start gap-1.5 text-[#0F694A] font-bold">
+                          <p className="flex items-start gap-1.5 text-[#047857] font-bold">
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                             <span>{pair.right}</span>
                           </p>
-                          <p className="text-[#475569] leading-relaxed pl-5">{pair.reason}</p>
+                          <p className="text-[#5A6577] leading-relaxed pl-5">{pair.reason}</p>
                         </div>
                       ))}
                     </div>
@@ -920,12 +920,12 @@ export function GrammarStudio({
                 </div>
 
                 {/* Ready to Practice CTA */}
-                <div className="bg-[#E7F7EF] border border-[#158D64]/25 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="bg-gradient-to-br from-[#FFFFFF] via-[#ECFDF5]/60 to-[#F4FAFF] border-2 border-[#6EE7B7] rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
                   <div>
-                    <p className="font-display text-base font-bold text-[#0F694A]">
+                    <p className="font-display text-base font-extrabold text-[#047857]">
                       Đã nắm công thức? Thử sức với {activeTopic.exercises.length} câu luyện tập!
                     </p>
-                    <p className="text-xs sm:text-sm text-[#182945]/80 mt-0.5">
+                    <p className="text-xs sm:text-sm text-[#334155] mt-0.5">
                       Làm đúng từ {Math.ceil(activeTopic.exercises.length * 0.6)}/
                       {activeTopic.exercises.length} câu trở lên sẽ nhận +{activeTopic.xpReward} XP
                       cho {companion.companionName} và thắp sáng chuỗi ngày học.
@@ -934,7 +934,7 @@ export function GrammarStudio({
                   <button
                     type="button"
                     onClick={() => setActiveTab('practice')}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 text-xs sm:text-sm font-semibold text-white bg-[#158D64] hover:bg-[#0F7652] rounded-xl transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0"
                   >
                     <span>Bắt đầu luyện tập (+{activeTopic.xpReward} XP)</span>
                     <ArrowRight className="w-4 h-4" />
@@ -943,7 +943,7 @@ export function GrammarStudio({
               </div>
             ) : quizFinished ? (
               /* Completion Summary Screen */
-              <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-xs">
+              <div className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-sm">
                 {(() => {
                   const total = activeTopic.exercises.length;
                   const finalCorrect = activeTopic.exercises.filter((ex) => answersMap[ex.id]).length;
@@ -952,7 +952,7 @@ export function GrammarStudio({
 
                   return (
                     <>
-                      <div className="mx-auto w-24 h-24 rounded-3xl bg-[#F6EFE0] border border-[#E6DEC8] flex items-center justify-center">
+                      <div className="mx-auto w-24 h-24 rounded-3xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center">
                         <CompanionMascot
                           type={companion.companionType}
                           level={companionStage.stage.level}
@@ -962,13 +962,13 @@ export function GrammarStudio({
                       </div>
 
                       <div className="space-y-1.5">
-                        <p className="text-xs font-bold text-[#158D64]">
+                        <p className="text-xs font-bold text-[#059669]">
                           {passed ? 'Hoàn thành xuất sắc!' : 'Cố gắng thêm chút nữa nhé!'}
                         </p>
-                        <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-[#182945] tabular-nums">
+                        <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F2744] tabular-nums">
                           Đúng {finalCorrect} / {total} câu
                         </h3>
-                        <p className="text-sm text-[#475569] max-w-md mx-auto leading-relaxed">
+                        <p className="text-sm text-[#5A6577] max-w-md mx-auto leading-relaxed">
                           {justAwardedXp > 0
                             ? `${companion.companionName} vừa nhận được +${justAwardedXp} XP và đã ghi nhận 1 nhiệm vụ hôm nay!`
                             : passed
@@ -981,7 +981,7 @@ export function GrammarStudio({
                         <button
                           type="button"
                           onClick={resetQuizState}
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors"
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors"
                         >
                           <RotateCcw className="w-4 h-4" />
                           <span>Làm lại bài này</span>
@@ -990,7 +990,7 @@ export function GrammarStudio({
                         <button
                           type="button"
                           onClick={() => setActiveTab('learn')}
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#1769AA] bg-[#E8F3FC] hover:bg-[#D7ECFB] rounded-xl transition-colors"
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors"
                         >
                           <BookOpen className="w-4 h-4" />
                           <span>Xem lại công thức</span>
@@ -1000,7 +1000,7 @@ export function GrammarStudio({
                           <button
                             type="button"
                             onClick={() => handleSelectTopic(nextTopic.id, 'learn')}
-                            className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
+                            className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
                           >
                             <span>Sang bài tiếp: {nextTopic.viTitle}</span>
                             <ArrowRight className="w-4 h-4" />
@@ -1013,10 +1013,10 @@ export function GrammarStudio({
               </div>
             ) : currentExercise ? (
               /* Interactive Exercise Runner */
-              <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-5 sm:p-7 space-y-5 shadow-xs">
+              <div className="bg-white border-2 border-[#BFDBFE] rounded-3xl p-5 sm:p-7 space-y-5 shadow-sm">
                 {/* Progress Header */}
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-3 text-xs font-semibold text-[#475569] tabular-nums">
+                  <div className="flex items-center justify-between gap-3 text-xs font-bold text-[#5A6577] tabular-nums">
                     <span>
                       Câu {exerciseIdx + 1} / {activeTopic.exercises.length} ·{' '}
                       {currentExercise.type === 'choice'
@@ -1025,11 +1025,11 @@ export function GrammarStudio({
                         ? 'Điền từ vào chỗ trống'
                         : 'Sắp xếp thành câu hoàn chỉnh'}
                     </span>
-                    <span className="text-[#158D64]">Đúng {correctSoFar} câu</span>
+                    <span className="text-[#059669]">Đúng {correctSoFar} câu</span>
                   </div>
-                  <div className="h-2 w-full bg-[#EFE8D8] rounded-full overflow-hidden">
+                  <div className="h-2.5 w-full bg-[#E2E8F0] rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#1769AA] rounded-full transition-[width] duration-200"
+                      className="h-full bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] rounded-full transition-[width] duration-200"
                       style={{
                         width: `${Math.round(
                           ((exerciseIdx + (checkedResult ? 1 : 0)) /
@@ -1043,7 +1043,7 @@ export function GrammarStudio({
 
                 {/* Question Prompt */}
                 <div className="space-y-2">
-                  <h3 className="font-display text-lg sm:text-xl font-bold text-[#182945] leading-snug">
+                  <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#0F2744] leading-snug">
                     {currentExercise.prompt}
                   </h3>
 
@@ -1053,13 +1053,13 @@ export function GrammarStudio({
                         <button
                           type="button"
                           onClick={() => setShowHint(true)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#D97706] hover:underline"
+                          className="inline-flex items-center gap-1 text-xs font-bold text-[#D97706] hover:underline"
                         >
                           <HelpCircle className="w-3.5 h-3.5" />
                           <span>Xem gợi ý</span>
                         </button>
                       ) : (
-                        <p className="text-xs text-[#9A4B04] bg-[#FEF3DE] border border-[#D97706]/25 rounded-xl px-3 py-2">
+                        <p className="text-xs text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-xl px-3 py-2">
                           {currentExercise.hint}
                         </p>
                       )}
@@ -1082,17 +1082,17 @@ export function GrammarStudio({
                       const isWrongPicked = checkedResult && isPicked && !checkedResult.isCorrect;
 
                       let btnStyle =
-                        'bg-[#FBF8F1] border-[#E6DEC8] text-[#182945] hover:border-[#1769AA]/60';
+                        'bg-[#F8FBFF] border-[#DCE7F5] text-[#0F2744] hover:border-[#0EA5E9] hover:bg-[#EFF6FF]/60';
                       if (checkedResult) {
                         if (isRightOpt) {
-                          btnStyle = 'bg-[#E7F7EF] border-[#158D64] text-[#0F694A] font-bold';
+                          btnStyle = 'bg-[#ECFDF5] border-[#6EE7B7] text-[#047857] font-bold';
                         } else if (isWrongPicked) {
                           btnStyle = 'bg-[#FDECF0] border-[#D44D68] text-[#9F1D3B]';
                         } else {
-                          btnStyle = 'bg-[#FBF8F1] border-[#E6DEC8] text-[#64748B] opacity-70';
+                          btnStyle = 'bg-[#F8FBFF] border-[#DCE7F5] text-[#64748B] opacity-70';
                         }
                       } else if (isPicked) {
-                        btnStyle = 'bg-[#E8F3FC] border-[#1769AA] text-[#0E4C80] font-bold';
+                        btnStyle = 'bg-[#EFF6FF] border-[#0EA5E9] text-[#0369A1] font-bold';
                       }
 
                       return (
@@ -1110,7 +1110,7 @@ export function GrammarStudio({
                             {opt}
                           </span>
                           {checkedResult && isRightOpt && (
-                            <CheckCircle2 className="w-4 h-4 text-[#158D64] shrink-0" />
+                            <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
                           )}
                           {checkedResult && isWrongPicked && (
                             <XCircle className="w-4 h-4 text-[#D44D68] shrink-0" />
@@ -1135,7 +1135,7 @@ export function GrammarStudio({
                       }}
                       placeholder="Gõ đáp án tiếng Anh vào đây..."
                       aria-label="Nhập đáp án ngữ pháp"
-                      className="w-full px-4 py-3 text-base font-mono bg-[#FBF8F1] border border-[#D8CEB8] focus:border-[#1769AA] rounded-2xl outline-none disabled:opacity-75"
+                      className="w-full px-4 py-3 text-base font-mono bg-[#F8FBFF] border border-[#BFDBFE] focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 rounded-2xl outline-none disabled:opacity-75"
                     />
                   </div>
                 )}
@@ -1143,7 +1143,7 @@ export function GrammarStudio({
                 {currentExercise.type === 'order' && currentExercise.words && (
                   <div className="space-y-4">
                     {/* Answer drop zone */}
-                    <div className="min-h-[68px] rounded-2xl bg-[#FBF8F1] border border-dashed border-[#D8CEB8] p-3 flex flex-wrap items-center gap-2">
+                    <div className="min-h-[68px] rounded-2xl bg-[#F8FBFF] border border-dashed border-[#BFDBFE] p-3 flex flex-wrap items-center gap-2">
                       {orderedIndices.length === 0 ? (
                         <span className="text-xs text-[#94A3B8]">
                           Chạm vào các thẻ từ bên dưới theo đúng thứ tự câu...
@@ -1157,7 +1157,7 @@ export function GrammarStudio({
                             onClick={() =>
                               setOrderedIndices((prev) => prev.filter((_, p) => p !== pos))
                             }
-                            className="px-3 py-1.5 text-sm font-semibold bg-[#E8F3FC] text-[#0E4C80] border border-[#1769AA]/35 rounded-xl hover:bg-[#D7ECFB] transition-colors"
+                            className="px-3 py-1.5 text-sm font-bold bg-[#E0F2FE] text-[#0369A1] border border-[#7DD3FC] rounded-xl hover:bg-[#BAE6FD] transition-colors"
                           >
                             {currentExercise.words![wordIdx]}
                           </button>
@@ -1175,10 +1175,10 @@ export function GrammarStudio({
                             type="button"
                             disabled={used || Boolean(checkedResult)}
                             onClick={() => setOrderedIndices((prev) => [...prev, idx])}
-                            className={`px-3.5 py-2 text-sm font-semibold rounded-xl border transition-colors ${
+                            className={`px-3.5 py-2 text-sm font-bold rounded-xl border transition-colors ${
                               used
-                                ? 'bg-[#EFE8D8] border-[#E6DEC8] text-transparent select-none'
-                                : 'bg-[#FFFDF8] border-[#D8CEB8] text-[#182945] hover:border-[#1769AA]'
+                                ? 'bg-[#E2E8F0] border-[#DCE7F5] text-transparent select-none'
+                                : 'bg-white border-[#BFDBFE] text-[#0F2744] hover:border-[#0EA5E9] hover:text-[#0369A1]'
                             }`}
                           >
                             {word}
@@ -1189,7 +1189,7 @@ export function GrammarStudio({
                         <button
                           type="button"
                           onClick={() => setOrderedIndices([])}
-                          className="px-3 py-2 text-xs font-semibold text-[#64748B] hover:text-[#182945]"
+                          className="px-3 py-2 text-xs font-bold text-[#64748B] hover:text-[#0F2744]"
                         >
                           Xếp lại
                         </button>
@@ -1204,7 +1204,7 @@ export function GrammarStudio({
                     role="status"
                     className={`rounded-2xl p-4 border space-y-1.5 ${
                       checkedResult.isCorrect
-                        ? 'bg-[#E7F7EF] border-[#158D64]/35 text-[#0F694A]'
+                        ? 'bg-[#ECFDF5] border-[#6EE7B7] text-[#047857]'
                         : 'bg-[#FDECF0] border-[#D44D68]/35 text-[#9F1D3B]'
                     }`}
                   >
@@ -1231,25 +1231,25 @@ export function GrammarStudio({
                         type="button"
                         onClick={() => speakEnglish(currentExercise.correctAnswer)}
                         aria-label="Nghe đáp án"
-                        className="p-1.5 rounded-lg bg-white/80 text-[#1769AA] hover:bg-white shrink-0"
+                        className="p-1.5 rounded-lg bg-white text-[#0369A1] border border-[#BFDBFE] hover:bg-[#E0F2FE] shrink-0"
                       >
                         <Volume2 className="w-4 h-4" />
                       </button>
                     </div>
-                    <p className="text-xs sm:text-sm text-[#182945] leading-relaxed">
+                    <p className="text-xs sm:text-sm text-[#0F2744] leading-relaxed">
                       {currentExercise.explanation}
                     </p>
                   </div>
                 )}
 
                 {/* Action Footer */}
-                <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#EAE2CF]">
+                <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#DCE7F5]">
                   {!checkedResult ? (
                     <button
                       type="button"
                       disabled={!canCheckCurrent}
                       onClick={handleCheckAnswer}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors disabled:opacity-50"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all disabled:opacity-50"
                     >
                       <span>Kiểm tra đáp án</span>
                     </button>
@@ -1257,7 +1257,7 @@ export function GrammarStudio({
                     <button
                       type="button"
                       onClick={handleNextExercise}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#158D64] hover:bg-[#0F7652] rounded-xl transition-colors"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-105 rounded-xl shadow-xs transition-all"
                     >
                       <span>
                         {exerciseIdx + 1 < activeTopic.exercises.length

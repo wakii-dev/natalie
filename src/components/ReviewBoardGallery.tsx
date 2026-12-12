@@ -19,12 +19,12 @@ export function ReviewBoardGallery() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E6DEC8] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#DCE7F5] pb-4">
         <div>
-          <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#182945]">
+          <h2 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-[#0F2744]">
             Kho ảnh bảng viết tay trên lớp
           </h2>
-          <p className="text-xs sm:text-sm text-[#475569] mt-1">
+          <p className="text-xs sm:text-sm text-[#5A6577] mt-1">
             Toàn bộ {BOARD_PHOTOS.length} ảnh bảng bài học thực tế của cô giáo dùng để tổng hợp Part 1 và Part 2.
           </p>
         </div>
@@ -32,15 +32,15 @@ export function ReviewBoardGallery() {
         <div
           role="group"
           aria-label="Lọc ảnh bảng theo Unit"
-          className="inline-flex items-center gap-1 p-1 bg-[#EFE8D8] rounded-xl self-start sm:self-auto"
+          className="inline-flex items-center gap-1 p-1 bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl self-start sm:self-auto"
         >
           <button
             type="button"
             onClick={() => setUnitFilter('all')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
               unitFilter === 'all'
-                ? 'bg-[#FFFDF8] text-[#182945] shadow-xs'
-                : 'text-[#475569] hover:text-[#182945]'
+                ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
             }`}
           >
             Tất cả ({BOARD_PHOTOS.length})
@@ -48,10 +48,10 @@ export function ReviewBoardGallery() {
           <button
             type="button"
             onClick={() => setUnitFilter('unit4')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
               unitFilter === 'unit4'
-                ? 'bg-[#FFFDF8] text-[#182945] shadow-xs'
-                : 'text-[#475569] hover:text-[#182945]'
+                ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
             }`}
           >
             Unit 4
@@ -59,10 +59,10 @@ export function ReviewBoardGallery() {
           <button
             type="button"
             onClick={() => setUnitFilter('unit2')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
               unitFilter === 'unit2'
-                ? 'bg-[#FFFDF8] text-[#182945] shadow-xs'
-                : 'text-[#475569] hover:text-[#182945]'
+                ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
             }`}
           >
             Unit 2
@@ -70,10 +70,10 @@ export function ReviewBoardGallery() {
           <button
             type="button"
             onClick={() => setUnitFilter('unit1')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
               unitFilter === 'unit1'
-                ? 'bg-[#FFFDF8] text-[#182945] shadow-xs'
-                : 'text-[#475569] hover:text-[#182945]'
+                ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
             }`}
           >
             Unit 1 &amp; Starter
@@ -87,12 +87,12 @@ export function ReviewBoardGallery() {
           return (
             <article
               key={photo.id}
-              className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl overflow-hidden flex flex-col transition-[transform,border-color] duration-150 hover:-translate-y-0.5 hover:border-[#1769AA]/45 shadow-xs"
+              className="bg-white border border-[#DCE7F5] rounded-2xl overflow-hidden flex flex-col transition-[transform,border-color] duration-150 hover:-translate-y-0.5 hover:border-[#7DD3FC] shadow-xs"
             >
               <button
                 type="button"
                 onClick={() => setSelectedPhoto(photo)}
-                className="relative aspect-[4/3] w-full bg-[#EFE8D8] overflow-hidden group text-left"
+                className="relative aspect-[4/3] w-full bg-[#EFF6FF] overflow-hidden group text-left"
               >
                 {hasFailed ? (
                   <div className="w-full h-full flex flex-col items-center justify-center p-4 text-[#64748B]">
@@ -108,19 +108,19 @@ export function ReviewBoardGallery() {
                     className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                   />
                 )}
-                <div className="absolute bottom-2.5 right-2.5 bg-[#182945]/80 text-white p-1.5 rounded-lg opacity-90 group-hover:opacity-100 transition-opacity">
+                <div className="absolute bottom-2.5 right-2.5 bg-[#0F2744]/80 text-white p-1.5 rounded-lg opacity-90 group-hover:opacity-100 transition-opacity">
                   <Maximize2 className="w-3.5 h-3.5" />
                 </div>
               </button>
 
               <div className="p-4 space-y-1.5 flex-1">
-                <p className="text-xs font-medium text-[#64748B]">
+                <p className="text-xs font-bold text-[#0284C7]">
                   {photo.unit} · {photo.date}
                 </p>
-                <h3 className="font-display text-sm font-bold text-[#182945] leading-snug">
+                <h3 className="font-display text-sm font-extrabold text-[#0F2744] leading-snug">
                   {photo.title}
                 </h3>
-                <p className="text-xs text-[#475569] leading-relaxed line-clamp-3">
+                <p className="text-xs text-[#5A6577] leading-relaxed line-clamp-3">
                   {photo.topics}
                 </p>
               </div>
@@ -134,19 +134,19 @@ export function ReviewBoardGallery() {
           role="dialog"
           aria-modal="true"
           aria-label={selectedPhoto.title}
-          className="fixed inset-0 z-50 bg-[#182945]/80 flex items-center justify-center p-4 sm:p-6"
+          className="fixed inset-0 z-50 bg-[#0F2744]/80 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
           onClick={() => setSelectedPhoto(null)}
         >
           <div
-            className="bg-[#FFFDF8] rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-[#E6DEC8] shadow-xl"
+            className="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden border-2 border-[#BFDBFE] shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-[#E6DEC8]">
+            <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-[#DCE7F5]">
               <div className="min-w-0">
-                <p className="text-xs font-medium text-[#64748B]">
+                <p className="text-xs font-bold text-[#0284C7]">
                   {selectedPhoto.unit} · {selectedPhoto.date}
                 </p>
-                <h4 className="font-display text-sm font-bold text-[#182945] truncate">
+                <h4 className="font-display text-sm font-extrabold text-[#0F2744] truncate">
                   {selectedPhoto.title}
                 </h4>
               </div>
@@ -154,17 +154,17 @@ export function ReviewBoardGallery() {
                 type="button"
                 onClick={() => setSelectedPhoto(null)}
                 aria-label="Đóng ảnh"
-                className="p-2 rounded-xl text-[#475569] hover:text-[#182945] hover:bg-[#F3EDE0] transition-colors shrink-0"
+                className="p-2 rounded-xl text-[#5A6577] hover:text-[#0F2744] bg-[#F1F5F9] hover:bg-[#E2E8F0] transition-colors shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 bg-[#FBF8F1] overflow-auto flex-1 flex items-center justify-center">
+            <div className="p-4 bg-[#F8FBFF] overflow-auto flex-1 flex items-center justify-center">
               <img
                 src={selectedPhoto.src}
                 alt={selectedPhoto.title}
                 referrerPolicy="no-referrer"
-                className="max-w-full max-h-[72vh] object-contain rounded-xl border border-[#E6DEC8] bg-white"
+                className="max-w-full max-h-[72vh] object-contain rounded-xl border border-[#DCE7F5] bg-white"
               />
             </div>
           </div>

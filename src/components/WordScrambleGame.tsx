@@ -677,7 +677,7 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
             {currentItem.ipa && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono font-semibold text-[#1769AA]">{currentItem.ipa}</span>
+                <span className="font-mono font-semibold text-[#0284C7]">{currentItem.ipa}</span>
               </>
             )}
           </div>
@@ -692,7 +692,7 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
               onClick={() => speakEnglish(currentItem.en)}
               className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
             >
-              <Volume2 className="w-3.5 h-3.5 text-[#1769AA]" />
+              <Volume2 className="w-3.5 h-3.5 text-[#0284C7]" />
               Nghe từ
             </button>
 

@@ -111,89 +111,129 @@ export async function ensureUserProfile(
   const profilePath = `users/${uid}`;
   const userRef = doc(db, 'users', uid);
 
-  const cleanDisplayName = clampString(user.displayName || 'Học viên Flyers', 100);
+  const cleanDisplayName = clampString(user.displayName || 'Học viên Flyers', 100) || 'Học viên Flyers';
   const cleanEmail = clampString(user.email || '', 200);
   const cleanPhoto = clampString(user.photoURL || '', 500);
-  const cleanLastDeck = isValidFirestoreId(fallbackSettings.lastDeckId)
-    ? fallbackSettings.lastDeckId
-    : '';
+  const safeDirection: StudyDirection =
+    fallbackSettings.direction === 'en-to-vi' ? 'en-to-vi' : 'vi-to-en';
+  const safeAutoSpeak =
+    typeof fallbackSettings.autoSpeak === 'boolean' ? fallbackSettings.autoSpeak : true;
+  const cleanLastDeck =
+    typeof fallbackSettings.lastDeckId === 'string' && isValidFirestoreId(fallbackSettings.lastDeckId)
+      ? fallbackSettings.lastDeckId
+      : '';
 
+  let snap;
   try {
-    const snap = await getDoc(userRef);
-    if (!snap.exists()) {
-      const createdPayload = {
-        uid,
-        displayName: cleanDisplayName,
-        email: cleanEmail,
-        photoURL: cleanPhoto,
-        direction: fallbackSettings.direction,
-        autoSpeak: fallbackSettings.autoSpeak,
-        lastDeckId: cleanLastDeck,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
+    snap = await getDoc(userRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, profilePath);
+  }
+
+  if (!snap.exists()) {
+    const createdPayload = {
+      uid,
+      displayName: cleanDisplayName,
+      email: cleanEmail,
+      photoURL: cleanPhoto,
+      direction: safeDirection,
+      autoSpeak: safeAutoSpeak,
+      lastDeckId: cleanLastDeck,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    try {
       await setDoc(userRef, createdPayload);
-      return {
-        uid,
-        displayName: cleanDisplayName,
-        email: cleanEmail,
-        photoURL: cleanPhoto,
-        direction: fallbackSettings.direction,
-        autoSpeak: fallbackSettings.autoSpeak,
-        lastDeckId: cleanLastDeck,
-      };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, profilePath);
     }
-
-    const existing = snap.data();
-    const resolvedDirection: StudyDirection =
-      existing.direction === 'en-to-vi'
-        ? 'en-to-vi'
-        : existing.direction === 'vi-to-en'
-        ? 'vi-to-en'
-        : fallbackSettings.direction;
-    const resolvedAutoSpeak =
-      typeof existing.autoSpeak === 'boolean'
-        ? existing.autoSpeak
-        : fallbackSettings.autoSpeak;
-    const resolvedLastDeck =
-      typeof existing.lastDeckId === 'string' &&
-      (existing.lastDeckId === '' || isValidFirestoreId(existing.lastDeckId))
-        ? existing.lastDeckId
-        : cleanLastDeck;
-
-    const needsIdentityRefresh =
-      existing.displayName !== cleanDisplayName ||
-      existing.email !== cleanEmail ||
-      existing.photoURL !== cleanPhoto;
-    const needsSchemaRepair =
-      existing.direction !== resolvedDirection ||
-      existing.autoSpeak !== resolvedAutoSpeak ||
-      existing.lastDeckId !== resolvedLastDeck;
-
-    if (needsIdentityRefresh || needsSchemaRepair) {
-      await updateDoc(userRef, {
-        displayName: cleanDisplayName,
-        email: cleanEmail,
-        photoURL: cleanPhoto,
-        direction: resolvedDirection,
-        autoSpeak: resolvedAutoSpeak,
-        lastDeckId: resolvedLastDeck,
-        updatedAt: serverTimestamp(),
-      });
-    }
-
     return {
       uid,
       displayName: cleanDisplayName,
       email: cleanEmail,
       photoURL: cleanPhoto,
-      direction: resolvedDirection,
-      autoSpeak: resolvedAutoSpeak,
-      lastDeckId: resolvedLastDeck,
+      direction: safeDirection,
+      autoSpeak: safeAutoSpeak,
+      lastDeckId: cleanLastDeck,
     };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, profilePath);
   }
+
+  const existing = snap.data();
+  const resolvedDirection: StudyDirection =
+    existing.direction === 'en-to-vi'
+      ? 'en-to-vi'
+      : existing.direction === 'vi-to-en'
+      ? 'vi-to-en'
+      : safeDirection;
+  const resolvedAutoSpeak =
+    typeof existing.autoSpeak === 'boolean' ? existing.autoSpeak : safeAutoSpeak;
+  const resolvedLastDeck =
+    typeof existing.lastDeckId === 'string' &&
+    (existing.lastDeckId === '' || isValidFirestoreId(existing.lastDeckId))
+      ? existing.lastDeckId
+      : cleanLastDeck;
+
+  const needsIdentityRefresh =
+    existing.displayName !== cleanDisplayName ||
+    existing.email !== cleanEmail ||
+    existing.photoURL !== cleanPhoto;
+  const needsSchemaRepair =
+    existing.direction !== resolvedDirection ||
+    existing.autoSpeak !== resolvedAutoSpeak ||
+    existing.lastDeckId !== resolvedLastDeck;
+  const allowedProfileKeys = new Set([
+    'uid',
+    'displayName',
+    'email',
+    'photoURL',
+    'direction',
+    'autoSpeak',
+    'lastDeckId',
+    'createdAt',
+    'updatedAt',
+  ]);
+  const hasUnexpectedKeys = Object.keys(existing).some((key) => !allowedProfileKeys.has(key));
+
+  if (needsIdentityRefresh || needsSchemaRepair || hasUnexpectedKeys) {
+    try {
+      if (hasUnexpectedKeys) {
+        await setDoc(userRef, {
+          uid,
+          displayName: cleanDisplayName,
+          email: cleanEmail,
+          photoURL: cleanPhoto,
+          direction: resolvedDirection,
+          autoSpeak: resolvedAutoSpeak,
+          lastDeckId: resolvedLastDeck,
+          createdAt:
+            existing.createdAt instanceof Timestamp ? existing.createdAt : serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await updateDoc(userRef, {
+          displayName: cleanDisplayName,
+          email: cleanEmail,
+          photoURL: cleanPhoto,
+          direction: resolvedDirection,
+          autoSpeak: resolvedAutoSpeak,
+          lastDeckId: resolvedLastDeck,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, profilePath);
+    }
+  }
+
+  return {
+    uid,
+    displayName: cleanDisplayName,
+    email: cleanEmail,
+    photoURL: cleanPhoto,
+    direction: resolvedDirection,
+    autoSpeak: resolvedAutoSpeak,
+    lastDeckId: resolvedLastDeck,
+  };
 }
 
 export async function loadUserCloudData(uid: string): Promise<{
@@ -315,12 +355,18 @@ export async function syncUserPreferencesToCloud(
   if (!isValidFirestoreId(uid)) return;
 
   const profilePath = `users/${uid}`;
-  const cleanLastDeck = isValidFirestoreId(prefs.lastDeckId) ? prefs.lastDeckId : '';
+  const safeDirection: StudyDirection =
+    prefs.direction === 'en-to-vi' ? 'en-to-vi' : 'vi-to-en';
+  const safeAutoSpeak = typeof prefs.autoSpeak === 'boolean' ? prefs.autoSpeak : true;
+  const cleanLastDeck =
+    typeof prefs.lastDeckId === 'string' && isValidFirestoreId(prefs.lastDeckId)
+      ? prefs.lastDeckId
+      : '';
 
   try {
     await updateDoc(doc(db, 'users', uid), {
-      direction: prefs.direction,
-      autoSpeak: prefs.autoSpeak,
+      direction: safeDirection,
+      autoSpeak: safeAutoSpeak,
       lastDeckId: cleanLastDeck,
       updatedAt: serverTimestamp(),
     });

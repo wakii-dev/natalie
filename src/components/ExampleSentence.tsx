@@ -52,9 +52,9 @@ export function ExampleSentence({
           }}
           title="Nghe đọc câu ví dụ"
           aria-label="Nghe đọc câu ví dụ"
-          className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium bg-white/90 hover:bg-white border border-slate-300/80 text-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-[#E0F2FE]/80 hover:bg-[#E0F2FE] border border-[#7DD3FC] text-[#0369A1] rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
-          <Volume2 className="w-3.5 h-3.5 text-[#1769AA]" />
+          <Volume2 className="w-3.5 h-3.5 text-[#0284C7]" />
           Nghe ví dụ
         </button>
       </div>

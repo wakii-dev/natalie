@@ -190,7 +190,10 @@ export function buildReviewUrl(
   tab: 'full' | 'part1' | 'part2' | 'boards' = 'full',
   classLevel?: 'A' | 'B',
   absolute = false,
-  classId?: string
+  classId?: string,
+  unitKey?: string,
+  lessonId?: string,
+  studentView = false
 ): string {
   const params = new URLSearchParams();
   params.set('page', 'review');
@@ -202,6 +205,15 @@ export function buildReviewUrl(
   }
   if (classId) {
     params.set('class', classId);
+  }
+  if (unitKey && unitKey !== 'all') {
+    params.set('unit', unitKey);
+  }
+  if (lessonId && lessonId !== 'all') {
+    params.set('lesson', lessonId);
+  }
+  if (studentView) {
+    params.set('view', 'user');
   }
   const relative = `${getBasePath()}?${params.toString()}`;
   if (!absolute || typeof window === 'undefined') {
@@ -241,6 +253,9 @@ export interface AppRoute {
   encodedData: string | null;
   reviewTab?: 'full' | 'part1' | 'part2' | 'boards';
   reviewLevel?: 'A' | 'B';
+  reviewUnit?: string | null;
+  reviewLessonId?: string | null;
+  reviewStudentView?: boolean;
   grammarTopicId?: string | null;
 }
 
@@ -303,6 +318,9 @@ export function readAppRoute(): AppRoute {
     const rawLevel = params.get('level');
     const reviewLevel = rawLevel === 'A' || rawLevel === 'B' ? rawLevel : undefined;
     const reviewClassId = params.get('class');
+    const reviewUnit = params.get('unit');
+    const reviewLessonId = params.get('lesson');
+    const reviewStudentView = params.get('view') === 'user';
     return {
       view: 'review',
       deckId: null,
@@ -314,6 +332,9 @@ export function readAppRoute(): AppRoute {
       encodedData: null,
       reviewTab,
       reviewLevel,
+      reviewUnit,
+      reviewLessonId,
+      reviewStudentView,
     };
   }
 

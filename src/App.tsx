@@ -146,24 +146,27 @@ export default function App() {
     readStorage<Record<string, number>>(STORAGE_KEYS.bestScores, {})
   );
 
-  const savedSettings = useMemo(
-    () =>
-      readStorage<{
-        direction: Direction;
-        autoSpeak: boolean;
-      }>(STORAGE_KEYS.settings, {
-        direction: 'vi-to-en',
-        autoSpeak: true,
-      }),
-    []
-  );
+  const savedSettings = useMemo(() => {
+    const raw = readStorage<{
+      direction?: unknown;
+      autoSpeak?: unknown;
+    }>(STORAGE_KEYS.settings, {
+      direction: 'vi-to-en',
+      autoSpeak: true,
+    });
+    return {
+      direction: (raw?.direction === 'en-to-vi' ? 'en-to-vi' : 'vi-to-en') as Direction,
+      autoSpeak: typeof raw?.autoSpeak === 'boolean' ? raw.autoSpeak : true,
+    };
+  }, []);
 
   const [mode, setMode] = useState<PracticeMode>('typing');
   const [direction, setDirection] = useState<Direction>(savedSettings.direction);
   const [autoSpeak, setAutoSpeak] = useState<boolean>(savedSettings.autoSpeak);
-  const [lastDeckId, setLastDeckId] = useState<string>(() =>
-    readStorage<string>(STORAGE_KEYS.lastDeckId, '')
-  );
+  const [lastDeckId, setLastDeckId] = useState<string>(() => {
+    const raw = readStorage<unknown>(STORAGE_KEYS.lastDeckId, '');
+    return typeof raw === 'string' ? raw : '';
+  });
   const [shuffled, setShuffled] = useState<boolean>(false);
   const [shuffleSeed, setShuffleSeed] = useState<number>(0);
 
@@ -477,14 +480,23 @@ export default function App() {
               path?: string;
               operationType?: string;
             };
-            if (parsed.error && parsed.error.includes('Quota exceeded')) {
+            const rawReason = parsed.error || '';
+            if (rawReason.includes('Quota exceeded')) {
               setAuthError(
                 'Hệ thống lưu trữ đám mây tạm hết hạn mức miễn phí hôm nay (sẽ tự mở lại vào ngày mai). Dữ liệu trên máy vẫn được giữ nguyên.'
               );
               return;
             }
-            if (parsed.path) {
-              detail = ` (${parsed.operationType || 'sync'}: ${parsed.path})`;
+            const reasonHint = rawReason.toLowerCase().includes('client is offline')
+              ? 'client is offline'
+              : rawReason.toLowerCase().includes('permission')
+              ? 'permission-denied'
+              : rawReason.slice(0, 80);
+            if (parsed.path || reasonHint) {
+              const target = parsed.path
+                ? `${parsed.operationType || 'sync'}: ${parsed.path}`
+                : parsed.operationType || 'sync';
+              detail = reasonHint ? ` (${target} · ${reasonHint})` : ` (${target})`;
             }
           } catch {
             if (err.message.includes('Quota exceeded')) {
@@ -2248,7 +2260,7 @@ export default function App() {
   if (route.view === 'lesson') {
     if (!authReady || routeContentLoading) {
       return (
-        <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2257,7 +2269,7 @@ export default function App() {
             homeLabel={returnHomeLabel}
           />
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-          <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center text-sm text-[#5A6577]">
+          <div className="max-w-lg mx-auto bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-8 text-center text-sm text-[#5A6577] shadow-sm">
               Đang tải nội dung bài học của lớp...
             </div>
           </main>
@@ -2267,7 +2279,7 @@ export default function App() {
 
     if (!user || !user.emailVerified) {
       return (
-        <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2276,8 +2288,8 @@ export default function App() {
             homeLabel={returnHomeLabel}
           />
           <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-            <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
-              <h1 className="font-display text-xl font-bold text-[#182945]">
+            <div className="max-w-lg mx-auto bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-8 text-center shadow-sm">
+              <h1 className="font-display text-xl font-extrabold text-[#0F2744]">
                 Đăng nhập Google để xem bài học
               </h1>
               <p className="mt-2 text-sm text-[#5A6577] leading-relaxed">
@@ -2288,14 +2300,14 @@ export default function App() {
                   type="button"
                   onClick={handleSignIn}
                   disabled={authLoading}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors disabled:opacity-60"
+                  className="px-4 py-2 text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all disabled:opacity-60"
                 >
                   {authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}
                 </button>
                 <button
                   type="button"
                   onClick={() => navigateTo(returnHomeUrl)}
-                  className="px-4 py-2 text-sm font-medium text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors"
+                  className="px-4 py-2 text-sm font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors"
                 >
                   {returnButtonText}
                 </button>
@@ -2308,7 +2320,7 @@ export default function App() {
 
     if (routeContentError || !linkedLesson) {
       return (
-        <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2317,8 +2329,8 @@ export default function App() {
             homeLabel={returnHomeLabel}
           />
           <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-            <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
-              <h1 className="font-display text-xl font-bold text-[#182945]">
+            <div className="max-w-lg mx-auto bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-8 text-center shadow-sm">
+              <h1 className="font-display text-xl font-extrabold text-[#0F2744]">
                 Không thể mở bài học
               </h1>
               <p className="mt-2 text-sm text-[#5A6577] leading-relaxed">
@@ -2329,7 +2341,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => navigateTo(returnHomeUrl)}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
+                  className="px-4 py-2 text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
                 >
                   {returnButtonText}
                 </button>
@@ -2411,7 +2423,7 @@ export default function App() {
   if (route.view === 'worksheet') {
     if (!authReady || routeContentLoading) {
       return (
-        <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2420,7 +2432,7 @@ export default function App() {
             homeLabel={returnHomeLabel}
           />
           <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-            <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center text-sm text-[#5A6577]">
+            <div className="max-w-lg mx-auto bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-8 text-center text-sm text-[#5A6577] shadow-sm">
               Đang tải phiếu bài tập Worksheet...
             </div>
           </main>
@@ -2430,7 +2442,7 @@ export default function App() {
 
     if (!user || !user.emailVerified) {
       return (
-        <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2439,8 +2451,8 @@ export default function App() {
             homeLabel={returnHomeLabel}
           />
           <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-            <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
-              <h1 className="font-display text-xl font-bold text-[#182945]">
+            <div className="max-w-lg mx-auto bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-8 text-center shadow-sm">
+              <h1 className="font-display text-xl font-extrabold text-[#0F2744]">
                 Đăng nhập Google để làm Worksheet
               </h1>
               <p className="mt-2 text-sm text-[#5A6577] leading-relaxed">
@@ -2451,14 +2463,14 @@ export default function App() {
                   type="button"
                   onClick={handleSignIn}
                   disabled={authLoading}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors disabled:opacity-60"
+                  className="px-4 py-2 text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all disabled:opacity-60"
                 >
                   {authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}
                 </button>
                 <button
                   type="button"
                   onClick={() => navigateTo(returnHomeUrl)}
-                  className="px-4 py-2 text-sm font-medium text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors"
+                  className="px-4 py-2 text-sm font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors"
                 >
                   {returnButtonText}
                 </button>
@@ -2471,7 +2483,7 @@ export default function App() {
 
     if (routeContentError || !linkedWorksheet) {
       return (
-        <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2480,8 +2492,8 @@ export default function App() {
             homeLabel={returnHomeLabel}
           />
           <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-            <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
-              <h1 className="font-display text-xl font-bold text-[#182945]">
+            <div className="max-w-lg mx-auto bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-8 text-center shadow-sm">
+              <h1 className="font-display text-xl font-extrabold text-[#0F2744]">
                 Không thể mở Worksheet
               </h1>
               <p className="mt-2 text-sm text-[#5A6577] leading-relaxed">
@@ -2492,7 +2504,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => navigateTo(returnHomeUrl)}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
+                  className="px-4 py-2 text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
                 >
                   {returnButtonText}
                 </button>
@@ -2562,7 +2574,7 @@ export default function App() {
 
   if (route.assignmentId && (!authReady || assignmentLoading)) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
         <Header
           mode={mode}
           onModeChange={setMode}
@@ -2571,7 +2583,7 @@ export default function App() {
           homeLabel={returnHomeLabel}
         />
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-          <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center text-sm text-[#5A6577]">
+          <div className="max-w-lg mx-auto bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-8 text-center text-sm text-[#5A6577] shadow-sm">
             Đang tải bài tập cô giáo giao...
           </div>
         </main>
@@ -2581,7 +2593,7 @@ export default function App() {
 
   if (resolvedDeckResult.requiresAuth) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
         <Header
           mode={mode}
           onModeChange={setMode}
@@ -2590,8 +2602,8 @@ export default function App() {
           homeLabel={returnHomeLabel}
         />
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-          <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
-            <h1 className="font-display text-xl font-bold text-[#182945]">
+          <div className="max-w-lg mx-auto bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-8 text-center shadow-sm">
+            <h1 className="font-display text-xl font-extrabold text-[#0F2744]">
               Đăng nhập Google để làm bài tập
             </h1>
             <p className="mt-2 text-sm text-[#5A6577] leading-relaxed">
@@ -2602,14 +2614,14 @@ export default function App() {
                 type="button"
                 onClick={handleSignIn}
                 disabled={authLoading}
-                className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors disabled:opacity-60"
+                className="px-4 py-2 text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all disabled:opacity-60"
               >
                 {authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}
               </button>
               <button
                 type="button"
                 onClick={() => navigateTo(returnHomeUrl)}
-                className="px-4 py-2 text-sm font-medium text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors"
+                className="px-4 py-2 text-sm font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors"
               >
                 {returnButtonText}
               </button>
@@ -2622,7 +2634,7 @@ export default function App() {
 
   if (resolvedDeckResult.notFound || !activeDeck) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
         <Header
           mode={mode}
           onModeChange={setMode}
@@ -2631,8 +2643,8 @@ export default function App() {
           homeLabel={returnHomeLabel}
         />
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-          <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
-            <h1 className="font-display text-xl font-bold text-[#182945]">
+          <div className="max-w-lg mx-auto bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-8 text-center shadow-sm">
+            <h1 className="font-display text-xl font-extrabold text-[#0F2744]">
               Không tìm thấy bài học
             </h1>
             <p className="mt-2 text-sm text-[#5A6577]">
@@ -2642,7 +2654,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigateTo(returnHomeUrl)}
-                className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
+                className="px-4 py-2 text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all"
               >
                 {returnButtonText}
               </button>
@@ -2661,7 +2673,7 @@ export default function App() {
   const showPart1SheetView = isPart1Assignment && mode === 'dictation' && part1View === 'sheet';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
       <Header
         mode={mode}
         onModeChange={(nextMode) => setMode(nextMode)}
@@ -2672,9 +2684,9 @@ export default function App() {
 
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-3.5 sm:py-8">
         {activeAssignment && (
-          <div className="no-print mb-4 bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="no-print mb-4 bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xs">
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#1769AA]">
+              <p className="text-xs font-bold text-[#0284C7]">
                 {activeAssignment.classId !== 'all' ? `${activeAssignment.className} · ` : ''}
                 Bài tập giao bởi {activeAssignment.teacherName}
                 {activeAssignment.dueDate ? ` · Hạn: ${activeAssignment.dueDate}` : ''}
@@ -2687,14 +2699,14 @@ export default function App() {
             </div>
 
             {isPart1Assignment && mode === 'dictation' && (
-              <div className="inline-flex items-center p-1 rounded-xl bg-[#F3EDE0] border border-[#E6DEC8] shrink-0 self-start sm:self-auto">
+              <div className="inline-flex items-center p-1 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] shrink-0 self-start sm:self-auto">
                 <button
                   type="button"
                   onClick={() => setPart1View('sheet')}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                     part1View === 'sheet'
-                      ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
-                      : 'text-[#475569] hover:text-[#182945]'
+                      ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                      : 'text-[#334155] hover:text-[#0369A1]'
                   }`}
                 >
                   Phiếu Part 1 (Nộp 1 lượt)
@@ -2702,10 +2714,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPart1View('word-by-word')}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
                     part1View === 'word-by-word'
-                      ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
-                      : 'text-[#475569] hover:text-[#182945]'
+                      ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                      : 'text-[#334155] hover:text-[#0369A1]'
                   }`}
                 >
                   Luyện từng từ
@@ -2731,12 +2743,12 @@ export default function App() {
           />
         ) : (
           <>
-        <div className="lg:hidden mb-3 bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+        <div className="lg:hidden mb-3 bg-white border border-[#DCE7F5] rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 shadow-xs">
           <div className="min-w-0">
-            <p className="font-display text-xs font-bold text-[#182945] truncate">{activeDeck.title}</p>
+            <p className="font-display text-xs font-extrabold text-[#0F2744] truncate">{activeDeck.title}</p>
             <p className="text-[11px] text-[#5A6577] tabular-nums mt-0.5">
-              Điểm <span className="font-semibold text-[#1769AA]">{score}</span> · Chuỗi{' '}
-              <span className="font-semibold text-[#182945]">{streak}</span>
+              Điểm <span className="font-bold text-[#0284C7]">{score}</span> · Chuỗi{' '}
+              <span className="font-bold text-[#0F2744]">{streak}</span>
             </p>
           </div>
 
@@ -2748,7 +2760,7 @@ export default function App() {
                 resetSession(sessionItems);
               }}
               title="Đổi chiều luyện tập"
-              className="px-2.5 py-1.5 text-[11px] font-semibold text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors whitespace-nowrap"
+              className="px-2.5 py-1.5 text-[11px] font-bold text-[#334155] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-xl transition-colors whitespace-nowrap"
             >
               {direction === 'vi-to-en' ? 'Việt → Anh' : 'Anh → Việt'}
             </button>
@@ -2763,8 +2775,8 @@ export default function App() {
               aria-pressed={shuffled}
               className={`p-1.5 rounded-xl border transition-colors ${
                 shuffled
-                  ? 'bg-[#E8F3FC] border-[#1769AA]/35 text-[#1769AA]'
-                  : 'bg-[#FFFDF8] border-[#E6DEC8] text-[#5A6577] hover:bg-[#F5EFE2]'
+                  ? 'bg-[#E0F2FE] border-[#7DD3FC] text-[#0369A1]'
+                  : 'bg-white border-[#DCE7F5] text-[#5A6577] hover:bg-[#F8FBFF]'
               }`}
             >
               <Shuffle className="w-4 h-4" />
@@ -2777,8 +2789,8 @@ export default function App() {
               aria-pressed={autoSpeak}
               className={`p-1.5 rounded-xl border transition-colors ${
                 autoSpeak
-                  ? 'bg-[#E8F3FC] border-[#1769AA]/35 text-[#1769AA]'
-                  : 'bg-[#FFFDF8] border-[#E6DEC8] text-[#5A6577] hover:bg-[#F5EFE2]'
+                  ? 'bg-[#E0F2FE] border-[#7DD3FC] text-[#0369A1]'
+                  : 'bg-white border-[#DCE7F5] text-[#5A6577] hover:bg-[#F8FBFF]'
               }`}
             >
               {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
@@ -2917,7 +2929,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="no-print border-t border-[#E6DEC8] bg-[#FFFDF8]">
+      <footer className="no-print border-t border-[#DCE7F5] bg-white/90">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5A6577]">
           <span>Luyện từ vựng Cambridge A2 Flyers</span>
           {(!user || role === 'teacher') && (
@@ -2927,7 +2939,7 @@ export default function App() {
                 e.preventDefault();
                 navigateTo(buildAdminUrl(false));
               }}
-              className="text-[#5A6577] hover:text-[#1769AA] transition-colors"
+              className="text-[#5A6577] hover:text-[#0369A1] font-bold transition-colors"
             >
               {role === 'teacher' ? 'Góc Cô giáo (Quản lý lớp & bài tập)' : 'Đăng nhập Cô giáo'}
             </a>

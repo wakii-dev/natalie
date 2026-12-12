@@ -1,6 +1,59 @@
 import { VocabItem } from '../data/flyersDecks';
 import { ClassLesson } from './firestoreSync';
 
+export interface LessonUnitGroupInfo {
+  key: string;
+  label: string;
+}
+
+function slugifyUnitKey(raw: string): string {
+  return raw
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function extractLessonUnitGroup(
+  lesson: Pick<ClassLesson, 'unitLabel' | 'title'>
+): LessonUnitGroupInfo {
+  const unitSrc = (lesson.unitLabel || '').trim();
+  const titleSrc = (lesson.title || '').trim();
+
+  const unitNumMatch =
+    unitSrc.match(/^(unit\s*\d+)/i) || titleSrc.match(/^(unit\s*\d+)/i);
+  if (unitNumMatch) {
+    const num = unitNumMatch[1].replace(/\s+/g, ' ').trim();
+    const label = num.charAt(0).toUpperCase() + num.slice(1).toLowerCase();
+    return {
+      key: slugifyUnitKey(label) || 'unit',
+      label,
+    };
+  }
+
+  if (unitSrc) {
+    const prefix = unitSrc.split(/[·–—-]/)[0]?.trim() || unitSrc;
+    const label = prefix.length > 32 ? `${prefix.slice(0, 32)}…` : prefix;
+    return {
+      key: slugifyUnitKey(prefix) || 'unit',
+      label,
+    };
+  }
+
+  if (titleSrc) {
+    const prefix = titleSrc.split(/[:·–—-]/)[0]?.trim() || titleSrc;
+    const label = prefix.length > 32 ? `${prefix.slice(0, 32)}…` : prefix;
+    return {
+      key: slugifyUnitKey(prefix) || 'general',
+      label,
+    };
+  }
+
+  return { key: 'general', label: 'Chung của lớp' };
+}
+
 export interface GeneratedVerbItem {
   id: string;
   v1: string;

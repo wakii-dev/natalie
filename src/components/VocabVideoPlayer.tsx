@@ -160,7 +160,7 @@ export function VocabVideoPlayer({
 
   if (!currentItem) {
     return (
-      <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
+      <div className="bg-white border-2 border-[#BFDBFE] rounded-3xl p-8 text-center shadow-sm">
         <p className="text-sm text-[#5A6577]">Chưa có từ vựng để trình chiếu video.</p>
       </div>
     );
@@ -204,8 +204,8 @@ export function VocabVideoPlayer({
   };
 
   return (
-    <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-3 sm:p-5 space-y-3.5">
-      <div className="relative w-full min-h-[340px] sm:aspect-video rounded-2xl overflow-hidden bg-gradient-to-br from-[#0B2545] via-[#133C68] to-[#1769AA] text-white shadow-md flex flex-col justify-between">
+    <section className="bg-white border-2 border-[#BFDBFE] rounded-3xl p-3 sm:p-5 space-y-3.5 shadow-sm">
+      <div className="relative w-full min-h-[340px] sm:aspect-video rounded-2xl overflow-hidden bg-gradient-to-br from-[#0F2744] via-[#1E40AF] to-[#0284C7] text-white shadow-md flex flex-col justify-between">
         {/* Subtle decorative background accents */}
         <div
           aria-hidden="true"
@@ -451,7 +451,7 @@ export function VocabVideoPlayer({
                 onClick={() => setRate(speedOpt)}
                 className={`px-2.5 py-1 rounded-md text-xs font-mono font-semibold transition-colors ${
                   selected
-                    ? 'bg-[#1769AA] text-white'
+                    ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white'
                     : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                 }`}
               >

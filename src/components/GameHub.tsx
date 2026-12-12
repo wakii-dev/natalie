@@ -16,6 +16,11 @@ import { WordBlitzGame } from './WordBlitzGame';
 import { WordBossGame } from './WordBossGame';
 import { WordRainGame } from './WordRainGame';
 import { WordScrambleGame } from './WordScrambleGame';
+import memoryCardsArt from '../assets/images/game_memory_cards_1797083899481.jpg';
+import wordBossArt from '../assets/images/game_word_boss_1797083900033.jpg';
+import wordBlitzArt from '../assets/images/game_word_blitz_1797083900214.jpg';
+import wordRainArt from '../assets/images/game_word_rain_1797083899396.jpg';
+import wordScrambleArt from '../assets/images/game_word_scramble_1797083900925.jpg';
 
 interface GameHubProps {
   items: VocabItem[];
@@ -24,73 +29,210 @@ interface GameHubProps {
 
 type SelectedGame = 'memory' | 'boss' | 'blitz' | 'rain' | 'scramble' | null;
 
-const GAME_OPTIONS = [
+interface GameTheme {
+  cardClass: string;
+  dividerClass: string;
+  indexClass: string;
+  genreClass: string;
+  titleClass: string;
+  subtitleClass: string;
+  noteClass: string;
+  buttonClass: string;
+  tabActiveClass: string;
+  fallbackIconClass: string;
+}
+
+interface GameOption {
+  id: Exclude<SelectedGame, null>;
+  indexLabel: string;
+  genreLabel: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  mechanicNote: string;
+  imageSrc: string;
+  imageAlt: string;
+  fallbackGradient: string;
+  theme: GameTheme;
+  icon: typeof Layers;
+}
+
+const GAME_OPTIONS: GameOption[] = [
   {
-    id: 'memory' as const,
-    numberLabel: 'Game 01',
+    id: 'memory',
+    indexLabel: '01',
+    genreLabel: 'Memory Flip · Combo',
     title: 'Lật Thẻ Ghép Cặp',
-    subtitle: 'Memory Flip & Nối cặp siêu tốc',
+    subtitle: 'Ghép đôi thẻ Tiếng Anh – Tiếng Việt siêu tốc',
     description:
       'Tìm và ghép đôi thẻ Tiếng Anh – Tiếng Việt (kèm hình minh họa) để rèn trí nhớ và tạo chuỗi Combo.',
-    accentBg: 'bg-emerald-50 border-emerald-200 hover:border-emerald-400',
-    iconBg: 'bg-emerald-600 text-white',
-    btnClass: 'bg-emerald-600 hover:bg-emerald-700 text-white',
-    tabActiveClass: 'bg-white text-emerald-700 shadow-sm',
+    mechanicNote: 'Hình ảnh & phát âm',
+    imageSrc: memoryCardsArt,
+    imageAlt: 'Minh họa trò chơi Lật Thẻ Ghép Cặp',
+    fallbackGradient: 'from-[#E0F2FE] via-[#F0F9FF] to-white',
+    theme: {
+      cardClass:
+        'bg-gradient-to-br from-[#E0F2FE] via-[#F0F9FF] to-white border-2 border-[#7DD3FC] hover:border-[#0284C7]',
+      dividerClass: 'border-[#BAE6FD]',
+      indexClass: 'text-[#0284C7]',
+      genreClass: 'text-[#0369A1]',
+      titleClass: 'text-[#0C4A6E]',
+      subtitleClass: 'text-[#0369A1]',
+      noteClass: 'text-[#0369A1]',
+      buttonClass:
+        'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 text-white shadow-xs',
+      tabActiveClass: 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs',
+      fallbackIconClass: 'text-[#0284C7]',
+    },
     icon: Layers,
   },
   {
-    id: 'boss' as const,
-    numberLabel: 'Game 02',
+    id: 'boss',
+    indexLabel: '02',
+    genreLabel: 'Boss Battle',
     title: 'Đấu Boss Đoán Chữ',
-    subtitle: 'Boss Battle × Đoán chữ bí ẩn',
+    subtitle: 'Đoán chữ bí ẩn qua nghĩa & IPA',
     description:
       'Dựa vào nghĩa tiếng Việt và IPA để mở khóa từng chữ cái, tung đòn chí mạng hạ gục Boss.',
-    accentBg: 'bg-orange-50 border-orange-200 hover:border-orange-400',
-    iconBg: 'bg-orange-600 text-white',
-    btnClass: 'bg-orange-600 hover:bg-orange-700 text-white',
-    tabActiveClass: 'bg-white text-orange-700 shadow-sm',
+    mechanicNote: 'Mở khóa từng chữ cái',
+    imageSrc: wordBossArt,
+    imageAlt: 'Minh họa trò chơi Đấu Boss Đoán Chữ',
+    fallbackGradient: 'from-[#FFE4E6] via-[#FFF1F2] to-white',
+    theme: {
+      cardClass:
+        'bg-gradient-to-br from-[#FFE4E6] via-[#FFF1F2] to-white border-2 border-[#FDA4AF] hover:border-[#E11D48]',
+      dividerClass: 'border-[#FECDD3]',
+      indexClass: 'text-[#E11D48]',
+      genreClass: 'text-[#BE123C]',
+      titleClass: 'text-[#881337]',
+      subtitleClass: 'text-[#BE123C]',
+      noteClass: 'text-[#BE123C]',
+      buttonClass:
+        'bg-gradient-to-r from-[#F43F5E] to-[#E11D48] hover:brightness-105 text-white shadow-xs',
+      tabActiveClass: 'bg-gradient-to-r from-[#F43F5E] to-[#E11D48] text-white shadow-xs',
+      fallbackIconClass: 'text-[#E11D48]',
+    },
     icon: Swords,
   },
   {
-    id: 'blitz' as const,
-    numberLabel: 'Game 03',
+    id: 'blitz',
+    indexLabel: '03',
+    genreLabel: 'Fever x3',
     title: 'Đua Tốc Độ 60s',
-    subtitle: 'Word Blitz Arcade · Fever x3',
+    subtitle: 'Word Blitz Arcade phản xạ nhanh',
     description:
       'Phản xạ nhanh trong thời gian giới hạn, tích chuỗi đúng để bật Fever nhân điểm và nhận thêm giây thưởng.',
-    accentBg: 'bg-indigo-50 border-indigo-200 hover:border-indigo-400',
-    iconBg: 'bg-indigo-600 text-white',
-    btnClass: 'bg-indigo-600 hover:bg-indigo-700 text-white',
-    tabActiveClass: 'bg-white text-indigo-700 shadow-sm',
+    mechanicNote: '60 giây phản xạ',
+    imageSrc: wordBlitzArt,
+    imageAlt: 'Minh họa trò chơi Đua Tốc Độ 60s',
+    fallbackGradient: 'from-[#FEF3C7] via-[#FFFBEB] to-white',
+    theme: {
+      cardClass:
+        'bg-gradient-to-br from-[#FEF3C7] via-[#FFFBEB] to-white border-2 border-[#FCD34D] hover:border-[#D97706]',
+      dividerClass: 'border-[#FDE68A]',
+      indexClass: 'text-[#D97706]',
+      genreClass: 'text-[#B45309]',
+      titleClass: 'text-[#78350F]',
+      subtitleClass: 'text-[#B45309]',
+      noteClass: 'text-[#B45309]',
+      buttonClass:
+        'bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:brightness-105 text-white shadow-xs',
+      tabActiveClass: 'bg-gradient-to-r from-[#F59E0B] to-[#EA580C] text-white shadow-xs',
+      fallbackIconClass: 'text-[#D97706]',
+    },
     icon: Zap,
   },
   {
-    id: 'rain' as const,
-    numberLabel: 'Game 04',
+    id: 'rain',
+    indexLabel: '04',
+    genreLabel: 'Phòng thủ căn cứ',
     title: 'Mưa Từ Vựng',
-    subtitle: 'Phòng Thủ Căn Cứ · Đóng băng',
+    subtitle: 'Chặn từ đang rơi · Đóng băng thời gian',
     description:
       'Chặn đứng các viên từ tiếng Anh đang rơi xuống lá chắn theo đúng nghĩa tiếng Việt trước khi chạm đất.',
-    accentBg: 'bg-sky-50 border-sky-200 hover:border-sky-400',
-    iconBg: 'bg-sky-600 text-white',
-    btnClass: 'bg-sky-600 hover:bg-sky-700 text-white',
-    tabActiveClass: 'bg-white text-sky-700 shadow-sm',
+    mechanicNote: 'Bảo vệ lá chắn',
+    imageSrc: wordRainArt,
+    imageAlt: 'Minh họa trò chơi Mưa Từ Vựng',
+    fallbackGradient: 'from-[#D1FAE5] via-[#ECFDF5] to-white',
+    theme: {
+      cardClass:
+        'bg-gradient-to-br from-[#D1FAE5] via-[#ECFDF5] to-white border-2 border-[#6EE7B7] hover:border-[#059669]',
+      dividerClass: 'border-[#A7F3D0]',
+      indexClass: 'text-[#059669]',
+      genreClass: 'text-[#047857]',
+      titleClass: 'text-[#064E3B]',
+      subtitleClass: 'text-[#047857]',
+      noteClass: 'text-[#047857]',
+      buttonClass:
+        'bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-105 text-white shadow-xs',
+      tabActiveClass: 'bg-gradient-to-r from-[#10B981] to-[#059669] text-white shadow-xs',
+      fallbackIconClass: 'text-[#059669]',
+    },
     icon: ShieldAlert,
   },
   {
-    id: 'scramble' as const,
-    numberLabel: 'Game 05',
+    id: 'scramble',
+    indexLabel: '05',
+    genreLabel: 'Word Scramble',
     title: 'Xếp Chữ Thần Tốc',
-    subtitle: 'Word Scramble · Ghép chữ & cụm từ',
+    subtitle: 'Ghép chữ cái & cấu trúc cụm từ',
     description:
       'Sắp xếp lại các chữ cái hoặc cụm từ bị xáo trộn để rèn trí nhớ chính tả và cấu trúc câu.',
-    accentBg: 'bg-purple-50 border-purple-200 hover:border-purple-400',
-    iconBg: 'bg-purple-600 text-white',
-    btnClass: 'bg-purple-600 hover:bg-purple-700 text-white',
-    tabActiveClass: 'bg-white text-purple-700 shadow-sm',
+    mechanicNote: 'Rèn trí nhớ chính tả',
+    imageSrc: wordScrambleArt,
+    imageAlt: 'Minh họa trò chơi Xếp Chữ Thần Tốc',
+    fallbackGradient: 'from-[#F3E8FF] via-[#FAF5FF] to-white',
+    theme: {
+      cardClass:
+        'bg-gradient-to-br from-[#F3E8FF] via-[#FAF5FF] to-white border-2 border-[#D8B4FE] hover:border-[#7C3AED]',
+      dividerClass: 'border-[#E9D5FF]',
+      indexClass: 'text-[#7C3AED]',
+      genreClass: 'text-[#6D28D9]',
+      titleClass: 'text-[#4C1D95]',
+      subtitleClass: 'text-[#6D28D9]',
+      noteClass: 'text-[#6D28D9]',
+      buttonClass:
+        'bg-gradient-to-r from-[#8B5CF6] to-[#6D28D9] hover:brightness-105 text-white shadow-xs',
+      tabActiveClass: 'bg-gradient-to-r from-[#8B5CF6] to-[#6D28D9] text-white shadow-xs',
+      fallbackIconClass: 'text-[#7C3AED]',
+    },
     icon: Puzzle,
   },
 ];
+
+function GameArtwork({
+  game,
+  className,
+}: {
+  game: GameOption;
+  className?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const Icon = game.icon;
+
+  if (failed) {
+    return (
+      <div
+        className={`flex flex-col items-center justify-center bg-gradient-to-br ${game.fallbackGradient} ${game.theme.fallbackIconClass} ${className || ''}`}
+      >
+        <Icon className="w-8 h-8" />
+        <span className={`mt-1 text-[11px] font-bold px-2 text-center line-clamp-1 ${game.theme.titleClass}`}>
+          {game.title}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={game.imageSrc}
+      alt={game.imageAlt}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  );
+}
 
 export function GameHub({ items, deckTitle }: GameHubProps) {
   const [selectedGame, setSelectedGame] = useState<SelectedGame>(null);
@@ -120,71 +262,134 @@ export function GameHub({ items, deckTitle }: GameHubProps) {
   }, []);
 
   if (selectedGame === null) {
+    const featuredGame = GAME_OPTIONS[0];
+    const secondaryGames = GAME_OPTIONS.slice(1);
+
     return (
-      <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-5 sm:p-7">
-        <div className="max-w-3xl mx-auto">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#1769AA]">
-              <Gamepad2 className="w-4 h-4" />
+      <section className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-5 sm:p-7 shadow-sm space-y-6">
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-[#DCE7F5]">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#0284C7]">
+              <Gamepad2 className="w-4 h-4 shrink-0" />
               <span>Khu vực trò chơi</span>
               <span aria-hidden="true">·</span>
-              <span className="text-[#5A6577]">{items.length} từ</span>
+              <span className="text-[#5A6577] tabular-nums">{items.length} từ vựng</span>
             </div>
-            <h1 className="mt-1 font-display text-xl sm:text-2xl font-extrabold text-[#182945]">
+            <h1 className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-[#0F2744] text-balance">
               Chọn trò chơi ôn tập từ vựng
             </h1>
-            <p className="mt-1 text-xs sm:text-sm text-[#5A6577]">
-              Bộ từ hiện tại: <span className="font-semibold text-[#182945]">{deckTitle}</span>
+            <p className="mt-1.5 text-xs sm:text-sm text-[#5A6577]">
+              Bộ từ hiện tại:{' '}
+              <span className="font-bold text-[#0F2744]">{deckTitle}</span>
             </p>
           </div>
+          <div className="text-xs font-semibold text-[#0369A1] tabular-nums shrink-0">
+            5 chế độ luyện tập
+          </div>
+        </header>
 
-          <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {GAME_OPTIONS.map((game, idx) => {
-              const Icon = game.icon;
-              const isOddLast = idx === GAME_OPTIONS.length - 1 && GAME_OPTIONS.length % 2 === 1;
+        {/* Featured Spotlight Game (Sky Azure HomePage theme) */}
+        <article
+          className={`${featuredGame.theme.cardClass} rounded-3xl overflow-hidden grid grid-cols-1 md:grid-cols-12 items-stretch shadow-sm transition-all duration-200 hover:-translate-y-0.5`}
+        >
+          <div className="md:col-span-7 p-5 sm:p-6 flex flex-col justify-between gap-5">
+            <div>
+              <div className={`flex items-center gap-2 text-xs font-bold tabular-nums ${featuredGame.theme.indexClass}`}>
+                <span>{featuredGame.indexLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span>Nổi bật</span>
+                <span aria-hidden="true">·</span>
+                <span className={featuredGame.theme.genreClass}>{featuredGame.genreLabel}</span>
+              </div>
 
-              return (
-                <div
-                  key={game.id}
-                  className={`rounded-2xl border p-4 sm:p-5 flex flex-col justify-between transition-colors ${
-                    game.accentBg
-                  } ${isOddLast ? 'sm:col-span-2' : ''}`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${game.iconBg}`}
-                      >
-                        <Icon className="w-5 h-5" />
-                      </div>
-                      <span className="text-xs font-bold text-slate-500 tabular-nums">
-                        {game.numberLabel}
-                      </span>
-                    </div>
+              <h2 className={`mt-2 font-display text-xl sm:text-2xl font-extrabold text-balance ${featuredGame.theme.titleClass}`}>
+                {featuredGame.title}
+              </h2>
+              <p className={`mt-0.5 text-xs sm:text-sm font-bold ${featuredGame.theme.subtitleClass}`}>
+                {featuredGame.subtitle}
+              </p>
+              <p className="mt-2.5 text-xs sm:text-sm text-[#334155] leading-relaxed">
+                {featuredGame.description}
+              </p>
+            </div>
 
-                    <h2 className="mt-3.5 text-base sm:text-lg font-extrabold text-slate-900">
-                      {game.title}
-                    </h2>
-                    <p className="mt-0.5 text-xs font-semibold text-slate-600">
-                      {game.subtitle}
-                    </p>
-                    <p className="mt-2 text-xs sm:text-sm text-slate-700 leading-relaxed">
-                      {game.description}
-                    </p>
+            <div className={`flex flex-wrap items-center justify-between gap-3 pt-4 border-t ${featuredGame.theme.dividerClass}`}>
+              <div className={`flex items-center gap-2 text-xs font-semibold ${featuredGame.theme.noteClass}`}>
+                <span>{featuredGame.mechanicNote}</span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">{items.length} từ sẵn sàng</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedGame(featuredGame.id)}
+                className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${featuredGame.theme.buttonClass}`}
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Chơi ngay</span>
+              </button>
+            </div>
+          </div>
+
+          <div className={`md:col-span-5 relative min-h-[190px] bg-white/60 border-t md:border-t-0 md:border-l ${featuredGame.theme.dividerClass}`}>
+            <GameArtwork
+              game={featuredGame}
+              className="w-full h-full object-cover aspect-[4/3] md:aspect-auto"
+            />
+          </div>
+        </article>
+
+        {/* Balanced 2x2 Arcade Grid for Games 02–05 with Student HomePage Colors */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {secondaryGames.map((game) => (
+            <article
+              key={game.id}
+              className={`group ${game.theme.cardClass} rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-sm transition-all duration-200 hover:-translate-y-0.5`}
+            >
+              <div>
+                <div className="flex items-start gap-3.5">
+                  <div className="w-20 h-20 rounded-2xl overflow-hidden border-2 border-white shadow-xs bg-white shrink-0">
+                    <GameArtwork
+                      game={game}
+                      className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                    />
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setSelectedGame(game.id)}
-                    className={`mt-4 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-colors whitespace-nowrap ${game.btnClass}`}
-                  >
-                    <Play className="w-3.5 h-3.5 fill-current" />
-                    Chơi ngay
-                  </button>
+                  <div className="min-w-0 flex-1">
+                    <div className={`flex items-center gap-1.5 text-xs font-bold tabular-nums ${game.theme.indexClass}`}>
+                      <span>{game.indexLabel}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className={`truncate ${game.theme.genreClass}`}>{game.genreLabel}</span>
+                    </div>
+                    <h2 className={`mt-1 font-display text-base sm:text-lg font-extrabold leading-snug ${game.theme.titleClass}`}>
+                      {game.title}
+                    </h2>
+                    <p className={`mt-0.5 text-xs font-semibold truncate ${game.theme.subtitleClass}`}>
+                      {game.subtitle}
+                    </p>
+                  </div>
                 </div>
-              );
-            })}
-          </div>
+
+                <p className="mt-3 text-xs sm:text-sm text-[#334155] leading-relaxed">
+                  {game.description}
+                </p>
+              </div>
+
+              <div className={`mt-4 pt-3 border-t ${game.theme.dividerClass} flex items-center justify-between gap-3`}>
+                <span className={`text-xs font-semibold truncate ${game.theme.noteClass}`}>
+                  {game.mechanicNote}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedGame(game.id)}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${game.theme.buttonClass}`}
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Chơi ngay</span>
+                </button>
+              </div>
+            </article>
+          ))}
         </div>
       </section>
     );
@@ -192,20 +397,20 @@ export function GameHub({ items, deckTitle }: GameHubProps) {
 
   return (
     <div className="space-y-3">
-      <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-gradient-to-r from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
         <button
           type="button"
           onClick={() => setSelectedGame(null)}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#0C4A6E] bg-[#E0F2FE] border border-[#7DD3FC] hover:bg-[#BAE6FD] rounded-xl transition-colors whitespace-nowrap shrink-0"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          Danh sách game
+          <ArrowLeft className="w-3.5 h-3.5 text-[#0284C7]" />
+          <span>Danh sách game</span>
         </button>
 
         <div
           role="tablist"
           aria-label="Chọn game đang chơi"
-          className="flex flex-wrap items-center gap-1 p-1 bg-[#F5EFE2] rounded-xl"
+          className="flex flex-wrap items-center gap-1 p-1 bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl"
         >
           {GAME_OPTIONS.map((game) => {
             const Icon = game.icon;
@@ -217,12 +422,14 @@ export function GameHub({ items, deckTitle }: GameHubProps) {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedGame(game.id)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap ${
-                  active ? game.tabActiveClass : 'text-slate-600 hover:text-slate-900'
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                  active
+                    ? game.theme.tabActiveClass
+                    : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/80'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
-                {game.title}
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{game.title}</span>
               </button>
             );
           })}

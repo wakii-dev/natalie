@@ -121,8 +121,8 @@ export function MultipleChoiceQuiz({
 
   if (items.length === 0) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
-        <p className="text-sm text-slate-600">Chưa có từ vựng trong bộ này.</p>
+      <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
+        <p className="text-sm text-[#5A6577]">Chưa có từ vựng trong bộ này.</p>
       </div>
     );
   }
@@ -132,28 +132,30 @@ export function MultipleChoiceQuiz({
     const accuracy = Math.round((score / items.length) * 100);
 
     return (
-      <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-10">
+      <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-6 sm:p-10">
         <div className="max-w-lg mx-auto text-center">
-          <p className="text-sm font-medium text-[#1769AA]">{deckTitle}</p>
-          <h1 className="mt-2 text-3xl font-bold text-slate-900">Hoàn thành trắc nghiệm</h1>
-          <p className="mt-2 text-slate-600">
+          <p className="text-sm font-semibold text-[#1769AA]">{deckTitle}</p>
+          <h1 className="mt-2 font-display text-3xl font-extrabold text-[#182945]">
+            Hoàn thành trắc nghiệm
+          </h1>
+          <p className="mt-2 text-[#5A6577]">
             Bạn đã trả lời xong toàn bộ câu hỏi trắc nghiệm.
           </p>
 
-          <div className="mt-8 grid grid-cols-3 gap-4 border-y border-slate-200 py-6">
+          <div className="mt-8 grid grid-cols-3 gap-4 border-y border-[#E6DEC8] py-6">
             <div>
-              <p className="text-xs font-medium text-slate-500">Điểm số</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
+              <p className="text-xs font-medium text-[#5A6577]">Điểm số</p>
+              <p className="mt-1 text-2xl font-bold text-[#182945] tabular-nums">
                 {score}/{items.length}
               </p>
             </div>
             <div>
-              <p className="text-xs font-medium text-slate-500">Độ chính xác</p>
+              <p className="text-xs font-medium text-[#5A6577]">Độ chính xác</p>
               <p className="mt-1 text-2xl font-bold text-[#1769AA] tabular-nums">{accuracy}%</p>
             </div>
             <div>
-              <p className="text-xs font-medium text-slate-500">Cần ôn lại</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
+              <p className="text-xs font-medium text-[#5A6577]">Cần ôn lại</p>
+              <p className="mt-1 text-2xl font-bold text-[#182945] tabular-nums">
                 {missedItems.length}
               </p>
             </div>
@@ -164,7 +166,7 @@ export function MultipleChoiceQuiz({
               <button
                 type="button"
                 onClick={() => onRetryMissed(missedItems)}
-                className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] rounded-lg hover:bg-[#12558B] transition-colors whitespace-nowrap shrink-0"
+                className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] rounded-xl hover:bg-[#12558B] transition-colors whitespace-nowrap shrink-0"
               >
                 Ôn lại {missedItems.length} từ chưa đúng
               </button>
@@ -172,7 +174,7 @@ export function MultipleChoiceQuiz({
             <button
               type="button"
               onClick={onRestart}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#182945] bg-[#F5EFE2] rounded-xl hover:bg-[#EDE4D2] transition-colors whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-4 h-4" />
               Làm lại toàn bộ
@@ -188,10 +190,10 @@ export function MultipleChoiceQuiz({
   const progressPercent = Math.round(((currentIndex + 1) / items.length) * 100);
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8">
+    <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-8">
       <div className="flex items-center justify-between gap-2.5 sm:gap-4">
-        <div className="text-xs sm:text-sm text-slate-500 flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-slate-700 tabular-nums">
+        <div className="text-xs sm:text-sm text-[#5A6577] flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-[#182945] tabular-nums">
             Câu {currentIndex + 1}/{items.length}
           </span>
           {currentItem?.pos && (
@@ -207,14 +209,14 @@ export function MultipleChoiceQuiz({
         <button
           type="button"
           onClick={() => currentItem && speakEnglish(currentItem.en)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors whitespace-nowrap shrink-0"
         >
           <Volume2 className="w-4 h-4 text-[#1769AA]" />
           Nghe phát âm
         </button>
       </div>
 
-      <div className="mt-3 w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+      <div className="mt-3 w-full h-1.5 bg-[#EDE4D2] rounded-full overflow-hidden">
         <div
           className="h-full bg-[#1769AA] transition-all duration-200"
           style={{ width: `${progressPercent}%` }}
@@ -226,15 +228,15 @@ export function MultipleChoiceQuiz({
           <img
             src={currentItem.image}
             alt={currentItem.vi}
-            className="w-28 h-28 sm:w-36 sm:h-36 object-contain rounded-xl border border-slate-200 bg-white p-1.5 mx-auto mb-3.5"
+            className="w-28 h-28 sm:w-36 sm:h-36 object-contain rounded-2xl border border-[#E6DEC8] bg-[#FBF8F1] p-1.5 mx-auto mb-3.5"
           />
         )}
-        <p className="text-xs font-medium text-slate-500">
+        <p className="text-xs font-medium text-[#5A6577]">
           {direction === 'vi-to-en'
             ? 'Chọn từ tiếng Anh tương ứng'
             : 'Chọn nghĩa tiếng Việt tương ứng'}
         </p>
-        <h1 className="mt-2 text-2xl sm:text-4xl font-bold text-slate-900 [text-wrap:balance]">
+        <h1 className="mt-2 font-display text-2xl sm:text-4xl font-extrabold text-[#182945] [text-wrap:balance]">
           {promptText}
         </h1>
       </div>
@@ -246,7 +248,7 @@ export function MultipleChoiceQuiz({
           const showResult = selectedId !== null;
 
           let cardClass =
-            'bg-white border-slate-200 text-slate-900 hover:border-[#1769AA] hover:bg-slate-50';
+            'bg-[#FFFDF8] border-[#E6DEC8] text-[#182945] hover:border-[#1769AA] hover:bg-[#F5EFE2]/60';
 
           if (showResult) {
             if (isCorrectOpt) {
@@ -254,7 +256,7 @@ export function MultipleChoiceQuiz({
             } else if (isChosen) {
               cardClass = 'bg-rose-50 border-rose-500 text-rose-950';
             } else {
-              cardClass = 'bg-slate-50 border-slate-200 text-slate-400';
+              cardClass = 'bg-[#FBF8F1] border-[#E6DEC8] text-[#8A94A6]';
             }
           }
 
@@ -267,7 +269,7 @@ export function MultipleChoiceQuiz({
               className={`flex items-center justify-between gap-3 px-3.5 sm:px-4 py-3.5 sm:py-4 border rounded-xl text-left transition-colors ${cardClass}`}
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-7 h-7 flex items-center justify-center text-xs font-mono font-semibold rounded-md bg-slate-100 text-slate-600 shrink-0 tabular-nums">
+                <span className="w-7 h-7 flex items-center justify-center text-xs font-mono font-semibold rounded-lg bg-[#F5EFE2] text-[#5A6577] shrink-0 tabular-nums">
                   {idx + 1}
                 </span>
                 <span className="font-semibold text-sm sm:text-base leading-snug break-words">
@@ -292,7 +294,7 @@ export function MultipleChoiceQuiz({
             ref={nextBtnRef}
             type="button"
             onClick={() => onIndexChange(currentIndex + 1)}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 sm:py-2.5 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 sm:py-2.5 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0"
           >
             Next
             <ArrowRight className="w-4 h-4" />
@@ -300,9 +302,9 @@ export function MultipleChoiceQuiz({
         </div>
       )}
 
-      <p className="hidden sm:block mt-6 text-center text-xs text-slate-400">
-        Nhấn phím <kbd className="font-mono px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">1</kbd>–
-        <kbd className="font-mono px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">4</kbd> để chọn nhanh
+      <p className="hidden sm:block mt-6 text-center text-xs text-[#7C8698]">
+        Nhấn phím <kbd className="font-mono px-1.5 py-0.5 bg-[#F5EFE2] text-[#182945] rounded">1</kbd>–
+        <kbd className="font-mono px-1.5 py-0.5 bg-[#F5EFE2] text-[#182945] rounded">4</kbd> để chọn nhanh
       </p>
     </section>
   );

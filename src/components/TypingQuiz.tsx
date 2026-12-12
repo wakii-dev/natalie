@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, HelpCircle, RotateCcw, SkipForward, Volume2, XCircle } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
+import { deriveTwoLetterPrefix } from '../utils/answerMatch';
 import { speakEnglish } from '../utils/speech';
 import { ExampleSentence } from './ExampleSentence';
 
@@ -90,11 +91,18 @@ export function TypingQuiz({
   const [answer, setAnswer] = useState('');
   const [hintLevel, setHintLevel] = useState(0);
   const [showMeaning, setShowMeaning] = useState(false);
+  const [showTwoLetterPrefix, setShowTwoLetterPrefix] = useState(
+    () => dictationMode || deckTitle.toLowerCase().includes('part 1')
+  );
   const [feedback, setFeedback] = useState<{
     status: 'correct' | 'wrong' | 'skipped';
     message: string;
     expected: string;
   } | null>(null);
+
+  useEffect(() => {
+    setShowTwoLetterPrefix(dictationMode || deckTitle.toLowerCase().includes('part 1'));
+  }, [dictationMode, deckTitle]);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const nextBtnRef = useRef<HTMLButtonElement>(null);
@@ -183,7 +191,15 @@ export function TypingQuiz({
       return;
     }
 
-    const correct = isMatch(answer, currentItem, effectiveDirection);
+    const prefixInfo =
+      showTwoLetterPrefix && effectiveDirection === 'vi-to-en'
+        ? deriveTwoLetterPrefix(currentItem.en)
+        : null;
+
+    const correct =
+      isMatch(answer, currentItem, effectiveDirection) ||
+      (prefixInfo !== null &&
+        isMatch(`${prefixInfo.prefix}${answer}`, currentItem, effectiveDirection));
 
     if (correct) {
       const alreadyAnswered = answeredIds[currentItem.id] !== undefined;
@@ -243,9 +259,9 @@ export function TypingQuiz({
 
   if (items.length === 0) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
-        <h2 className="text-xl font-semibold text-slate-900">Bộ từ vựng đang trống</h2>
-        <p className="mt-2 text-sm text-slate-600">
+      <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
+        <h2 className="font-display text-xl font-bold text-[#182945]">Bộ từ vựng đang trống</h2>
+        <p className="mt-2 text-sm text-[#5A6577]">
           Hãy chọn một bộ từ khác hoặc tạo bộ từ mới để bắt đầu luyện tập.
         </p>
       </div>
@@ -257,28 +273,30 @@ export function TypingQuiz({
     const accuracy = Math.round((score / items.length) * 100);
 
     return (
-      <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-10">
+      <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-6 sm:p-10">
         <div className="max-w-lg mx-auto text-center">
-          <p className="text-sm font-medium text-[#1769AA]">{deckTitle}</p>
-          <h1 className="mt-2 text-3xl font-bold text-slate-900">Hoàn thành lượt luyện tập</h1>
-          <p className="mt-2 text-slate-600">
+          <p className="text-sm font-semibold text-[#1769AA]">{deckTitle}</p>
+          <h1 className="mt-2 font-display text-3xl font-extrabold text-[#182945]">
+            Hoàn thành lượt luyện tập
+          </h1>
+          <p className="mt-2 text-[#5A6577]">
             Bạn đã hoàn thành toàn bộ danh sách từ vựng trong chế độ gõ từ.
           </p>
 
-          <div className="mt-8 grid grid-cols-3 gap-4 border-y border-slate-200 py-6">
+          <div className="mt-8 grid grid-cols-3 gap-4 border-y border-[#E6DEC8] py-6">
             <div>
-              <p className="text-xs font-medium text-slate-500">Điểm số</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
+              <p className="text-xs font-medium text-[#5A6577]">Điểm số</p>
+              <p className="mt-1 text-2xl font-bold text-[#182945] tabular-nums">
                 {score}/{items.length}
               </p>
             </div>
             <div>
-              <p className="text-xs font-medium text-slate-500">Độ chính xác</p>
+              <p className="text-xs font-medium text-[#5A6577]">Độ chính xác</p>
               <p className="mt-1 text-2xl font-bold text-[#1769AA] tabular-nums">{accuracy}%</p>
             </div>
             <div>
-              <p className="text-xs font-medium text-slate-500">Cần ôn lại</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
+              <p className="text-xs font-medium text-[#5A6577]">Cần ôn lại</p>
+              <p className="mt-1 text-2xl font-bold text-[#182945] tabular-nums">
                 {missedItems.length}
               </p>
             </div>
@@ -289,7 +307,7 @@ export function TypingQuiz({
               <button
                 type="button"
                 onClick={() => onRetryMissed(missedItems)}
-                className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] rounded-lg hover:bg-[#12558B] transition-colors whitespace-nowrap shrink-0"
+                className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] rounded-xl hover:bg-[#12558B] transition-colors whitespace-nowrap shrink-0"
               >
                 Ôn lại {missedItems.length} từ chưa đúng
               </button>
@@ -297,7 +315,7 @@ export function TypingQuiz({
             <button
               type="button"
               onClick={onRestart}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#182945] bg-[#F5EFE2] rounded-xl hover:bg-[#EDE4D2] transition-colors whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-4 h-4" />
               Làm lại toàn bộ
@@ -312,10 +330,10 @@ export function TypingQuiz({
   const progressPercent = Math.round(((currentIndex + 1) / items.length) * 100);
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8">
+    <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-8">
       <div className="flex items-center justify-between gap-2.5 sm:gap-4">
-        <div className="text-xs sm:text-sm text-slate-500 flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-slate-700 tabular-nums">
+        <div className="text-xs sm:text-sm text-[#5A6577] flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-[#182945] tabular-nums">
             Câu {currentIndex + 1}/{items.length}
           </span>
           {currentItem?.pos && (
@@ -334,24 +352,45 @@ export function TypingQuiz({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={(e) => {
-            if (e.detail > 0) {
-              if (isLocked) nextBtnRef.current?.focus();
-              else inputRef.current?.focus();
-            }
-            if (currentItem) speakEnglish(currentItem.en);
-          }}
-          title="Nghe phát âm tiếng Anh"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-        >
-          <Volume2 className="w-4 h-4 text-[#1769AA]" />
-          Nghe phát âm
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {effectiveDirection === 'vi-to-en' && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowTwoLetterPrefix((prev) => !prev);
+                window.setTimeout(() => inputRef.current?.focus(), 20);
+              }}
+              aria-pressed={showTwoLetterPrefix}
+              title="Hiện sẵn 2 chữ cái đầu như bài chính tả trên lớp"
+              className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
+                showTwoLetterPrefix
+                  ? 'bg-[#FDECF0] border-[#D44D68]/45 text-[#9F1D3B]'
+                  : 'bg-[#FFFDF8] border-[#E6DEC8] text-[#475569] hover:text-[#182945]'
+              }`}
+            >
+              Gợi ý 2 chữ đầu
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={(e) => {
+              if (e.detail > 0) {
+                if (isLocked) nextBtnRef.current?.focus();
+                else inputRef.current?.focus();
+              }
+              if (currentItem) speakEnglish(currentItem.en);
+            }}
+            title="Nghe phát âm tiếng Anh"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors whitespace-nowrap shrink-0"
+          >
+            <Volume2 className="w-4 h-4 text-[#1769AA]" />
+            Nghe phát âm
+          </button>
+        </div>
       </div>
 
-      <div className="mt-3 w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+      <div className="mt-3 w-full h-1.5 bg-[#EDE4D2] rounded-full overflow-hidden">
         <div
           className="h-full bg-[#1769AA] transition-all duration-200"
           style={{ width: `${progressPercent}%` }}
@@ -430,21 +469,21 @@ export function TypingQuiz({
               className="w-28 h-28 sm:w-36 sm:h-36 object-contain rounded-xl border border-slate-200 bg-white p-1.5 mx-auto mb-3.5"
             />
           )}
-          <p className="text-xs font-medium text-slate-500">
+          <p className="text-xs font-medium text-[#5A6577]">
             {direction === 'vi-to-en' ? 'Nghĩa tiếng Việt' : 'Từ / Cụm từ tiếng Anh'}
           </p>
-          <h1 className="mt-2 text-2xl sm:text-4xl font-bold text-slate-900 tracking-tight [text-wrap:balance]">
+          <h1 className="mt-2 font-display text-2xl sm:text-4xl font-extrabold text-[#182945] tracking-tight [text-wrap:balance]">
             {promptText}
           </h1>
           {direction === 'en-to-vi' && currentItem?.ipa && (
-            <p className="mt-2 text-sm font-mono text-slate-500">{currentItem.ipa}</p>
+            <p className="mt-2 text-sm font-mono text-[#5A6577]">{currentItem.ipa}</p>
           )}
         </div>
       )}
 
       {maskedHint && (
         <div className="mb-5 text-center">
-          <span className="text-xs text-slate-500 mr-2">Gợi ý:</span>
+          <span className="text-xs text-[#5A6577] mr-2">Gợi ý:</span>
           <span className="font-mono text-base font-semibold tracking-widest text-[#1769AA]">
             {maskedHint}
           </span>
@@ -461,31 +500,52 @@ export function TypingQuiz({
         <label htmlFor="typing-answer-input" className="sr-only">
           {effectiveDirection === 'vi-to-en' ? 'Gõ từ tiếng Anh' : 'Gõ nghĩa tiếng Việt'}
         </label>
-        <input
-          id="typing-answer-input"
-          ref={inputRef}
-          type="text"
-          value={answer}
-          disabled={isLocked}
-          onChange={(e) => setAnswer(e.target.value)}
-          placeholder={
-            dictationMode
-              ? 'Nghe và gõ từ tiếng Anh...'
-              : direction === 'vi-to-en'
-              ? 'Gõ từ tiếng Anh...'
-              : 'Gõ nghĩa tiếng Việt...'
-          }
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          className="w-full px-3.5 sm:px-4 py-3 sm:py-3.5 text-base sm:text-lg text-center font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-[#1769AA] focus:ring-2 focus:ring-[#1769AA]/20 outline-none transition-colors"
-        />
+        {showTwoLetterPrefix && effectiveDirection === 'vi-to-en' && currentItem ? (
+          <div className="flex items-center gap-2 bg-[#FBF8F1] border border-[#D8CEB4] rounded-xl px-3.5 py-2 focus-within:bg-[#FFFDF8] focus-within:border-[#1769AA] focus-within:ring-2 focus-within:ring-[#1769AA]/20 transition-colors">
+            <span className="px-2.5 py-1 rounded-lg bg-[#FDECF0] text-[#D44D68] font-mono text-base sm:text-lg font-bold select-none shrink-0">
+              {deriveTwoLetterPrefix(currentItem.en).prefix}
+            </span>
+            <input
+              id="typing-answer-input"
+              ref={inputRef}
+              type="text"
+              value={answer}
+              disabled={isLocked}
+              onChange={(e) => setAnswer(e.target.value)}
+              placeholder="Gõ phần chữ còn lại..."
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="flex-1 min-w-0 py-1.5 text-base sm:text-lg font-medium text-[#182945] bg-transparent outline-none"
+            />
+          </div>
+        ) : (
+          <input
+            id="typing-answer-input"
+            ref={inputRef}
+            type="text"
+            value={answer}
+            disabled={isLocked}
+            onChange={(e) => setAnswer(e.target.value)}
+            placeholder={
+              dictationMode
+                ? 'Nghe và gõ từ tiếng Anh...'
+                : direction === 'vi-to-en'
+                ? 'Gõ từ tiếng Anh...'
+                : 'Gõ nghĩa tiếng Việt...'
+            }
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="w-full px-3.5 sm:px-4 py-3 sm:py-3.5 text-base sm:text-lg text-center font-medium text-[#182945] bg-[#FBF8F1] border border-[#D8CEB4] rounded-xl focus:bg-[#FFFDF8] focus:border-[#1769AA] focus:ring-2 focus:ring-[#1769AA]/20 outline-none transition-colors"
+          />
+        )}
 
         <div className="mt-3.5 sm:mt-4 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-2 sm:gap-3">
           <button
             type="submit"
             disabled={isLocked}
-            className="col-span-2 sm:col-span-1 px-6 py-3 sm:py-2.5 text-sm font-semibold text-white bg-[#1769AA] rounded-lg hover:bg-[#12558B] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            className="col-span-2 sm:col-span-1 px-6 py-3 sm:py-2.5 text-sm font-semibold text-white bg-[#1769AA] rounded-xl hover:bg-[#12558B] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
           >
             Kiểm tra
           </button>
@@ -494,7 +554,7 @@ export function TypingQuiz({
             type="button"
             disabled={isLocked}
             onClick={handleHint}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-[#182945] bg-[#F5EFE2] rounded-xl hover:bg-[#EDE4D2] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
           >
             <HelpCircle className="w-4 h-4" />
             Gợi ý
@@ -504,7 +564,7 @@ export function TypingQuiz({
             type="button"
             disabled={isLocked}
             onClick={handleSkip}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-[#182945] bg-[#F5EFE2] rounded-xl hover:bg-[#EDE4D2] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
           >
             <SkipForward className="w-4 h-4" />
             Bỏ qua

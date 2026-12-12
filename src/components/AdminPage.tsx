@@ -6,6 +6,7 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  Images,
   Layers,
   LayoutGrid,
   Lock,
@@ -13,6 +14,7 @@ import {
   LogOut,
   Pencil,
   Plus,
+  Printer,
   ShieldCheck,
   Trash2,
   Users,
@@ -69,6 +71,7 @@ interface AdminPageProps {
   onOpenAssignment: (assignment: TeacherAssignment) => void;
   onOpenLesson: (lesson: ClassLesson) => void;
   onOpenWorksheet: (worksheet: ClassWorksheet) => void;
+  onOpenReview?: (tab?: 'full' | 'part1' | 'part2' | 'boards', classLevel?: 'A' | 'B') => void;
   onGoHome: () => void;
 }
 
@@ -186,6 +189,7 @@ export function AdminPage({
   onOpenAssignment,
   onOpenLesson,
   onOpenWorksheet,
+  onOpenReview,
   onGoHome,
 }: AdminPageProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
@@ -760,6 +764,30 @@ export function AdminPage({
               );
             })}
           </nav>
+
+          {onOpenReview && (
+            <div className="pt-3 border-t border-slate-200 space-y-1.5">
+              <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Học liệu Flyers Part 1–2
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenReview('full')}
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 rounded-lg transition-colors whitespace-nowrap text-left"
+              >
+                <Printer className="w-4 h-4 shrink-0 text-[#1769AA]" />
+                <span>Phiếu Part 1–2 &amp; In A4</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenReview('boards')}
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 rounded-lg transition-colors whitespace-nowrap text-left"
+              >
+                <Images className="w-4 h-4 shrink-0 text-emerald-700" />
+                <span>Ảnh bảng lớp (19)</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Teacher Account Footer */}
@@ -838,6 +866,26 @@ export function AdminPage({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            {onOpenReview && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenReview('full')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Phiếu Part 1–2 &amp; In A4</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenReview('boards')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Images className="w-3.5 h-3.5" />
+                  <span>Ảnh bảng lớp (19)</span>
+                </button>
+              </div>
+            )}
             <div className="text-right">
               <p className="text-xs font-semibold text-slate-900">
                 {user.displayName || 'Giáo viên'}
@@ -895,6 +943,7 @@ export function AdminPage({
                 void handleInspectSubmissions(asg);
               }}
               onEditAssignment={startEditAssignment}
+              onOpenReview={onOpenReview}
             />
           )}
 

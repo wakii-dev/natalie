@@ -62,8 +62,8 @@ export function FlashcardDeck({
 
   if (!currentItem) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
-        <p className="text-sm text-slate-600">Chưa có thẻ ghi nhớ nào.</p>
+      <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
+        <p className="text-sm text-[#5A6577]">Chưa có thẻ ghi nhớ nào.</p>
       </div>
     );
   }
@@ -81,10 +81,10 @@ export function FlashcardDeck({
   };
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8">
+    <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-8">
       <div className="flex items-center justify-between gap-2.5 sm:gap-4">
-        <div className="text-xs sm:text-sm text-slate-500 flex items-center gap-2">
-          <span className="font-semibold text-slate-700 tabular-nums">
+        <div className="text-xs sm:text-sm text-[#5A6577] flex items-center gap-2">
+          <span className="font-semibold text-[#182945] tabular-nums">
             Thẻ {safeIndex + 1}/{items.length}
           </span>
           {currentItem.pos && (
@@ -94,7 +94,7 @@ export function FlashcardDeck({
             </>
           )}
           <span aria-hidden="true">·</span>
-          <span className={isMastered ? 'text-emerald-700 font-medium' : 'text-slate-500'}>
+          <span className={isMastered ? 'text-[#158D64] font-semibold' : 'text-[#5A6577]'}>
             {isMastered ? 'Đã thuộc' : 'Đang học'}
           </span>
         </div>
@@ -102,7 +102,7 @@ export function FlashcardDeck({
         <button
           type="button"
           onClick={() => speakEnglish(currentItem.en)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors whitespace-nowrap shrink-0"
         >
           <Volume2 className="w-4 h-4 text-[#1769AA]" />
           Phát âm
@@ -119,13 +119,13 @@ export function FlashcardDeck({
             toggleFlip();
           }
         }}
-        className={`mt-4 sm:mt-6 min-h-[210px] sm:min-h-[260px] flex flex-col items-center justify-center p-5 sm:p-8 rounded-xl border transition-colors text-center select-none ${
+        className={`mt-4 sm:mt-6 min-h-[210px] sm:min-h-[260px] flex flex-col items-center justify-center p-5 sm:p-8 rounded-2xl border transition-colors text-center select-none ${
           flipped
-            ? 'bg-slate-50 border-[#1769AA]/40'
-            : 'bg-white border-slate-200 hover:border-slate-300'
+            ? 'bg-[#F5EFE2] border-[#1769AA]/40'
+            : 'bg-[#FBF8F1] border-[#E6DEC8] hover:border-[#C9BEA4]'
         }`}
       >
-        <p className="text-xs font-medium text-slate-500">
+        <p className="text-xs font-medium text-[#5A6577]">
           {flipped
             ? direction === 'vi-to-en'
               ? 'Tiếng Anh'
@@ -135,7 +135,7 @@ export function FlashcardDeck({
             : 'Tiếng Anh (nhấn để lật)'}
         </p>
 
-        <h2 className="mt-3 text-2xl sm:text-4xl font-bold text-slate-900 [text-wrap:balance]">
+        <h2 className="mt-3 font-display text-2xl sm:text-4xl font-extrabold text-[#182945] [text-wrap:balance]">
           {flipped ? backText : frontText}
         </h2>
 
@@ -143,7 +143,7 @@ export function FlashcardDeck({
           <img
             src={currentItem.image}
             alt={currentItem.vi}
-            className="mt-3.5 w-28 h-28 sm:w-36 sm:h-36 object-contain rounded-xl border border-slate-200 bg-white p-1.5"
+            className="mt-3.5 w-28 h-28 sm:w-36 sm:h-36 object-contain rounded-2xl border border-[#E6DEC8] bg-[#FFFDF8] p-1.5"
           />
         )}
 
@@ -155,11 +155,11 @@ export function FlashcardDeck({
           <ExampleSentence
             item={currentItem}
             centered
-            className="mt-4 max-w-md text-slate-600"
+            className="mt-4 max-w-md text-[#5A6577]"
           />
         )}
 
-        <div className="mt-5 sm:mt-6 inline-flex items-center gap-1.5 text-xs text-slate-400">
+        <div className="mt-5 sm:mt-6 inline-flex items-center gap-1.5 text-xs text-[#7C8698]">
           <RotateCw className="w-3.5 h-3.5" />
           <span className="sm:hidden">Nhấn vào thẻ để lật</span>
           <span className="hidden sm:inline">Nhấn thẻ hoặc phím Space để lật</span>
@@ -170,7 +170,7 @@ export function FlashcardDeck({
         <button
           type="button"
           onClick={() => onIndexChange((safeIndex - 1 + items.length) % items.length)}
-          className="order-3 sm:order-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          className="order-3 sm:order-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors whitespace-nowrap shrink-0"
         >
           <ChevronLeft className="w-4 h-4" />
           Thẻ trước
@@ -182,7 +182,7 @@ export function FlashcardDeck({
             onMarkMastery(currentItem.id, false);
             onIndexChange((safeIndex + 1) % items.length);
           }}
-          className="order-1 sm:order-2 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          className="order-1 sm:order-2 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors whitespace-nowrap shrink-0"
         >
           <X className="w-4 h-4" />
           Cần ôn lại
@@ -194,7 +194,7 @@ export function FlashcardDeck({
             onMarkMastery(currentItem.id, true);
             onIndexChange((safeIndex + 1) % items.length);
           }}
-          className="order-2 sm:order-3 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          className="order-2 sm:order-3 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition-colors whitespace-nowrap shrink-0"
         >
           <Check className="w-4 h-4" />
           Đã thuộc
@@ -203,7 +203,7 @@ export function FlashcardDeck({
         <button
           type="button"
           onClick={() => onIndexChange((safeIndex + 1) % items.length)}
-          className="order-4 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          className="order-4 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors whitespace-nowrap shrink-0"
         >
           Thẻ tiếp
           <ChevronRight className="w-4 h-4" />

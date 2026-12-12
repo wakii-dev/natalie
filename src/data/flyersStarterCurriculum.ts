@@ -8,7 +8,13 @@ import {
   VocabItem,
 } from './flyersDecks';
 import {
+  ClassLevel,
+  DICTATION_PACKS,
+  getPart2DataForClass,
+} from './flyersReviewData';
+import {
   AssignmentMode,
+  ClassLesson,
   Classroom,
   WorksheetQuestion,
   saveAssignmentToCloud,
@@ -414,4 +420,199 @@ export async function seedStarterCurriculumForClass(
     });
   }
 }
+
+export async function seedPart1ReviewAssignmentForClass(
+  teacherUser: User,
+  classroom: Classroom,
+  packId = 'dec6-both',
+  lessonId = ''
+): Promise<string> {
+  const pack = DICTATION_PACKS.find((p) => p.id === packId) || DICTATION_PACKS[0];
+  const safeId = `asg-part1-${pack.id}`.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 60);
+
+  const items: VocabItem[] = pack.items.map((item) => ({
+    id: `${pack.id}-${item.id}`,
+    vi: item.vi,
+    en: item.answer,
+    pos: item.boardTag,
+    exampleVi: item.note || `Gợi ý 2 chữ đầu: ${item.prefix}...`,
+  }));
+
+  const title = `Part 1: ${pack.title}`.slice(0, 120);
+  await saveAssignmentToCloud(teacherUser, {
+    id: safeId,
+    classId: classroom.id,
+    className: classroom.name,
+    lessonId,
+    title,
+    subtitle: `${pack.subtitle} (${items.length} từ · Nghe chính tả có gợi ý 2 chữ đầu)`.slice(
+      0,
+      300
+    ),
+    recommendedMode: 'dictation',
+    dueDate: 'Tuần này',
+    status: 'open',
+    items,
+  });
+
+  return title;
+}
+
+export async function seedPart2ReviewWorksheetForClass(
+  teacherUser: User,
+  classroom: Classroom,
+  classLevel: ClassLevel = 'B',
+  lessonId = ''
+): Promise<string> {
+  const part2 = getPart2DataForClass(classLevel);
+  const questions: WorksheetQuestion[] = [];
+
+  part2.verbs.slice(0, 4).forEach((v, idx) => {
+    questions.push({
+      id: `p2-v-${idx + 1}`,
+      type: 'fill',
+      prompt: `[A · Quá khứ V2] Chia động từ "${v.v1}" sang dạng quá khứ V2 (${v.vi}):`,
+      correctAnswer: v.v2,
+      hint: `Bắt đầu bằng "${v.v2.slice(0, 2)}..."`,
+      explanation: `${v.v1} -> ${v.v2} (${v.vi}) · ${v.boardSource}`,
+      points: 5,
+    });
+  });
+
+  part2.pairs.slice(0, 4).forEach((p, idx) => {
+    questions.push({
+      id: `p2-p-${idx + 1}`,
+      type: 'fill',
+      prompt: `[B · Cặp từ] ${p.left} ${p.relation} ____ (${p.relationLabel} · ${p.vi})`,
+      correctAnswer: p.answer,
+      hint: `2 chữ cái đầu: ${p.prefix}...`,
+      explanation: `${p.left} ${p.relation} ${p.answer} (${p.vi}) · ${p.boardSource}`,
+      points: 5,
+    });
+  });
+
+  part2.blanks
+    .filter((b) => !b.secondAnswer)
+    .slice(0, 4)
+    .forEach((b, idx) => {
+      questions.push({
+        id: `p2-b-${idx + 1}`,
+        type: 'fill',
+        prompt: `[C · Điền vào câu] ${b.before} ____ ${b.after} (${b.viHint})`,
+        correctAnswer: b.answer,
+        hint: `Gợi ý nghĩa: ${b.viHint}`,
+        explanation: `Đáp án đúng: ${b.answer} · ${b.boardSource}`,
+        points: 5,
+      });
+    });
+
+  part2.choices.slice(0, 5).forEach((c, idx) => {
+    questions.push({
+      id: `p2-c-${idx + 1}`,
+      type: 'mcq',
+      prompt: `[D · Trắc nghiệm] ${c.question}`,
+      options: c.options,
+      correctAnswer: c.answer,
+      explanation: c.explanation,
+      points: 10,
+    });
+  });
+
+  part2.translations.slice(0, 2).forEach((t, idx) => {
+    questions.push({
+      id: `p2-t-${idx + 1}`,
+      type: 'sentence',
+      prompt: `[E · Dịch sang tiếng Anh] ${t.vi}`,
+      correctAnswer: t.answer,
+      hint: t.starter ? `Gợi ý mở đầu: ${t.starter}` : undefined,
+      explanation: `Câu chuẩn: ${t.answer} · ${t.boardSource}`,
+      points: 10,
+    });
+  });
+
+  const scopeLabel = classLevel === 'A' ? 'Lớp A (Unit 1–2)' : 'Lớp B (Unit 1, 2 & 4)';
+  const title = `Kiểm tra Part 2 · ${scopeLabel} (5 dạng A–E)`;
+  const worksheetId = `ws-part2-class-${classLevel.toLowerCase()}`;
+
+  await saveClassWorksheetToCloud(teacherUser, {
+    id: worksheetId,
+    classId: classroom.id,
+    lessonId,
+    title,
+    instructions:
+      'Làm đủ 5 phần A (V2), B (Cặp từ 2 chữ đầu), C (Điền câu), D (Trắc nghiệm) và E (Dịch câu). Nộp bài để nhận chấm điểm tự động và nhận xét của cô.',
+    dueDate: 'Tuần này',
+    questions,
+    status: 'published',
+  });
+
+  return title;
+}
+
+export async function seedPart1FromLessonsForClass(
+  teacherUser: User,
+  classroom: Classroom,
+  lessons: ClassLesson[],
+  targetLessonId = 'all'
+): Promise<string> {
+  const sourceLessons =
+    targetLessonId === 'all'
+      ? lessons
+      : lessons.filter((l) => l.id === targetLessonId);
+
+  const seenWords = new Set<string>();
+  const combinedItems: VocabItem[] = [];
+
+  for (const les of sourceLessons) {
+    for (const item of les.vocabItems) {
+      const normalized = item.en.trim().toLowerCase();
+      if (!normalized || seenWords.has(normalized)) continue;
+      seenWords.add(normalized);
+      combinedItems.push({
+        id: item.id || `${les.id}-${combinedItems.length + 1}`,
+        en: item.en.trim(),
+        vi: item.vi.trim(),
+        pos: item.pos || (les.unitLabel ? les.unitLabel : undefined),
+        ipa: item.ipa,
+        example: item.example,
+        exampleVi: item.exampleVi,
+        image: item.image,
+      });
+    }
+  }
+
+  if (combinedItems.length === 0) {
+    throw new Error('Các Lesson đã chọn chưa có từ vựng nào.');
+  }
+
+  const singleLesson = targetLessonId !== 'all' ? sourceLessons[0] : undefined;
+  const safeSuffix = singleLesson
+    ? singleLesson.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 36)
+    : `all-${classroom.id.slice(0, 20)}`;
+  const assignmentId = `asg-part1-les-${safeSuffix}`.slice(0, 60);
+
+  const title = singleLesson
+    ? `Part 1 · Chính tả: ${singleLesson.unitLabel || singleLesson.title}`.slice(0, 120)
+    : `Part 1 · Tổng kiểm tra chính tả (${combinedItems.length} từ lớp ${classroom.name})`.slice(
+        0,
+        120
+      );
+
+  await saveAssignmentToCloud(teacherUser, {
+    id: assignmentId,
+    classId: classroom.id,
+    className: classroom.name,
+    lessonId: singleLesson ? singleLesson.id : '',
+    title,
+    subtitle: `Nghe phát âm và gõ từ gợi ý 2 chữ cái đầu từ giáo án của lớp (${combinedItems.slice(0, 300).length} từ).`,
+    recommendedMode: 'dictation',
+    dueDate: 'Tuần này',
+    status: 'open',
+    items: combinedItems.slice(0, 300),
+  });
+
+  return title;
+}
+
+
 

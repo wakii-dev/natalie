@@ -1,12 +1,12 @@
 {
-  "projectId": "possible-lens-5v85f",
-  "appId": "1:566474211581:web:5f05ab1bc85f22010bfe94",
-  "apiKey": "AIzaSyDrhLYLuFDLyTSbdJU3GF1JJxZqjwmOlYI",
-  "authDomain": "possible-lens-5v85f.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-natalie-feca82f0-d504-4bed-8aa7-41435c364232",
-  "storageBucket": "possible-lens-5v85f.firebasestorage.app",
-  "messagingSenderId": "566474211581",
+  "projectId": "evabox-1569230421342",
+  "appId": "1:151404195415:web:5872fb057d82ce6b407d12",
+  "apiKey": "AIzaSyCyB5AeYRHpipvmlmWPIGeikLKBSLHfUGI",
+  "authDomain": "evabox-1569230421342.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-natalie-d4ff926e-4c93-49af-8004-2ecc8b85c76f",
+  "storageBucket": "evabox-1569230421342.firebasestorage.app",
+  "messagingSenderId": "151404195415",
   "measurementId": "",
-  "oAuthClientId": "566474211581-u7bj66n039dhd4s8vcu465mingapgqqd.apps.googleusercontent.com",
+  "oAuthClientId": "151404195415-j6uhgf053qrrt893hhv2ss0hoq5jsn1g.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

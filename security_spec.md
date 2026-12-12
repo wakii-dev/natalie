@@ -1,9 +1,9 @@
 # Security Specification & Payload-First TDD
 
 ## 1. Data Invariants
-1. **Owner-Only PII Isolation**: `users/{userId}` contains `email` and `photoURL`. Only `request.auth.uid == userId` may `get`, `create`, or `update` that document; `list` on `/users` is strictly denied (`false`). Roster and submission records store only `studentName` and `nickname` (never email).
+1. **Owner-Only PII Isolation**: `users/{userId}` contains `email` and `photoURL`. Only `request.auth.uid == userId` may `get`, `create`, or `update` that document; `list` on `/users` is strictly denied (`false`). `/users/{userId}/companion/state` is strictly owner-only (`docId == 'state'`, bounded numeric/array fields, immutable `userId` and `createdAt`). Roster and submission records store only `studentName` and `nickname` (never email).
 2. **Verified Email Mandate**: All client writes (`create`, `update`) require `request.auth != null && request.auth.token.email_verified == true`.
-3. **Zero-Trust Teacher RBAC**: Teacher privilege is NEVER read from client claims or user-editable profile fields. `isTeacher()` requires verified email matching `minhnhu2610.NTMN@gmail.com` or existence of `/teachers/{request.auth.uid}`. Only `isTeacher()` can write `/teachers/*`, `/classes/{classId}`, `/classInvites/*`, `/classes/{classId}/lessons/*`, `/classes/{classId}/worksheets/*`, or `/assignments/*`.
+3. **Zero-Trust Teacher RBAC**: Teacher privilege is NEVER read from client claims or user-editable profile fields. `isTeacher()` requires verified email matching `toilahoi007@gmail.com` or `minhnhu2610.NTMN@gmail.com`, or existence of `/teachers/{request.auth.uid}`. Only `isTeacher()` can write `/teachers/*`, `/classes/{classId}`, `/classInvites/*`, `/classes/{classId}/lessons/*`, `/classes/{classId}/worksheets/*`, or `/assignments/*`.
 4. **Classroom Enrollment Gate (Master Gate)**:
    - `/classes/{classId}` cannot be listed by students, preventing scraping of `joinCode`.
    - Students can self-enroll in `/classMemberships/{classId}__{studentUid}` ONLY if the parent `/classes/{classId}` exists with `status == 'active'`, `studentId == request.auth.uid`, `status == 'active'`, and `incoming().joinCode` matches the parent classroom's `joinCode`.

@@ -168,8 +168,28 @@ export function buildAdminUrl(absolute = false): string {
   return `${window.location.origin}${relative}`;
 }
 
+export function buildReviewUrl(
+  tab: 'full' | 'part1' | 'part2' | 'boards' = 'full',
+  classLevel?: 'A' | 'B',
+  absolute = false
+): string {
+  const params = new URLSearchParams();
+  params.set('page', 'review');
+  if (tab && tab !== 'full') {
+    params.set('tab', tab);
+  }
+  if (classLevel) {
+    params.set('level', classLevel);
+  }
+  const relative = `${getBasePath()}?${params.toString()}`;
+  if (!absolute || typeof window === 'undefined') {
+    return relative;
+  }
+  return `${window.location.origin}${relative}`;
+}
+
 export interface AppRoute {
-  view: 'home' | 'study' | 'lesson' | 'worksheet' | 'admin';
+  view: 'home' | 'study' | 'lesson' | 'worksheet' | 'admin' | 'review';
   deckId: string | null;
   assignmentId: string | null;
   classId: string | null;
@@ -177,6 +197,8 @@ export interface AppRoute {
   worksheetId: string | null;
   joinCode: string | null;
   encodedData: string | null;
+  reviewTab?: 'full' | 'part1' | 'part2' | 'boards';
+  reviewLevel?: 'A' | 'B';
 }
 
 export function readAppRoute(): AppRoute {
@@ -206,6 +228,26 @@ export function readAppRoute(): AppRoute {
       worksheetId: null,
       joinCode: null,
       encodedData: null,
+    };
+  }
+
+  if (params.get('page') === 'review') {
+    const rawTab = params.get('tab');
+    const reviewTab =
+      rawTab === 'part1' || rawTab === 'part2' || rawTab === 'boards' ? rawTab : 'full';
+    const rawLevel = params.get('level');
+    const reviewLevel = rawLevel === 'A' || rawLevel === 'B' ? rawLevel : undefined;
+    return {
+      view: 'review',
+      deckId: null,
+      assignmentId: null,
+      classId: null,
+      lessonId: null,
+      worksheetId: null,
+      joinCode: null,
+      encodedData: null,
+      reviewTab,
+      reviewLevel,
     };
   }
 

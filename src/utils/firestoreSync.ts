@@ -339,7 +339,11 @@ export async function deleteCustomDeckFromCloud(uid: string, deckId: string): Pr
 export type UserRole = 'teacher' | 'student';
 export type AssignmentMode = 'typing' | 'dictation' | 'choice' | 'flashcards';
 
-export const PRIMARY_TEACHER_EMAIL = 'minhnhu2610.NTMN@gmail.com';
+export const PRIMARY_TEACHER_EMAIL = 'toilahoi007@gmail.com';
+export const BOOTSTRAP_TEACHER_EMAILS = [
+  'toilahoi007@gmail.com',
+  'minhnhu2610.NTMN@gmail.com',
+];
 
 export interface Classroom {
   id: string;
@@ -473,7 +477,8 @@ export interface TeacherMember {
 
 export async function resolveUserRole(user: User): Promise<UserRole> {
   if (!user.emailVerified) return 'student';
-  if ((user.email || '').toLowerCase() === PRIMARY_TEACHER_EMAIL.toLowerCase()) {
+  const normalizedEmail = (user.email || '').toLowerCase();
+  if (BOOTSTRAP_TEACHER_EMAILS.some((email) => email.toLowerCase() === normalizedEmail)) {
     return 'teacher';
   }
   const teacherPath = `teachers/${user.uid}`;
@@ -1761,3 +1766,177 @@ export async function removeTeacherMember(targetUid: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export type CompanionType = 'owl' | 'fox' | 'dragon';
+
+export interface CloudCompanionState {
+  companionType: CompanionType;
+  companionName: string;
+  xp: number;
+  streak: number;
+  bestStreak: number;
+  shields: number;
+  lastActiveDate: string;
+  readLessonIds: string[];
+  rewardedTaskIds: string[];
+  dailyTasksDone: number;
+}
+
+const VALID_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function sanitizeCompanionPayload(uid: string, state: CloudCompanionState) {
+  const validType: CompanionType =
+    state.companionType === 'fox' || state.companionType === 'dragon'
+      ? state.companionType
+      : 'owl';
+  const cleanName = clampString(state.companionName, 40) || 'Bubo';
+  const cleanXp = Math.max(0, Math.min(1000000, Math.floor(state.xp || 0)));
+  const cleanStreak = Math.max(0, Math.min(3650, Math.floor(state.streak || 0)));
+  const cleanBestStreak = Math.max(
+    cleanStreak,
+    Math.min(3650, Math.floor(state.bestStreak || 0))
+  );
+  const cleanShields = Math.max(0, Math.min(5, Math.floor(state.shields || 0)));
+  const cleanDate =
+    typeof state.lastActiveDate === 'string' && VALID_DATE_REGEX.test(state.lastActiveDate)
+      ? state.lastActiveDate
+      : '';
+  const cleanReadLessons = Array.from(new Set(state.readLessonIds || []))
+    .map((id) => clampString(id, 128))
+    .filter(Boolean)
+    .slice(0, 200);
+  const cleanRewardedTasks = Array.from(new Set(state.rewardedTaskIds || []))
+    .map((id) => clampString(id, 160))
+    .filter(Boolean)
+    .slice(0, 500);
+  const cleanDaily = Math.max(0, Math.min(100, Math.floor(state.dailyTasksDone || 0)));
+
+  return {
+    userId: uid,
+    companionType: validType,
+    companionName: cleanName,
+    xp: cleanXp,
+    streak: cleanStreak,
+    bestStreak: cleanBestStreak,
+    shields: cleanShields,
+    lastActiveDate: cleanDate,
+    readLessonIds: cleanReadLessons,
+    rewardedTaskIds: cleanRewardedTasks,
+    dailyTasksDone: cleanDaily,
+  };
+}
+
+export async function loadCompanionStateFromCloud(
+  uid: string
+): Promise<CloudCompanionState | null> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid || !isValidFirestoreId(uid)) {
+    return null;
+  }
+  const path = `users/${uid}/companion/state`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'companion', 'state'));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      companionType:
+        data.companionType === 'fox' || data.companionType === 'dragon'
+          ? data.companionType
+          : 'owl',
+      companionName:
+        typeof data.companionName === 'string' && data.companionName.trim()
+          ? data.companionName.trim().slice(0, 40)
+          : 'Bubo',
+      xp: typeof data.xp === 'number' ? data.xp : 0,
+      streak: typeof data.streak === 'number' ? data.streak : 0,
+      bestStreak: typeof data.bestStreak === 'number' ? data.bestStreak : 0,
+      shields: typeof data.shields === 'number' ? data.shields : 1,
+      lastActiveDate:
+        typeof data.lastActiveDate === 'string' && VALID_DATE_REGEX.test(data.lastActiveDate)
+          ? data.lastActiveDate
+          : '',
+      readLessonIds: Array.isArray(data.readLessonIds)
+        ? data.readLessonIds.filter((id): id is string => typeof id === 'string')
+        : [],
+      rewardedTaskIds: Array.isArray(data.rewardedTaskIds)
+        ? data.rewardedTaskIds.filter((id): id is string => typeof id === 'string')
+        : [],
+      dailyTasksDone: typeof data.dailyTasksDone === 'number' ? data.dailyTasksDone : 0,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function syncCompanionStateToCloud(
+  uid: string,
+  state: CloudCompanionState
+): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid || !auth.currentUser.emailVerified) {
+    return;
+  }
+  if (!isValidFirestoreId(uid)) return;
+
+  const path = `users/${uid}/companion/state`;
+  const ref = doc(db, 'users', uid, 'companion', 'state');
+  const payload = sanitizeCompanionPayload(uid, state);
+
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return;
+    }
+
+    await updateDoc(ref, {
+      companionType: payload.companionType,
+      companionName: payload.companionName,
+      xp: payload.xp,
+      streak: payload.streak,
+      bestStreak: payload.bestStreak,
+      shields: payload.shields,
+      lastActiveDate: payload.lastActiveDate,
+      readLessonIds: payload.readLessonIds,
+      rewardedTaskIds: payload.rewardedTaskIds,
+      dailyTasksDone: payload.dailyTasksDone,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadMyClassWorksheetSubmissions(
+  classId: string,
+  worksheetIds: string[],
+  studentUid: string
+): Promise<Record<string, WorksheetSubmission>> {
+  if (
+    !auth.currentUser ||
+    !isValidFirestoreId(classId) ||
+    !isValidFirestoreId(studentUid) ||
+    worksheetIds.length === 0
+  ) {
+    return {};
+  }
+
+  const boundedIds = worksheetIds.filter(isValidFirestoreId).slice(0, 24);
+  const results: Record<string, WorksheetSubmission> = {};
+  await Promise.all(
+    boundedIds.map(async (wsId) => {
+      try {
+        const sub = await loadMyWorksheetSubmission(classId, wsId, studentUid);
+        if (sub) {
+          results[wsId] = sub;
+        }
+      } catch {
+        // Ignore individual lookup errors for unpublished/inaccessible drafts
+      }
+    })
+  );
+  return results;
+}
+

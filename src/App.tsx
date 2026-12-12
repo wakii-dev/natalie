@@ -14,6 +14,7 @@ import { AdminPage } from './components/AdminPage';
 import { HomePage } from './components/HomePage';
 import { LessonViewer } from './components/LessonViewer';
 import { WorksheetRunner } from './components/WorksheetRunner';
+import { FlyersReviewStudio } from './components/FlyersReviewStudio';
 import { seedStarterCurriculumForClass } from './data/flyersStarterCurriculum';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
 import {
@@ -23,8 +24,11 @@ import {
   ClassMembership,
   ClassWorksheet,
   Classroom,
+  CloudCompanionState,
+  CompanionType,
   TeacherAssignment,
   UserRole,
+  WorksheetSubmission,
   deleteAssignmentFromCloud,
   deleteCustomDeckFromCloud,
   ensureUserProfile,
@@ -35,6 +39,8 @@ import {
   loadClassLessons,
   loadClassWorksheetById,
   loadClassWorksheets,
+  loadCompanionStateFromCloud,
+  loadMyClassWorksheetSubmissions,
   loadStudentMemberships,
   loadTeacherClasses,
   loadUserCloudData,
@@ -43,9 +49,16 @@ import {
   saveAssignmentToCloud,
   saveCustomDeckToCloud,
   syncAssignmentSubmissionToCloud,
+  syncCompanionStateToCloud,
   syncDeckProgressToCloud,
   syncUserPreferencesToCloud,
 } from './utils/firestoreSync';
+import {
+  DEFAULT_COMPANION_STATE,
+  applyStudyReward,
+  getLocalDateKey,
+  mergeCompanionStates,
+} from './utils/companion';
 import {
   AppRoute,
   buildAdminUrl,
@@ -53,6 +66,7 @@ import {
   buildDeckUrl,
   buildHomeUrl,
   buildLessonUrl,
+  buildReviewUrl,
   buildWorksheetUrl,
   decodeDeckPayload,
   readAppRoute,
@@ -64,6 +78,7 @@ const STORAGE_KEYS = {
   bestScores: 'flyers_best_scores_v1',
   settings: 'flyers_settings_v3',
   lastDeckId: 'flyers_last_deck_v1',
+  companion: 'flyers_companion_v1',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -125,8 +140,15 @@ export default function App() {
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [classLessons, setClassLessons] = useState<ClassLesson[]>([]);
   const [classWorksheets, setClassWorksheets] = useState<ClassWorksheet[]>([]);
+  const [worksheetSubmissions, setWorksheetSubmissions] = useState<
+    Record<string, WorksheetSubmission>
+  >({});
   const [classContentLoading, setClassContentLoading] = useState<boolean>(false);
   const [seedingClassCurriculum, setSeedingClassCurriculum] = useState<boolean>(false);
+
+  const [companion, setCompanion] = useState<CloudCompanionState>(() =>
+    readStorage<CloudCompanionState>(STORAGE_KEYS.companion, DEFAULT_COMPANION_STATE)
+  );
 
   const [assignments, setAssignments] = useState<TeacherAssignment[]>([]);
   const [linkedAssignment, setLinkedAssignment] = useState<TeacherAssignment | null>(null);
@@ -160,6 +182,7 @@ export default function App() {
     direction,
     autoSpeak,
     lastDeckId,
+    companion,
   });
   latestStateRef.current = {
     customDecks,
@@ -168,6 +191,7 @@ export default function App() {
     direction,
     autoSpeak,
     lastDeckId,
+    companion,
   };
 
   useEffect(() => {
@@ -195,6 +219,7 @@ export default function App() {
         setSelectedClassId('');
         setClassLessons([]);
         setClassWorksheets([]);
+        setWorksheetSubmissions({});
         setAssignments([]);
         setLinkedAssignment(null);
         setLinkedLesson(null);
@@ -259,11 +284,16 @@ export default function App() {
           );
         }
 
-        const [{ progressList, customDecks: cloudDecks }, cloudAssignments] = await Promise.all([
-          loadUserCloudData(nextUser.uid),
-          loadAssignmentsForRole(resolvedRole === 'teacher', scopedClassIds),
-        ]);
+        const [{ progressList, customDecks: cloudDecks }, cloudAssignments, cloudCompanion] =
+          await Promise.all([
+            loadUserCloudData(nextUser.uid),
+            loadAssignmentsForRole(resolvedRole === 'teacher', scopedClassIds),
+            loadCompanionStateFromCloud(nextUser.uid),
+          ]);
         setAssignments(cloudAssignments);
+
+        const mergedCompanion = mergeCompanionStates(snapshot.companion, cloudCompanion);
+        setCompanion(mergedCompanion);
 
         const mergedDecksMap = new Map<string, VocabDeck>();
         for (const d of cloudDecks) {
@@ -323,9 +353,16 @@ export default function App() {
           }
         }
 
+        const companionNeedsSync =
+          !cloudCompanion ||
+          JSON.stringify(mergedCompanion) !== JSON.stringify(cloudCompanion);
+
         await Promise.all([
           ...decksToUpload.map((deck) => saveCustomDeckToCloud(nextUser.uid, deck)),
           ...progressSyncPromises,
+          ...(companionNeedsSync
+            ? [syncCompanionStateToCloud(nextUser.uid, mergedCompanion)]
+            : []),
         ]);
       } catch (err) {
         console.error('Cloud sync failed:', err);
@@ -350,6 +387,7 @@ export default function App() {
     if (!canAccessSelectedClass || !selectedClassId) {
       setClassLessons([]);
       setClassWorksheets([]);
+      setWorksheetSubmissions({});
       setClassContentLoading(false);
       return;
     }
@@ -360,16 +398,30 @@ export default function App() {
       loadClassLessons(selectedClassId, role === 'teacher'),
       loadClassWorksheets(selectedClassId, role === 'teacher'),
     ])
-      .then(([lessons, worksheets]) => {
+      .then(async ([lessons, worksheets]) => {
         if (cancelled) return;
         setClassLessons(lessons);
         setClassWorksheets(worksheets);
+        if (user && user.emailVerified) {
+          const visibleIds = worksheets
+            .filter((ws) => role === 'teacher' || ws.status === 'published')
+            .map((ws) => ws.id);
+          const subs = await loadMyClassWorksheetSubmissions(
+            selectedClassId,
+            visibleIds,
+            user.uid
+          );
+          if (!cancelled) {
+            setWorksheetSubmissions(subs);
+          }
+        }
       })
       .catch((err) => {
         console.error(err);
         if (!cancelled) {
           setClassLessons([]);
           setClassWorksheets([]);
+          setWorksheetSubmissions({});
         }
       })
       .finally(() => {
@@ -379,7 +431,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [canAccessSelectedClass, selectedClassId, role]);
+  }, [canAccessSelectedClass, selectedClassId, role, user]);
 
   useEffect(() => {
     const code = route.joinCode;
@@ -656,6 +708,14 @@ export default function App() {
     }
   }, [lastDeckId]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.companion, JSON.stringify(companion));
+    } catch {
+      // ignore
+    }
+  }, [companion]);
+
   const resetSession = (customSubset: VocabItem[] | null = null) => {
     setSessionItems(customSubset);
     setShuffleSeed((prev) => prev + 1);
@@ -833,6 +893,101 @@ export default function App() {
     }
   };
 
+  const rewardCompanion = useCallback(
+    (options: {
+      xpAmount: number;
+      taskId?: string;
+      markLessonReadId?: string;
+      countAsDailyTask?: boolean;
+    }) => {
+      setCompanion((prev) => {
+        const { nextState } = applyStudyReward(prev, options);
+        if (user && user.emailVerified) {
+          void syncCompanionStateToCloud(user.uid, nextState).catch((err) =>
+            console.error(err)
+          );
+        }
+        return nextState;
+      });
+    },
+    [user]
+  );
+
+  const rewardVocabMastery = useCallback(
+    (deck: VocabDeck, newlyMasteredItemId: string | null, nextMastery: Record<string, boolean>) => {
+      const todayKey = getLocalDateKey();
+      const allMastered =
+        deck.items.length > 0 && deck.items.every((item) => nextMastery[item.id]);
+
+      setCompanion((prev) => {
+        let working = prev;
+        let changed = false;
+
+        if (newlyMasteredItemId) {
+          const resWord = applyStudyReward(working, {
+            xpAmount: 5,
+            taskId: `word-${newlyMasteredItemId}`,
+            countAsDailyTask: false,
+          });
+          working = resWord.nextState;
+          changed = true;
+        }
+
+        const deckDayTaskId = `deck-day-${deck.id}-${todayKey}`;
+        if (!working.rewardedTaskIds.includes(deckDayTaskId)) {
+          const resDeckDay = applyStudyReward(working, {
+            xpAmount: 10,
+            taskId: deckDayTaskId,
+            countAsDailyTask: true,
+          });
+          working = resDeckDay.nextState;
+          changed = true;
+        }
+
+        if (allMastered) {
+          const deckCompleteId = `deck-complete-${deck.id}`;
+          if (!working.rewardedTaskIds.includes(deckCompleteId)) {
+            const resComplete = applyStudyReward(working, {
+              xpAmount: 30,
+              taskId: deckCompleteId,
+              countAsDailyTask: true,
+            });
+            working = resComplete.nextState;
+            changed = true;
+          }
+        }
+
+        if (changed && user && user.emailVerified) {
+          void syncCompanionStateToCloud(user.uid, working).catch((err) =>
+            console.error(err)
+          );
+        }
+        return changed ? working : prev;
+      });
+    },
+    [user]
+  );
+
+  const handleUpdateCompanionProfile = useCallback(
+    (type: CompanionType, name: string) => {
+      const cleanName = name.trim().slice(0, 40) || 'Bubo';
+      setCompanion((prev) => {
+        const nextState: CloudCompanionState = {
+          ...prev,
+          companionType: type,
+          companionName: cleanName,
+        };
+        if (user && user.emailVerified) {
+          void syncCompanionStateToCloud(user.uid, nextState).catch((err) =>
+            console.error(err)
+          );
+        }
+        return nextState;
+      });
+    },
+    [user]
+  );
+
   const handleResult = (itemId: string, isCorrect: boolean) => {
     if (!activeDeck) return;
     setAnsweredIds((prev) => ({
@@ -841,6 +996,7 @@ export default function App() {
     }));
 
     if (isCorrect) {
+      const wasMastered = Boolean(masteryMap[itemId]);
       const nextScore = score + 1;
       setScore(nextScore);
       setStreak((prev) => prev + 1);
@@ -852,25 +1008,27 @@ export default function App() {
         setBestScores((prev) => ({ ...prev, [activeDeck.id]: nextScore }));
       }
       pushDeckProgressIfSignedIn(activeDeck, nextMastery, nextBest);
+      rewardVocabMastery(activeDeck, wasMastered ? null : itemId, nextMastery);
     } else {
       setStreak(0);
     }
   };
 
   const handleMarkMastery = (itemId: string, mastered: boolean) => {
+    const wasMastered = Boolean(masteryMap[itemId]);
     const nextMastery = { ...masteryMap, [itemId]: mastered };
     setMasteryMap(nextMastery);
     if (activeDeck) {
       pushDeckProgressIfSignedIn(activeDeck, nextMastery, bestScores[activeDeck.id] || 0);
+      if (mastered) {
+        rewardVocabMastery(activeDeck, wasMastered ? null : itemId, nextMastery);
+      }
     }
   };
 
   const handleToggleMastery = (itemId: string) => {
-    const nextMastery = { ...masteryMap, [itemId]: !masteryMap[itemId] };
-    setMasteryMap(nextMastery);
-    if (activeDeck) {
-      pushDeckProgressIfSignedIn(activeDeck, nextMastery, bestScores[activeDeck.id] || 0);
-    }
+    const nextValue = !masteryMap[itemId];
+    handleMarkMastery(itemId, nextValue);
   };
 
   const handleRefreshTeacherData = async (classesOverride?: Classroom[]) => {
@@ -1004,6 +1162,7 @@ export default function App() {
         onSelectClassId={setSelectedClassId}
         classLessons={classLessons}
         classWorksheets={classWorksheets}
+        worksheetSubmissions={worksheetSubmissions}
         classContentLoading={classContentLoading}
         seedingClassCurriculum={seedingClassCurriculum}
         onSeedClassCurriculum={handleSeedClassCurriculum}
@@ -1017,6 +1176,15 @@ export default function App() {
         masteryMap={masteryMap}
         bestScores={bestScores}
         lastDeckId={lastDeckId}
+        companion={companion}
+        onUpdateCompanionProfile={handleUpdateCompanionProfile}
+        onQuickWarmupPractice={() =>
+          rewardCompanion({
+            xpAmount: 10,
+            taskId: `warmup-${getLocalDateKey()}`,
+            countAsDailyTask: true,
+          })
+        }
         user={user}
         role={role}
         authReady={authReady}
@@ -1029,7 +1197,27 @@ export default function App() {
         onOpenAssignment={openAssignment}
         onOpenLesson={openLesson}
         onOpenWorksheet={openWorksheet}
+        onOpenReview={(tab = 'full', level) => navigateTo(buildReviewUrl(tab, level, false))}
         onOpenAdmin={() => navigateTo(buildAdminUrl(false))}
+      />
+    );
+  }
+
+  if (route.view === 'review') {
+    return (
+      <FlyersReviewStudio
+        initialTab={route.reviewTab || 'full'}
+        initialClassLevel={route.reviewLevel}
+        companion={companion}
+        defaultStudentName={user?.displayName || ''}
+        onAwardStudyXp={(xpAmount, taskId) =>
+          rewardCompanion({
+            xpAmount,
+            taskId,
+            countAsDailyTask: true,
+          })
+        }
+        onGoHome={() => navigateTo(buildHomeUrl(false))}
       />
     );
   }
@@ -1051,6 +1239,7 @@ export default function App() {
         onOpenAssignment={openAssignment}
         onOpenLesson={openLesson}
         onOpenWorksheet={openWorksheet}
+        onOpenReview={(tab = 'full', level) => navigateTo(buildReviewUrl(tab, level, false))}
         onGoHome={() => navigateTo(buildHomeUrl(false))}
       />
     );
@@ -1067,8 +1256,8 @@ export default function App() {
             onGoHome={() => navigateTo(returnHomeUrl)}
             homeLabel={returnHomeLabel}
           />
-          <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-            <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-600">
+        <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
+          <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center text-sm text-[#5A6577]">
               Đang tải nội dung bài học của lớp...
             </div>
           </main>
@@ -1087,11 +1276,11 @@ export default function App() {
             homeLabel={returnHomeLabel}
           />
           <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-            <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
-              <h1 className="text-xl font-bold text-slate-900">
+            <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
+              <h1 className="font-display text-xl font-bold text-[#182945]">
                 Đăng nhập Google để xem bài học
               </h1>
-              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              <p className="mt-2 text-sm text-[#5A6577] leading-relaxed">
                 Nội dung bài học được bảo mật riêng cho học sinh của lớp. Vui lòng đăng nhập tài khoản Google của bạn để tiếp tục.
               </p>
               <div className="mt-6 flex items-center justify-center gap-3">
@@ -1099,14 +1288,14 @@ export default function App() {
                   type="button"
                   onClick={handleSignIn}
                   disabled={authLoading}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-60"
+                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors disabled:opacity-60"
                 >
                   {authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}
                 </button>
                 <button
                   type="button"
                   onClick={() => navigateTo(returnHomeUrl)}
-                  className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                  className="px-4 py-2 text-sm font-medium text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors"
                 >
                   {returnButtonText}
                 </button>
@@ -1128,11 +1317,11 @@ export default function App() {
             homeLabel={returnHomeLabel}
           />
           <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-            <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
-              <h1 className="text-xl font-bold text-slate-900">
+            <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
+              <h1 className="font-display text-xl font-bold text-[#182945]">
                 Không thể mở bài học
               </h1>
-              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              <p className="mt-2 text-sm text-[#5A6577] leading-relaxed">
                 {routeContentError ||
                   'Bài học này không tồn tại hoặc tài khoản của bạn chưa thuộc lớp học này.'}
               </p>
@@ -1140,7 +1329,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => navigateTo(returnHomeUrl)}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
+                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
                 >
                   {returnButtonText}
                 </button>
@@ -1171,9 +1360,19 @@ export default function App() {
         linkedWorksheets={linkedWorksheets}
         linkedAssignments={linkedLessonAssignments}
         isTeacherPreview={isTeacherAccount}
+        isLessonCompleted={companion.readLessonIds.includes(linkedLesson.id)}
+        onMarkLessonCompleted={(lesson) =>
+          rewardCompanion({
+            xpAmount: 20,
+            taskId: `lesson-${lesson.id}`,
+            markLessonReadId: lesson.id,
+            countAsDailyTask: true,
+          })
+        }
         onPracticeVocab={(deck) => openDeck(deck, 'typing')}
         onOpenWorksheet={openWorksheet}
         onOpenAssignment={openAssignment}
+        onOpenReview={(tab = 'full', level) => navigateTo(buildReviewUrl(tab, level, false))}
         onGoHome={() => navigateTo(returnHomeUrl)}
       />
     );
@@ -1191,7 +1390,7 @@ export default function App() {
             homeLabel={returnHomeLabel}
           />
           <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-            <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-600">
+            <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center text-sm text-[#5A6577]">
               Đang tải phiếu bài tập Worksheet...
             </div>
           </main>
@@ -1210,11 +1409,11 @@ export default function App() {
             homeLabel={returnHomeLabel}
           />
           <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-            <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
-              <h1 className="text-xl font-bold text-slate-900">
+            <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
+              <h1 className="font-display text-xl font-bold text-[#182945]">
                 Đăng nhập Google để làm Worksheet
               </h1>
-              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              <p className="mt-2 text-sm text-[#5A6577] leading-relaxed">
                 Đây là Worksheet riêng của lớp học. Vui lòng đăng nhập tài khoản Google của bạn để làm bài và gửi kết quả về cô giáo.
               </p>
               <div className="mt-6 flex items-center justify-center gap-3">
@@ -1222,14 +1421,14 @@ export default function App() {
                   type="button"
                   onClick={handleSignIn}
                   disabled={authLoading}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-60"
+                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors disabled:opacity-60"
                 >
                   {authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}
                 </button>
                 <button
                   type="button"
                   onClick={() => navigateTo(returnHomeUrl)}
-                  className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                  className="px-4 py-2 text-sm font-medium text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors"
                 >
                   {returnButtonText}
                 </button>
@@ -1251,11 +1450,11 @@ export default function App() {
             homeLabel={returnHomeLabel}
           />
           <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-            <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
-              <h1 className="text-xl font-bold text-slate-900">
+            <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
+              <h1 className="font-display text-xl font-bold text-[#182945]">
                 Không thể mở Worksheet
               </h1>
-              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              <p className="mt-2 text-sm text-[#5A6577] leading-relaxed">
                 {routeContentError ||
                   'Worksheet này không tồn tại hoặc tài khoản của bạn chưa thuộc lớp học này.'}
               </p>
@@ -1263,7 +1462,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => navigateTo(returnHomeUrl)}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
+                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
                 >
                   {returnButtonText}
                 </button>
@@ -1280,6 +1479,43 @@ export default function App() {
         classNameLabel={getClassNameLabel(linkedWorksheet.classId)}
         user={user}
         isTeacherPreview={isTeacherAccount}
+        onWorksheetSubmitted={(ws, wsScore, maxScore) => {
+          setWorksheetSubmissions((prev) => ({
+            ...prev,
+            [ws.id]: {
+              worksheetId: ws.id,
+              classId: ws.classId,
+              studentId: user.uid,
+              studentName: user.displayName || user.email || 'Học sinh',
+              answers: prev[ws.id]?.answers || {},
+              score: wsScore,
+              maxScore,
+              status: 'submitted',
+              teacherFeedback: prev[ws.id]?.teacherFeedback || '',
+            },
+          }));
+          setCompanion((prev) => {
+            const baseReward = applyStudyReward(prev, {
+              xpAmount: 35,
+              taskId: `ws-${ws.id}`,
+              countAsDailyTask: true,
+            });
+            let nextState = baseReward.nextState;
+            if (maxScore > 0 && wsScore / maxScore >= 0.8) {
+              nextState = applyStudyReward(nextState, {
+                xpAmount: 15,
+                taskId: `ws-high-${ws.id}`,
+                countAsDailyTask: false,
+              }).nextState;
+            }
+            if (user.emailVerified) {
+              void syncCompanionStateToCloud(user.uid, nextState).catch((err) =>
+                console.error(err)
+              );
+            }
+            return nextState;
+          });
+        }}
         onGoHome={() => navigateTo(returnHomeUrl)}
       />
     );
@@ -1296,7 +1532,7 @@ export default function App() {
           homeLabel={returnHomeLabel}
         />
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-          <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-600">
+          <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center text-sm text-[#5A6577]">
             Đang tải bài tập cô giáo giao...
           </div>
         </main>
@@ -1315,11 +1551,11 @@ export default function App() {
           homeLabel={returnHomeLabel}
         />
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-          <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
-            <h1 className="text-xl font-bold text-slate-900">
+          <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
+            <h1 className="font-display text-xl font-bold text-[#182945]">
               Đăng nhập Google để làm bài tập
             </h1>
-            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+            <p className="mt-2 text-sm text-[#5A6577] leading-relaxed">
               Đây là bài tập cô giáo giao cho lớp. Vui lòng đăng nhập tài khoản Google của học sinh để mở bài và tự động gửi kết quả về cô giáo.
             </p>
             <div className="mt-6 flex items-center justify-center gap-3">
@@ -1327,14 +1563,14 @@ export default function App() {
                 type="button"
                 onClick={handleSignIn}
                 disabled={authLoading}
-                className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-60"
+                className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors disabled:opacity-60"
               >
                 {authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}
               </button>
               <button
                 type="button"
                 onClick={() => navigateTo(returnHomeUrl)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                className="px-4 py-2 text-sm font-medium text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors"
               >
                 {returnButtonText}
               </button>
@@ -1356,18 +1592,18 @@ export default function App() {
           homeLabel={returnHomeLabel}
         />
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-          <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
-            <h1 className="text-xl font-bold text-slate-900">
+          <div className="max-w-lg mx-auto bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
+            <h1 className="font-display text-xl font-bold text-[#182945]">
               Không tìm thấy bài học
             </h1>
-            <p className="mt-2 text-sm text-slate-600">
+            <p className="mt-2 text-sm text-[#5A6577]">
               Đường dẫn bài học này không tồn tại, đã bị đóng hoặc tài khoản của bạn chưa thuộc lớp học nhận bài tập này.
             </p>
             <div className="mt-6 flex items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => navigateTo(returnHomeUrl)}
-                className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
+                className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors"
               >
                 {returnButtonText}
               </button>
@@ -1390,14 +1626,14 @@ export default function App() {
 
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-3.5 sm:py-8">
         {activeAssignment && (
-          <div className="mb-4 bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="mb-4 bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#1769AA]">
                 {activeAssignment.classId !== 'all' ? `${activeAssignment.className} · ` : ''}
                 Bài tập giao bởi {activeAssignment.teacherName}
                 {activeAssignment.dueDate ? ` · Hạn: ${activeAssignment.dueDate}` : ''}
               </p>
-              <p className="text-xs text-slate-600 mt-0.5 truncate">
+              <p className="text-xs text-[#5A6577] mt-0.5 truncate">
                 {activeAssignment.status === 'open'
                   ? 'Kết quả của bạn đang được tự động lưu gửi về cô giáo.'
                   : 'Bài tập này đã được cô giáo đóng, bạn vẫn có thể tự ôn lại.'}
@@ -1405,12 +1641,12 @@ export default function App() {
             </div>
           </div>
         )}
-        <div className="lg:hidden mb-3 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+        <div className="lg:hidden mb-3 bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <p className="text-xs font-bold text-slate-900 truncate">{activeDeck.title}</p>
-            <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+            <p className="font-display text-xs font-bold text-[#182945] truncate">{activeDeck.title}</p>
+            <p className="text-[11px] text-[#5A6577] tabular-nums mt-0.5">
               Điểm <span className="font-semibold text-[#1769AA]">{score}</span> · Chuỗi{' '}
-              <span className="font-semibold text-slate-800">{streak}</span>
+              <span className="font-semibold text-[#182945]">{streak}</span>
             </p>
           </div>
 
@@ -1422,7 +1658,7 @@ export default function App() {
                 resetSession(sessionItems);
               }}
               title="Đổi chiều luyện tập"
-              className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+              className="px-2.5 py-1.5 text-[11px] font-semibold text-[#182945] bg-[#F5EFE2] hover:bg-[#EDE4D2] rounded-xl transition-colors whitespace-nowrap"
             >
               {direction === 'vi-to-en' ? 'Việt → Anh' : 'Anh → Việt'}
             </button>
@@ -1435,10 +1671,10 @@ export default function App() {
               title={shuffled ? 'Đang xáo trộn từ' : 'Xáo trộn thứ tự từ'}
               aria-label="Xáo trộn thứ tự từ"
               aria-pressed={shuffled}
-              className={`p-1.5 rounded-lg border transition-colors ${
+              className={`p-1.5 rounded-xl border transition-colors ${
                 shuffled
-                  ? 'bg-[#1769AA]/10 border-[#1769AA]/30 text-[#1769AA]'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  ? 'bg-[#E8F3FC] border-[#1769AA]/35 text-[#1769AA]'
+                  : 'bg-[#FFFDF8] border-[#E6DEC8] text-[#5A6577] hover:bg-[#F5EFE2]'
               }`}
             >
               <Shuffle className="w-4 h-4" />
@@ -1449,10 +1685,10 @@ export default function App() {
               title={autoSpeak ? 'Tự động đọc phát âm: Bật' : 'Tự động đọc phát âm: Tắt'}
               aria-label="Tự động đọc phát âm"
               aria-pressed={autoSpeak}
-              className={`p-1.5 rounded-lg border transition-colors ${
+              className={`p-1.5 rounded-xl border transition-colors ${
                 autoSpeak
-                  ? 'bg-[#1769AA]/10 border-[#1769AA]/30 text-[#1769AA]'
-                  : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                  ? 'bg-[#E8F3FC] border-[#1769AA]/35 text-[#1769AA]'
+                  : 'bg-[#FFFDF8] border-[#E6DEC8] text-[#5A6577] hover:bg-[#F5EFE2]'
               }`}
             >
               {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
@@ -1548,6 +1784,7 @@ export default function App() {
               bestScore={bestScores[activeDeck.id] || 0}
               answeredIds={answeredIds}
               masteryMap={masteryMap}
+              companion={companion}
               onDirectionChange={(dir) => {
                 setDirection(dir);
                 resetSession(sessionItems);
@@ -1584,8 +1821,8 @@ export default function App() {
         </div>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <footer className="border-t border-[#E6DEC8] bg-[#FFFDF8]">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5A6577]">
           <span>Luyện từ vựng Cambridge A2 Flyers</span>
           {(!user || role === 'teacher') && (
             <a
@@ -1594,7 +1831,7 @@ export default function App() {
                 e.preventDefault();
                 navigateTo(buildAdminUrl(false));
               }}
-              className="text-slate-500 hover:text-[#1769AA] transition-colors"
+              className="text-[#5A6577] hover:text-[#1769AA] transition-colors"
             >
               {role === 'teacher' ? 'Góc Cô giáo (Quản lý lớp & bài tập)' : 'Đăng nhập Cô giáo'}
             </a>

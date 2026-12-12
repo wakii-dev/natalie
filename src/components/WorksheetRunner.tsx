@@ -9,6 +9,7 @@ import {
   submitWorksheetToCloud,
 } from '../utils/firestoreSync';
 import { ArtisticImageFrame } from './ArtisticImageFrame';
+import { BrandLogo } from './BrandLogo';
 import worksheetQuestImg from '../assets/images/worksheet_quest_art_1797048598652.jpg';
 
 interface WorksheetRunnerProps {
@@ -16,6 +17,7 @@ interface WorksheetRunnerProps {
   classNameLabel: string;
   user: User;
   isTeacherPreview?: boolean;
+  onWorksheetSubmitted?: (worksheet: ClassWorksheet, score: number, maxScore: number) => void;
   onGoHome: () => void;
 }
 
@@ -42,6 +44,7 @@ export function WorksheetRunner({
   classNameLabel,
   user,
   isTeacherPreview = false,
+  onWorksheetSubmitted,
   onGoHome,
 }: WorksheetRunnerProps) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -141,6 +144,7 @@ export function WorksheetRunner({
       );
       setSubmission(saved);
       setEditingAgain(false);
+      onWorksheetSubmitted?.(worksheet, saved.score, saved.maxScore);
       setSubmitMessage(
         `Đã nộp Worksheet thành công! Điểm tự động: ${saved.score}/${saved.maxScore}.`
       );
@@ -164,9 +168,9 @@ export function WorksheetRunner({
           <button
             type="button"
             onClick={onGoHome}
-            className="font-display text-lg font-extrabold tracking-tight text-[#1769AA] whitespace-nowrap shrink-0 text-left"
+            className="whitespace-nowrap shrink-0 text-left"
           >
-            Prepare 3_Online Dictation
+            <BrandLogo size="sm" />
           </button>
 
           <div className="hidden md:flex items-center gap-4 text-xs sm:text-sm text-[#475569] tabular-nums">
@@ -330,6 +334,50 @@ export function WorksheetRunner({
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
+              {worksheet.questions.length > 1 && (
+                <div
+                  aria-label="Điều hướng nhanh các câu hỏi"
+                  className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 space-y-2.5 shadow-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#182945]">
+                      Danh sách câu hỏi ({answeredCount}/{worksheet.questions.length} đã điền)
+                    </span>
+                    <span className="text-[#64748B]">
+                      Bấm số câu để nhảy nhanh · Không bỏ sót câu
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {worksheet.questions.map((q, idx) => {
+                      const val = (answers[q.id] || '').trim();
+                      const isCorrectQ = showGradedResult ? isQuestionCorrect(q, val) : false;
+                      return (
+                        <button
+                          key={`nav-${q.id}`}
+                          type="button"
+                          onClick={() =>
+                            document
+                              .getElementById(`ws-question-${idx}`)
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                          }
+                          className={`min-w-[34px] h-8 px-2 rounded-lg font-mono text-xs font-bold tabular-nums border transition-colors ${
+                            showGradedResult
+                              ? isCorrectQ
+                                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                                : 'bg-rose-50 border-rose-300 text-rose-800'
+                              : val
+                              ? 'bg-[#E8F3FC] border-[#1769AA] text-[#1769AA]'
+                              : 'bg-[#FBF8F1] border-[#E6DEC8] text-[#64748B] hover:border-[#1769AA]/50'
+                          }`}
+                        >
+                          {idx + 1}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {worksheet.questions.map((q, idx) => {
                 const currentVal = answers[q.id] || '';
                 const correct = showGradedResult ? isQuestionCorrect(q, currentVal) : false;
@@ -337,6 +385,7 @@ export function WorksheetRunner({
                 return (
                   <article
                     key={q.id}
+                    id={`ws-question-${idx}`}
                     className={`bg-[#FFFDF8] border rounded-2xl p-5 sm:p-6 space-y-3 shadow-xs ${
                       showGradedResult
                         ? correct

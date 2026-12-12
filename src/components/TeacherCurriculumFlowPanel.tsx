@@ -10,21 +10,34 @@ import {
   Layers,
   Pencil,
   Plus,
+  Printer,
   Sparkles,
   Users,
 } from 'lucide-react';
-import { seedStarterCurriculumForClass } from '../data/flyersStarterCurriculum';
+import { ClassLevel, DICTATION_PACKS } from '../data/flyersReviewData';
+import {
+  seedPart1FromLessonsForClass,
+  seedPart1ReviewAssignmentForClass,
+  seedPart2ReviewWorksheetForClass,
+  seedStarterCurriculumForClass,
+} from '../data/flyersStarterCurriculum';
 import { buildAssignmentUrl, buildJoinClassUrl, buildLessonUrl } from '../utils/deckCodec';
 import {
+  AssignmentSubmission,
   ClassLesson,
   ClassMembership,
   ClassWorksheet,
   Classroom,
   TeacherAssignment,
+  WorksheetSubmission,
+  loadAssignmentSubmissions,
   loadClassLessons,
   loadClassMemberships,
   loadClassWorksheets,
+  loadWorksheetSubmissions,
+  saveAssignmentToCloud,
   saveClassLessonToCloud,
+  saveClassWorksheetToCloud,
 } from '../utils/firestoreSync';
 
 interface TeacherCurriculumFlowPanelProps {
@@ -45,6 +58,7 @@ interface TeacherCurriculumFlowPanelProps {
   onCreateAssignmentForLesson: (lesson?: ClassLesson) => void;
   onInspectAssignment: (assignment: TeacherAssignment) => void;
   onEditAssignment: (assignment: TeacherAssignment) => void;
+  onOpenReview?: (tab?: 'full' | 'part1' | 'part2' | 'boards', classLevel?: 'A' | 'B') => void;
 }
 
 const TEACHING_STAGES = [
@@ -93,17 +107,28 @@ export function TeacherCurriculumFlowPanel({
   onCreateAssignmentForLesson,
   onInspectAssignment,
   onEditAssignment,
+  onOpenReview,
 }: TeacherCurriculumFlowPanelProps) {
   const activeClass = classes.find((c) => c.id === selectedClassId) || classes[0] || null;
   const [lessons, setLessons] = useState<ClassLesson[]>([]);
   const [worksheets, setWorksheets] = useState<ClassWorksheet[]>([]);
   const [memberships, setMemberships] = useState<ClassMembership[]>([]);
+  const [worksheetSubsMap, setWorksheetSubsMap] = useState<Record<string, WorksheetSubmission[]>>({});
+  const [assignmentSubsMap, setAssignmentSubsMap] = useState<Record<string, AssignmentSubmission[]>>({});
+  const [selectedPart1Source, setSelectedPart1Source] = useState<string>('lesson:all');
+  const [selectedPart2Level, setSelectedPart2Level] = useState<ClassLevel>('B');
   const [loading, setLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [deployingExam, setDeployingExam] = useState<'part1' | 'part2' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const loadFlowData = async (classId: string) => {
+  const classAssignments = useMemo(() => {
+    if (!activeClass) return [];
+    return assignments.filter((a) => a.classId === activeClass.id);
+  }, [assignments, activeClass]);
+
+  const loadFlowData = async (classId: string, currentAssignments: TeacherAssignment[]) => {
     setLoading(true);
     try {
       const [les, ws, members] = await Promise.all([
@@ -114,11 +139,37 @@ export function TeacherCurriculumFlowPanel({
       setLessons(les);
       setWorksheets(ws);
       setMemberships(members);
+
+      const wsEntries = await Promise.all(
+        ws.slice(0, 20).map(async (item) => {
+          try {
+            const subs = await loadWorksheetSubmissions(classId, item.id);
+            return [item.id, subs] as const;
+          } catch {
+            return [item.id, [] as WorksheetSubmission[]] as const;
+          }
+        })
+      );
+      setWorksheetSubsMap(Object.fromEntries(wsEntries));
+
+      const asgEntries = await Promise.all(
+        currentAssignments.slice(0, 20).map(async (item) => {
+          try {
+            const subs = await loadAssignmentSubmissions(item.id, classId);
+            return [item.id, subs] as const;
+          } catch {
+            return [item.id, [] as AssignmentSubmission[]] as const;
+          }
+        })
+      );
+      setAssignmentSubsMap(Object.fromEntries(asgEntries));
     } catch (err) {
       console.error(err);
       setLessons([]);
       setWorksheets([]);
       setMemberships([]);
+      setWorksheetSubsMap({});
+      setAssignmentSubsMap({});
     } finally {
       setLoading(false);
     }
@@ -127,28 +178,121 @@ export function TeacherCurriculumFlowPanel({
   useEffect(() => {
     setNotice(null);
     if (activeClass) {
-      void loadFlowData(activeClass.id);
+      const scopedAssignments = assignments.filter((a) => a.classId === activeClass.id);
+      void loadFlowData(activeClass.id, scopedAssignments);
     } else {
       setLessons([]);
       setWorksheets([]);
       setMemberships([]);
+      setWorksheetSubsMap({});
+      setAssignmentSubsMap({});
     }
-  }, [activeClass?.id, refreshSignal]);
+  }, [activeClass?.id, assignments.length, refreshSignal]);
 
-  const classAssignments = useMemo(() => {
-    if (!activeClass) return [];
-    return assignments.filter((a) => a.classId === activeClass.id);
-  }, [assignments, activeClass]);
-
-  const activeStudentsCount = useMemo(
-    () => memberships.filter((m) => m.status === 'active').length,
+  const activeStudents = useMemo(
+    () => memberships.filter((m) => m.status === 'active'),
     [memberships]
   );
+
+  const activeStudentsCount = activeStudents.length;
 
   const publishedLessonsCount = useMemo(
     () => lessons.filter((l) => l.status === 'published').length,
     [lessons]
   );
+
+  const publishedWorksheets = useMemo(
+    () => worksheets.filter((w) => w.status === 'published'),
+    [worksheets]
+  );
+
+  const openAssignments = useMemo(
+    () => classAssignments.filter((a) => a.status === 'open'),
+    [classAssignments]
+  );
+
+  const pendingReviewCount = useMemo(() => {
+    let count = 0;
+    for (const subs of Object.values(worksheetSubsMap)) {
+      for (const s of subs) {
+        if (s.status === 'submitted') count += 1;
+      }
+    }
+    return count;
+  }, [worksheetSubsMap]);
+
+  const studentControlRows = useMemo(() => {
+    return activeStudents.map((member) => {
+      let wsSubmitted = 0;
+      let wsPendingGrade = 0;
+      let earnedPts = 0;
+      let maxPts = 0;
+      let latestPendingWs: ClassWorksheet | null = null;
+
+      for (const ws of publishedWorksheets) {
+        const subs = worksheetSubsMap[ws.id] || [];
+        const mine = subs.find((s) => s.studentId === member.studentId);
+        if (mine) {
+          wsSubmitted += 1;
+          earnedPts += mine.score;
+          maxPts += mine.maxScore;
+          if (mine.status === 'submitted') {
+            wsPendingGrade += 1;
+            if (!latestPendingWs) latestPendingWs = ws;
+          }
+        }
+      }
+
+      let asgDone = 0;
+      for (const asg of openAssignments) {
+        const subs = assignmentSubsMap[asg.id] || [];
+        const mine = subs.find((s) => s.studentId === member.studentId);
+        if (mine?.completed) {
+          asgDone += 1;
+        }
+      }
+
+      const missingCount =
+        Math.max(0, publishedWorksheets.length - wsSubmitted) +
+        Math.max(0, openAssignments.length - asgDone);
+
+      return {
+        member,
+        wsSubmitted,
+        wsTotal: publishedWorksheets.length,
+        wsPendingGrade,
+        latestPendingWs,
+        wsScorePct: maxPts > 0 ? Math.round((earnedPts / maxPts) * 100) : null,
+        asgDone,
+        asgTotal: openAssignments.length,
+        missingCount,
+      };
+    });
+  }, [activeStudents, publishedWorksheets, openAssignments, worksheetSubsMap, assignmentSubsMap]);
+
+  const lessonsWithVocab = useMemo(
+    () => lessons.filter((l) => l.vocabItems.length > 0),
+    [lessons]
+  );
+
+  const uniqueLessonVocabCount = useMemo(() => {
+    const words = new Set<string>();
+    for (const les of lessonsWithVocab) {
+      for (const item of les.vocabItems) {
+        const w = item.en.trim().toLowerCase();
+        if (w) words.add(w);
+      }
+    }
+    return words.size;
+  }, [lessonsWithVocab]);
+
+  useEffect(() => {
+    if (lessonsWithVocab.length > 0) {
+      setSelectedPart1Source('lesson:all');
+    } else {
+      setSelectedPart1Source('custom');
+    }
+  }, [activeClass?.id, lessonsWithVocab.length]);
 
   const lessonIdsSet = useMemo(() => new Set(lessons.map((l) => l.id)), [lessons]);
 
@@ -183,7 +327,7 @@ export function TeacherCurriculumFlowPanel({
     setNotice(null);
     try {
       await seedStarterCurriculumForClass(user, activeClass);
-      await loadFlowData(activeClass.id);
+      await loadFlowData(activeClass.id, classAssignments);
       await onRefreshTeacherData();
       setNotice(
         `Đã khởi tạo trọn bộ giáo trình Prepare 3 (4 Lesson, 4 Worksheet và 2 Bài tập từ vựng) cho lớp ${activeClass.name}.`
@@ -193,6 +337,66 @@ export function TeacherCurriculumFlowPanel({
       setNotice('Không thể nạp giáo trình mẫu lúc này. Vui lòng thử lại.');
     } finally {
       setSeeding(false);
+    }
+  };
+
+  const handleDeployPart1Exam = async () => {
+    if (!activeClass) return;
+    if (selectedPart1Source === 'custom') {
+      onCreateAssignmentForLesson();
+      return;
+    }
+    setDeployingExam('part1');
+    setNotice(null);
+    try {
+      let title = '';
+      if (selectedPart1Source.startsWith('lesson:')) {
+        const lessonTarget = selectedPart1Source.slice('lesson:'.length);
+        title = await seedPart1FromLessonsForClass(
+          user,
+          activeClass,
+          lessonsWithVocab,
+          lessonTarget
+        );
+      } else {
+        const packId = selectedPart1Source.startsWith('preset:')
+          ? selectedPart1Source.slice('preset:'.length)
+          : selectedPart1Source;
+        title = await seedPart1ReviewAssignmentForClass(user, activeClass, packId);
+      }
+      await onRefreshTeacherData();
+      await loadFlowData(activeClass.id, classAssignments);
+      setNotice(`Đã giao "${title}" (nghe chính tả gợi ý 2 chữ đầu) vào lớp ${activeClass.name}.`);
+    } catch (err) {
+      console.error(err);
+      setNotice(
+        err instanceof Error
+          ? err.message
+          : 'Không thể giao bài kiểm tra Part 1 lúc này. Vui lòng thử lại.'
+      );
+    } finally {
+      setDeployingExam(null);
+    }
+  };
+
+  const handleDeployPart2Exam = async () => {
+    if (!activeClass) return;
+    setDeployingExam('part2');
+    setNotice(null);
+    try {
+      const title = await seedPart2ReviewWorksheetForClass(
+        user,
+        activeClass,
+        selectedPart2Level
+      );
+      await loadFlowData(activeClass.id, classAssignments);
+      await onRefreshTeacherData();
+      setNotice(`Đã tạo và giao phiếu "${title}" vào lộ trình lớp ${activeClass.name}.`);
+    } catch (err) {
+      console.error(err);
+      setNotice('Không thể giao phiếu kiểm tra Part 2 lúc này. Vui lòng thử lại.');
+    } finally {
+      setDeployingExam(null);
     }
   };
 
@@ -209,7 +413,47 @@ export function TeacherCurriculumFlowPanel({
         vocabItems: lesson.vocabItems,
         status: lesson.status === 'published' ? 'draft' : 'published',
       });
-      await loadFlowData(activeClass.id);
+      await loadFlowData(activeClass.id, classAssignments);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleToggleWorksheetPublish = async (ws: ClassWorksheet) => {
+    if (!activeClass) return;
+    try {
+      await saveClassWorksheetToCloud(user, {
+        id: ws.id,
+        classId: activeClass.id,
+        lessonId: ws.lessonId,
+        title: ws.title,
+        instructions: ws.instructions,
+        dueDate: ws.dueDate,
+        questions: ws.questions,
+        status: ws.status === 'published' ? 'draft' : 'published',
+      });
+      await loadFlowData(activeClass.id, classAssignments);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleToggleAssignmentOpen = async (asg: TeacherAssignment) => {
+    if (!activeClass) return;
+    try {
+      await saveAssignmentToCloud(user, {
+        id: asg.id,
+        classId: asg.classId,
+        className: asg.className || activeClass.name,
+        lessonId: asg.lessonId,
+        title: asg.title,
+        subtitle: asg.subtitle,
+        recommendedMode: asg.recommendedMode,
+        dueDate: asg.dueDate,
+        status: asg.status === 'open' ? 'closed' : 'open',
+        items: asg.items,
+      });
+      await onRefreshTeacherData();
     } catch (err) {
       console.error(err);
     }
@@ -338,24 +582,225 @@ export function TeacherCurriculumFlowPanel({
             </p>
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3">
-            <p className="text-xs font-medium text-slate-500">Phiếu Worksheet</p>
+            <p className="text-xs font-medium text-slate-500">Bài tập &amp; Worksheet</p>
             <p className="mt-1 text-xl font-bold text-slate-900 tabular-nums">
-              {worksheets.length}
+              {worksheets.length + classAssignments.length}
               <span className="text-xs font-normal text-slate-500 ml-1">
-                phiếu bài tập
+                ({publishedWorksheets.length} phiếu · {openAssignments.length} từ vựng)
               </span>
             </p>
           </div>
-          <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3">
-            <p className="text-xs font-medium text-slate-500">Bài tập Từ vựng</p>
-            <p className="mt-1 text-xl font-bold text-slate-900 tabular-nums">
-              {classAssignments.length}
+          <div
+            className={`border rounded-lg px-4 py-3 ${
+              pendingReviewCount > 0
+                ? 'bg-amber-50 border-amber-200'
+                : 'bg-slate-50 border-slate-200'
+            }`}
+          >
+            <p className="text-xs font-medium text-slate-500">Bài nộp chờ cô chấm</p>
+            <p
+              className={`mt-1 text-xl font-bold tabular-nums ${
+                pendingReviewCount > 0 ? 'text-amber-800' : 'text-slate-900'
+              }`}
+            >
+              {pendingReviewCount}
               <span className="text-xs font-normal text-slate-500 ml-1">
-                bài giao lớp
+                {pendingReviewCount > 0 ? 'bài mới nộp' : 'đã chấm hết'}
               </span>
             </p>
           </div>
         </div>
+      </section>
+
+      {/* Quick Exam Deployment — Only shown once the class actually has Lessons */}
+      {lessons.length > 0 && (
+        <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                Tạo Kiểm tra Part 1 &amp; Part 2 cho lớp {activeClass.name}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Lấy chính từ vựng từ các Lesson đã soạn của lớp để tạo bài kiểm tra Part 1 (2 chữ đầu), hoặc dùng bộ mẫu tham khảo.
+              </p>
+            </div>
+            {onOpenReview && (
+              <button
+                type="button"
+                onClick={() => onOpenReview('full', selectedPart2Level)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Xem &amp; In phiếu A4</span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-slate-900">Part 1 · Nghe chính tả 2 chữ đầu</p>
+                <select
+                  aria-label="Chọn nguồn từ vựng cho Part 1"
+                  value={selectedPart1Source}
+                  onChange={(e) => setSelectedPart1Source(e.target.value)}
+                  className="mt-1.5 w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:border-[#1769AA] outline-none"
+                >
+                  {lessonsWithVocab.length > 0 && (
+                    <optgroup label={`Từ các Lesson của lớp ${activeClass.name}`}>
+                      <option value="lesson:all">
+                        Tổng hợp tất cả Lesson của lớp ({uniqueLessonVocabCount} từ)
+                      </option>
+                      {lessonsWithVocab.map((les) => (
+                        <option key={les.id} value={`lesson:${les.id}`}>
+                          {les.unitLabel ? `${les.unitLabel} — ` : ''}
+                          {les.title} ({les.vocabItems.length} từ)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <option value="custom">Tự nhập danh sách từ mới (Soạn tay)...</option>
+                  <optgroup label="Kho đề ôn mẫu có sẵn (tham khảo)">
+                    {DICTATION_PACKS.map((pack) => (
+                      <option key={pack.id} value={`preset:${pack.id}`}>
+                        {pack.title} ({pack.items.length} từ)
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleDeployPart1Exam()}
+                disabled={deployingExam !== null}
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+              >
+                {selectedPart1Source === 'custom'
+                  ? 'Mở trình soạn từ'
+                  : deployingExam === 'part1'
+                  ? 'Đang giao...'
+                  : 'Giao Part 1 vào lớp'}
+              </button>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-slate-900">Part 2 · Đề tổng hợp 5 dạng (A–E)</p>
+                <select
+                  aria-label="Chọn cấp độ lớp cho Part 2"
+                  value={selectedPart2Level}
+                  onChange={(e) => setSelectedPart2Level(e.target.value as ClassLevel)}
+                  className="mt-1.5 w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:border-[#1769AA] outline-none"
+                >
+                  <option value="A">Lớp A · Trọng tâm Unit 1 &amp; 2</option>
+                  <option value="B">Lớp B · Đầy đủ Unit 1, 2 &amp; 4</option>
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleDeployPart2Exam()}
+                disabled={deployingExam !== null}
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+              >
+                {deployingExam === 'part2' ? 'Đang tạo...' : 'Giao Part 2 vào lớp'}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Class Student Control Board */}
+      <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+              Bảng kiểm soát tiến độ học viên ({activeStudents.length} học viên)
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Theo dõi em nào đã hoàn thành Worksheet, luyện từ vựng và em nào còn thiếu bài để nhắc nhở.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onGoToClasses}
+            className="text-xs font-semibold text-[#1769AA] hover:underline self-start sm:self-auto whitespace-nowrap"
+          >
+            Quản lý sĩ số &amp; mã mời →
+          </button>
+        </div>
+
+        {activeStudents.length === 0 ? (
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-5 text-xs sm:text-sm text-slate-600 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span>
+              Chưa có học viên nào tham gia lớp {activeClass.name}. Gửi mã mời{' '}
+              <strong className="font-mono text-slate-900">{activeClass.joinCode}</strong> cho học sinh để vào lớp.
+            </span>
+          </div>
+        ) : (
+          <div className="overflow-x-auto border border-slate-200 rounded-lg">
+            <table className="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                  <th className="py-2.5 px-3.5">Học viên</th>
+                  <th className="py-2.5 px-3.5">Phiếu Worksheet</th>
+                  <th className="py-2.5 px-3.5">Điểm TB</th>
+                  <th className="py-2.5 px-3.5">Luyện từ / Part 1</th>
+                  <th className="py-2.5 px-3.5">Tình trạng</th>
+                  <th className="py-2.5 px-3.5 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {studentControlRows.map((row) => (
+                  <tr key={row.member.id} className="hover:bg-slate-50/70">
+                    <td className="py-2.5 px-3.5">
+                      <p className="font-semibold text-slate-900">{row.member.studentName}</p>
+                      {row.member.nickname && (
+                        <p className="text-[11px] text-slate-500">{row.member.nickname}</p>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3.5 tabular-nums text-slate-700">
+                      {row.wsSubmitted}/{row.wsTotal} phiếu
+                    </td>
+                    <td className="py-2.5 px-3.5 tabular-nums font-semibold text-slate-900">
+                      {row.wsScorePct !== null ? `${row.wsScorePct}%` : '—'}
+                    </td>
+                    <td className="py-2.5 px-3.5 tabular-nums text-slate-700">
+                      {row.asgDone}/{row.asgTotal} bài xong
+                    </td>
+                    <td className="py-2.5 px-3.5">
+                      {row.wsPendingGrade > 0 ? (
+                        <span className="font-semibold text-amber-700">
+                          {row.wsPendingGrade} bài chờ chấm
+                        </span>
+                      ) : row.missingCount === 0 && (row.wsTotal > 0 || row.asgTotal > 0) ? (
+                        <span className="font-semibold text-emerald-700">Hoàn thành đủ</span>
+                      ) : row.missingCount > 0 ? (
+                        <span className="font-medium text-slate-600">
+                          Còn {row.missingCount} bài chưa xong
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">Chưa có bài giao</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3.5 text-right">
+                      {row.latestPendingWs ? (
+                        <button
+                          type="button"
+                          onClick={() => onReviewWorksheet(row.latestPendingWs!)}
+                          className="text-xs font-semibold text-[#1769AA] hover:underline whitespace-nowrap"
+                        >
+                          Chấm ngay
+                        </button>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       {/* 5-step Center Teaching Pipeline Strip */}
@@ -364,13 +809,9 @@ export function TeacherCurriculumFlowPanel({
           <h2 className="text-sm font-bold text-slate-900">
             Quy trình vận hành lớp học chuẩn Trung tâm
           </h2>
-          <button
-            type="button"
-            onClick={onGoToClasses}
-            className="text-xs font-semibold text-[#1769AA] hover:underline self-start sm:self-auto whitespace-nowrap"
-          >
-            Quản lý danh sách học viên →
-          </button>
+          <span className="text-xs text-slate-500">
+            Giảng dạy → Luyện tập → Kiểm tra → Theo dõi
+          </span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {TEACHING_STAGES.map((stage) => (
@@ -437,20 +878,20 @@ export function TeacherCurriculumFlowPanel({
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
-                onClick={() => void handleSeedCurriculum()}
-                disabled={seeding}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>{seeding ? 'Đang tạo giáo trình...' : 'Nạp giáo trình mẫu Prepare 3 (4 buổi)'}</span>
-              </button>
-              <button
-                type="button"
                 onClick={onCreateLesson}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 <span>Tự soạn Lesson mới</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSeedCurriculum()}
+                disabled={seeding}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>{seeding ? 'Đang tạo giáo trình...' : 'Nạp giáo trình mẫu Prepare 3 (4 buổi)'}</span>
               </button>
             </div>
           </div>
@@ -576,49 +1017,56 @@ export function TeacherCurriculumFlowPanel({
                         </div>
                       ) : (
                         <ul className="divide-y divide-slate-100">
-                          {linkedWs.map((ws) => (
-                            <li
-                              key={ws.id}
-                              className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                            >
-                              <div className="min-w-0">
-                                <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
-                                  {ws.title}
-                                </p>
-                                <p className="text-[11px] text-slate-500 tabular-nums">
-                                  {ws.questions.length} câu · {ws.totalPoints} điểm
-                                  {ws.dueDate ? ` · Hạn ${ws.dueDate}` : ''} ·{' '}
-                                  <span
-                                    className={
-                                      ws.status === 'published'
-                                        ? 'text-emerald-700 font-semibold'
-                                        : 'text-amber-700 font-semibold'
-                                    }
+                          {linkedWs.map((ws) => {
+                            const subs = worksheetSubsMap[ws.id] || [];
+                            const pending = subs.filter((s) => s.status === 'submitted').length;
+                            return (
+                              <li
+                                key={ws.id}
+                                className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
+                                    {ws.title}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500 tabular-nums">
+                                    {ws.questions.length} câu · {ws.totalPoints} điểm ·{' '}
+                                    {subs.length} nộp
+                                    {pending > 0 ? ` (${pending} chờ chấm)` : ''} ·{' '}
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleToggleWorksheetPublish(ws)}
+                                      className={`font-semibold hover:underline ${
+                                        ws.status === 'published'
+                                          ? 'text-emerald-700'
+                                          : 'text-amber-700'
+                                      }`}
+                                    >
+                                      {ws.status === 'published' ? 'Đã giao' : 'Bản nháp'}
+                                    </button>
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => onReviewWorksheet(ws)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-md transition-colors whitespace-nowrap"
                                   >
-                                    {ws.status === 'published' ? 'Đã giao' : 'Bản nháp'}
-                                  </span>
-                                </p>
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => onReviewWorksheet(ws)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-md transition-colors whitespace-nowrap"
-                                >
-                                  <ClipboardCheck className="w-3.5 h-3.5" />
-                                  <span>Chấm bài</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onEditWorksheet(ws)}
-                                  title="Sửa Worksheet"
-                                  className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </li>
-                          ))}
+                                    <ClipboardCheck className="w-3.5 h-3.5" />
+                                    <span>Chấm bài{pending > 0 ? ` (${pending})` : ''}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onEditWorksheet(ws)}
+                                    title="Sửa Worksheet"
+                                    className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </li>
+                            );
+                          })}
                         </ul>
                       )}
                     </div>
@@ -659,6 +1107,8 @@ export function TeacherCurriculumFlowPanel({
                         <ul className="divide-y divide-slate-100">
                           {linkedAsg.map((asg) => {
                             const asgUrl = buildAssignmentUrl(asg.id, true, asg.classId);
+                            const subs = assignmentSubsMap[asg.id] || [];
+                            const doneCount = subs.filter((s) => s.completed).length;
                             return (
                               <li
                                 key={asg.id}
@@ -669,17 +1119,18 @@ export function TeacherCurriculumFlowPanel({
                                     {asg.title}
                                   </p>
                                   <p className="text-[11px] text-slate-500 tabular-nums">
-                                    {asg.items.length} từ
-                                    {asg.dueDate ? ` · Hạn ${asg.dueDate}` : ''} ·{' '}
-                                    <span
-                                      className={
+                                    {asg.items.length} từ · {doneCount}/{activeStudentsCount} xong ·{' '}
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleToggleAssignmentOpen(asg)}
+                                      className={`font-semibold hover:underline ${
                                         asg.status === 'open'
-                                          ? 'text-emerald-700 font-semibold'
-                                          : 'text-slate-500 font-semibold'
-                                      }
+                                          ? 'text-emerald-700'
+                                          : 'text-slate-500'
+                                      }`}
                                     >
                                       {asg.status === 'open' ? 'Đang mở' : 'Đã đóng'}
-                                    </span>
+                                    </button>
                                   </p>
                                 </div>
                                 <div className="flex items-center gap-1.5 shrink-0">
@@ -689,7 +1140,7 @@ export function TeacherCurriculumFlowPanel({
                                     className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-md transition-colors whitespace-nowrap"
                                   >
                                     <Users className="w-3.5 h-3.5" />
-                                    <span>Kết quả</span>
+                                    <span>Kết quả ({subs.length})</span>
                                   </button>
                                   <button
                                     type="button"
@@ -726,16 +1177,16 @@ export function TeacherCurriculumFlowPanel({
         )}
       </section>
 
-      {/* Unlinked Class Worksheets / Assignments (if any) */}
+      {/* Unlinked Class Worksheets / Assignments (if any, including deployed Part 1–2 tests) */}
       {(unlinkedWorksheets.length > 0 || unlinkedAssignments.length > 0) && (
         <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                Bài tập độc lập chưa gắn vào buổi học
+                Bài kiểm tra &amp; Worksheet tổng hợp của lớp
               </h2>
               <p className="text-xs text-slate-500">
-                Cô giáo có thể bấm Sửa để gắn các bài tập này vào đúng Lesson tương ứng.
+                Bao gồm phiếu Part 1–2 đã giao cho cả lớp hoặc các bài tập chưa gắn vào từng buổi học.
               </p>
             </div>
           </div>
@@ -743,69 +1194,96 @@ export function TeacherCurriculumFlowPanel({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {unlinkedWorksheets.length > 0 && (
               <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
-                {unlinkedWorksheets.map((ws) => (
-                  <div
-                    key={ws.id}
-                    className="px-4 py-3 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-slate-900 truncate">{ws.title}</p>
-                      <p className="text-slate-500 tabular-nums">
-                        Worksheet · {ws.questions.length} câu · {ws.totalPoints} điểm
-                      </p>
+                {unlinkedWorksheets.map((ws) => {
+                  const subs = worksheetSubsMap[ws.id] || [];
+                  const pending = subs.filter((s) => s.status === 'submitted').length;
+                  return (
+                    <div
+                      key={ws.id}
+                      className="px-4 py-3 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 truncate">{ws.title}</p>
+                        <p className="text-slate-500 tabular-nums">
+                          {ws.questions.length} câu · {subs.length} nộp
+                          {pending > 0 ? ` (${pending} chờ chấm)` : ''} ·{' '}
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleWorksheetPublish(ws)}
+                            className={`font-semibold hover:underline ${
+                              ws.status === 'published' ? 'text-emerald-700' : 'text-amber-700'
+                            }`}
+                          >
+                            {ws.status === 'published' ? 'Đã giao' : 'Bản nháp'}
+                          </button>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onReviewWorksheet(ws)}
+                          className="px-2.5 py-1 font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-md whitespace-nowrap"
+                        >
+                          Chấm bài{pending > 0 ? ` (${pending})` : ''}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onEditWorksheet(ws)}
+                          className="px-2.5 py-1 font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md whitespace-nowrap"
+                        >
+                          Sửa
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onReviewWorksheet(ws)}
-                        className="px-2.5 py-1 font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-md whitespace-nowrap"
-                      >
-                        Chấm bài
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onEditWorksheet(ws)}
-                        className="px-2.5 py-1 font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md whitespace-nowrap"
-                      >
-                        Gắn Lesson
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 
             {unlinkedAssignments.length > 0 && (
               <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
-                {unlinkedAssignments.map((asg) => (
-                  <div
-                    key={asg.id}
-                    className="px-4 py-3 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-slate-900 truncate">{asg.title}</p>
-                      <p className="text-slate-500 tabular-nums">
-                        Từ vựng · {asg.items.length} từ
-                      </p>
+                {unlinkedAssignments.map((asg) => {
+                  const subs = assignmentSubsMap[asg.id] || [];
+                  const doneCount = subs.filter((s) => s.completed).length;
+                  return (
+                    <div
+                      key={asg.id}
+                      className="px-4 py-3 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 truncate">{asg.title}</p>
+                        <p className="text-slate-500 tabular-nums">
+                          {asg.items.length} từ · {doneCount}/{activeStudentsCount} xong ·{' '}
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleAssignmentOpen(asg)}
+                            className={`font-semibold hover:underline ${
+                              asg.status === 'open' ? 'text-emerald-700' : 'text-slate-500'
+                            }`}
+                          >
+                            {asg.status === 'open' ? 'Đang mở' : 'Đã đóng'}
+                          </button>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onInspectAssignment(asg)}
+                          className="px-2.5 py-1 font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-md whitespace-nowrap"
+                        >
+                          Kết quả ({subs.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onEditAssignment(asg)}
+                          className="px-2.5 py-1 font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md whitespace-nowrap"
+                        >
+                          Sửa
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onInspectAssignment(asg)}
-                        className="px-2.5 py-1 font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-md whitespace-nowrap"
-                      >
-                        Kết quả
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onEditAssignment(asg)}
-                        className="px-2.5 py-1 font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md whitespace-nowrap"
-                      >
-                        Gắn Lesson
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

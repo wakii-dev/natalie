@@ -104,8 +104,8 @@ export function VocabVideoPlayer({
 
   if (!currentItem) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
-        <p className="text-sm text-slate-600">Chưa có từ vựng để trình chiếu video.</p>
+      <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-8 text-center">
+        <p className="text-sm text-[#5A6577]">Chưa có từ vựng để trình chiếu video.</p>
       </div>
     );
   }
@@ -148,7 +148,7 @@ export function VocabVideoPlayer({
   };
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-3 sm:p-5 space-y-3.5">
+    <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-3 sm:p-5 space-y-3.5">
       <div className="relative w-full min-h-[340px] sm:aspect-video rounded-2xl overflow-hidden bg-gradient-to-br from-[#0B2545] via-[#133C68] to-[#1769AA] text-white shadow-md flex flex-col justify-between">
         {/* Subtle decorative background accents */}
         <div

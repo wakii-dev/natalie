@@ -36,7 +36,10 @@ service cloud.firestore {
 
     function isTeacher() {
       return isVerifiedUser() && (
-        (request.auth.token.email is string && request.auth.token.email.lower() == 'minhnhu2610.ntmn@gmail.com')
+        (request.auth.token.email is string && (
+          request.auth.token.email.lower() == 'toilahoi007@gmail.com'
+          || request.auth.token.email.lower() == 'minhnhu2610.ntmn@gmail.com'
+        ))
         || exists(/databases/$(database)/documents/teachers/$(request.auth.uid))
       );
     }
@@ -109,6 +112,29 @@ service cloud.firestore {
         && data.items[0].id is string && data.items[0].id.size() >= 1 && data.items[0].id.size() <= 128
         && data.items[0].vi is string && data.items[0].vi.size() >= 1 && data.items[0].vi.size() <= 200
         && data.items[0].en is string && data.items[0].en.size() >= 1 && data.items[0].en.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompanionState(data, userId) {
+      return data.keys().hasAll(['userId', 'companionType', 'companionName', 'xp', 'streak', 'bestStreak', 'shields', 'lastActiveDate', 'readLessonIds', 'rewardedTaskIds', 'dailyTasksDone', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'companionType', 'companionName', 'xp', 'streak', 'bestStreak', 'shields', 'lastActiveDate', 'readLessonIds', 'rewardedTaskIds', 'dailyTasksDone', 'createdAt', 'updatedAt'])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.companionType is string && (data.companionType == 'owl' || data.companionType == 'fox' || data.companionType == 'dragon')
+        && data.companionName is string && data.companionName.size() >= 1 && data.companionName.size() <= 40
+        && data.xp is int && data.xp >= 0 && data.xp <= 1000000
+        && data.streak is int && data.streak >= 0 && data.streak <= 3650
+        && data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 3650
+        && data.shields is int && data.shields >= 0 && data.shields <= 5
+        && data.lastActiveDate is string && data.lastActiveDate.size() <= 10 && (data.lastActiveDate == '' || data.lastActiveDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        && data.readLessonIds is list && data.readLessonIds.size() <= 200
+        && (data.readLessonIds.size() == 0 || (data.readLessonIds[0] is string && data.readLessonIds[0].size() <= 128))
+        && data.rewardedTaskIds is list && data.rewardedTaskIds.size() <= 500
+        && (data.rewardedTaskIds.size() == 0 || (data.rewardedTaskIds[0] is string && data.rewardedTaskIds[0].size() <= 160))
+        && data.dailyTasksDone is int && data.dailyTasksDone >= 0 && data.dailyTasksDone <= 100
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -362,6 +388,44 @@ service cloud.firestore {
             || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'items', 'updatedAt'])
           );
         allow delete: if isValidId(userId) && isValidId(deckId) && isOwner(userId);
+      }
+
+      match /companion/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'state' && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'state'
+          && isOwner(userId)
+          && isValidCompanionState(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'state'
+          && isOwner(userId)
+          && isValidCompanionState(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'companionType',
+            'companionName',
+            'xp',
+            'streak',
+            'bestStreak',
+            'shields',
+            'lastActiveDate',
+            'readLessonIds',
+            'rewardedTaskIds',
+            'dailyTasksDone',
+            'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
       }
     }
 

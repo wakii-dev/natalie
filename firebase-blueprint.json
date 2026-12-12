@@ -172,6 +172,90 @@
         "updatedAt"
       ]
     },
+    "CompanionState": {
+      "title": "CompanionState",
+      "description": "Student virtual companion, XP level, daily streak, shields, and completed lesson tracking.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "companionType": {
+          "type": "string",
+          "enum": ["owl", "fox", "dragon"],
+          "description": "Selected virtual companion mascot."
+        },
+        "companionName": {
+          "type": "string",
+          "description": "Display name of the virtual companion.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Total earned experience points."
+        },
+        "streak": {
+          "type": "integer",
+          "description": "Current consecutive study days streak."
+        },
+        "bestStreak": {
+          "type": "integer",
+          "description": "Highest achieved streak."
+        },
+        "shields": {
+          "type": "integer",
+          "description": "Available streak freeze shields (0 to 5)."
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "description": "Last active study date formatted as YYYY-MM-DD or empty string.",
+          "minLength": 0,
+          "maxLength": 10
+        },
+        "readLessonIds": {
+          "type": "array",
+          "description": "Completed lesson IDs (max 200)."
+        },
+        "rewardedTaskIds": {
+          "type": "array",
+          "description": "Task IDs that already granted first-time XP (max 500)."
+        },
+        "dailyTasksDone": {
+          "type": "integer",
+          "description": "Number of learning tasks completed on lastActiveDate."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when companion profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when companion profile was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "companionType",
+        "companionName",
+        "xp",
+        "streak",
+        "bestStreak",
+        "shields",
+        "lastActiveDate",
+        "readLessonIds",
+        "rewardedTaskIds",
+        "dailyTasksDone",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "TeacherMember": {
       "title": "TeacherMember",
       "description": "Trusted teacher role grant record managed by existing teachers.",
@@ -878,6 +962,10 @@
     "/users/{userId}/decks/{deckId}": {
       "schema": { "$ref": "#/entities/CustomDeck" },
       "description": "Personal custom vocabulary decks owned by a signed-in user."
+    },
+    "/users/{userId}/companion/{docId}": {
+      "schema": { "$ref": "#/entities/CompanionState" },
+      "description": "Virtual companion mascot, XP, daily streak, shields, and lesson completion state."
     },
     "/teachers/{teacherUid}": {
       "schema": { "$ref": "#/entities/TeacherMember" },

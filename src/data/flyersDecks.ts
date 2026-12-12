@@ -1,4 +1,5 @@
 import { LOOK1_IMAGES } from './look1Images';
+import { DICTATION_PACKS } from './flyersReviewData';
 
 export interface VocabItem {
   id: string;
@@ -748,4 +749,21 @@ export const DEFAULT_DECKS: VocabDeck[] = [
     subtitle: '30 từ cốt lõi từ danh sách ôn tập ban đầu',
     items: ORIGINAL_CORE_ITEMS,
   },
+  ...(['dec6-both', 'nov29-both', 'unit2-town', 'unit1-review'] as const)
+    .map((packId) => DICTATION_PACKS.find((p) => p.id === packId))
+    .filter((pack): pack is NonNullable<typeof pack> => Boolean(pack))
+    .map((pack) => ({
+      id: `review-${pack.id}`,
+      title: pack.title,
+      subtitle: pack.description,
+      items: pack.items.map((item) => ({
+        id: `rv-${item.id}`,
+        vi: item.vi,
+        en: item.answer,
+        acceptedEn: item.acceptAnswers,
+        pos: item.boardTag,
+        example: item.note,
+      })),
+    })),
 ];
+

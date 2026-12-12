@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { User, onAuthStateChanged } from 'firebase/auth';
 import { Shuffle, Volume2, VolumeX } from 'lucide-react';
 import { DEFAULT_DECKS, VocabDeck, VocabItem } from './data/flyersDecks';
 import { Header, PracticeMode } from './components/Header';
@@ -10,12 +11,50 @@ import { VocabVideoPlayer } from './components/VocabVideoPlayer';
 import { GameHub } from './components/GameHub';
 import { ControlSidebar } from './components/ControlSidebar';
 import { AdminPage } from './components/AdminPage';
+import { HomePage } from './components/HomePage';
+import { LessonViewer } from './components/LessonViewer';
+import { WorksheetRunner } from './components/WorksheetRunner';
+import { seedStarterCurriculumForClass } from './data/flyersStarterCurriculum';
+import { auth, signInWithGoogle, signOutUser } from './firebase';
+import {
+  AssignmentMode,
+  ClassInvitePreview,
+  ClassLesson,
+  ClassMembership,
+  ClassWorksheet,
+  Classroom,
+  TeacherAssignment,
+  UserRole,
+  deleteAssignmentFromCloud,
+  deleteCustomDeckFromCloud,
+  ensureUserProfile,
+  joinClassWithInvite,
+  loadAssignmentById,
+  loadAssignmentsForRole,
+  loadClassLessonById,
+  loadClassLessons,
+  loadClassWorksheetById,
+  loadClassWorksheets,
+  loadStudentMemberships,
+  loadTeacherClasses,
+  loadUserCloudData,
+  lookupClassInviteByCode,
+  resolveUserRole,
+  saveAssignmentToCloud,
+  saveCustomDeckToCloud,
+  syncAssignmentSubmissionToCloud,
+  syncDeckProgressToCloud,
+  syncUserPreferencesToCloud,
+} from './utils/firestoreSync';
 import {
   AppRoute,
   buildAdminUrl,
+  buildAssignmentUrl,
   buildDeckUrl,
+  buildHomeUrl,
+  buildLessonUrl,
+  buildWorksheetUrl,
   decodeDeckPayload,
-  getBasePath,
   readAppRoute,
 } from './utils/deckCodec';
 
@@ -24,6 +63,7 @@ const STORAGE_KEYS = {
   mastery: 'flyers_mastery_v1',
   bestScores: 'flyers_best_scores_v1',
   settings: 'flyers_settings_v3',
+  lastDeckId: 'flyers_last_deck_v1',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -72,14 +112,63 @@ export default function App() {
   const [mode, setMode] = useState<PracticeMode>('typing');
   const [direction, setDirection] = useState<Direction>(savedSettings.direction);
   const [autoSpeak, setAutoSpeak] = useState<boolean>(savedSettings.autoSpeak);
+  const [lastDeckId, setLastDeckId] = useState<string>(() =>
+    readStorage<string>(STORAGE_KEYS.lastDeckId, '')
+  );
   const [shuffled, setShuffled] = useState<boolean>(false);
   const [shuffleSeed, setShuffleSeed] = useState<number>(0);
+
+  const [user, setUser] = useState<User | null>(null);
+  const [role, setRole] = useState<UserRole>('student');
+  const [teacherClasses, setTeacherClasses] = useState<Classroom[]>([]);
+  const [studentMemberships, setStudentMemberships] = useState<ClassMembership[]>([]);
+  const [selectedClassId, setSelectedClassId] = useState<string>('');
+  const [classLessons, setClassLessons] = useState<ClassLesson[]>([]);
+  const [classWorksheets, setClassWorksheets] = useState<ClassWorksheet[]>([]);
+  const [classContentLoading, setClassContentLoading] = useState<boolean>(false);
+  const [seedingClassCurriculum, setSeedingClassCurriculum] = useState<boolean>(false);
+
+  const [assignments, setAssignments] = useState<TeacherAssignment[]>([]);
+  const [linkedAssignment, setLinkedAssignment] = useState<TeacherAssignment | null>(null);
+  const [assignmentLoading, setAssignmentLoading] = useState<boolean>(false);
+
+  const [linkedLesson, setLinkedLesson] = useState<ClassLesson | null>(null);
+  const [linkedWorksheet, setLinkedWorksheet] = useState<ClassWorksheet | null>(null);
+  const [routeContentLoading, setRouteContentLoading] = useState<boolean>(false);
+  const [routeContentError, setRouteContentError] = useState<string | null>(null);
+  const [studyOverrideDeck, setStudyOverrideDeck] = useState<VocabDeck | null>(null);
+
+  const [pendingInvite, setPendingInvite] = useState<ClassInvitePreview | null>(null);
+  const [joinBusy, setJoinBusy] = useState<boolean>(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
+
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [authLoading, setAuthLoading] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState<boolean>(false);
 
   const [sessionItems, setSessionItems] = useState<VocabItem[] | null>(null);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [score, setScore] = useState<number>(0);
   const [streak, setStreak] = useState<number>(0);
   const [answeredIds, setAnsweredIds] = useState<Record<string, 'correct' | 'wrong'>>({});
+
+  const latestStateRef = useRef({
+    customDecks,
+    masteryMap,
+    bestScores,
+    direction,
+    autoSpeak,
+    lastDeckId,
+  });
+  latestStateRef.current = {
+    customDecks,
+    masteryMap,
+    bestScores,
+    direction,
+    autoSpeak,
+    lastDeckId,
+  };
 
   useEffect(() => {
     const onPopState = () => {
@@ -94,12 +183,396 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+
+      if (!nextUser || !nextUser.emailVerified) {
+        setRole('student');
+        setTeacherClasses([]);
+        setStudentMemberships([]);
+        setSelectedClassId('');
+        setClassLessons([]);
+        setClassWorksheets([]);
+        setAssignments([]);
+        setLinkedAssignment(null);
+        setLinkedLesson(null);
+        setLinkedWorksheet(null);
+        setPendingInvite(null);
+        return;
+      }
+
+      setSyncing(true);
+      setAuthError(null);
+      try {
+        const snapshot = latestStateRef.current;
+        const [resolvedRole, profile] = await Promise.all([
+          resolveUserRole(nextUser),
+          ensureUserProfile(nextUser, {
+            direction: snapshot.direction,
+            autoSpeak: snapshot.autoSpeak,
+            lastDeckId: snapshot.lastDeckId,
+          }),
+        ]);
+        setRole(resolvedRole);
+
+        let scopedClassIds: string[] = [];
+        if (resolvedRole === 'teacher') {
+          const classes = await loadTeacherClasses();
+          const targetFlyClass = classes.find(
+            (c) => c.joinCode.toUpperCase() === 'FLY-Q3VQ'
+          );
+          if (
+            targetFlyClass &&
+            !readStorage<boolean>('auto_seeded_fly_q3vq_v1', false)
+          ) {
+            try {
+              const [existingLessons, existingWs] = await Promise.all([
+                loadClassLessons(targetFlyClass.id, true),
+                loadClassWorksheets(targetFlyClass.id, true),
+              ]);
+              localStorage.setItem('auto_seeded_fly_q3vq_v1', 'true');
+              if (existingLessons.length === 0 && existingWs.length === 0) {
+                await seedStarterCurriculumForClass(nextUser, targetFlyClass);
+              }
+            } catch (seedErr) {
+              console.error('Auto-seed FLY-Q3VQ failed:', seedErr);
+            }
+          }
+
+          setTeacherClasses(classes);
+          setStudentMemberships([]);
+          scopedClassIds = classes.map((c) => c.id);
+          setSelectedClassId((prev) =>
+            prev && scopedClassIds.includes(prev) ? prev : scopedClassIds[0] || ''
+          );
+        } else {
+          const memberships = await loadStudentMemberships(nextUser.uid);
+          setStudentMemberships(memberships);
+          setTeacherClasses([]);
+          scopedClassIds = memberships
+            .filter((m) => m.status === 'active')
+            .map((m) => m.classId);
+          setSelectedClassId((prev) =>
+            prev && scopedClassIds.includes(prev) ? prev : scopedClassIds[0] || ''
+          );
+        }
+
+        const [{ progressList, customDecks: cloudDecks }, cloudAssignments] = await Promise.all([
+          loadUserCloudData(nextUser.uid),
+          loadAssignmentsForRole(resolvedRole === 'teacher', scopedClassIds),
+        ]);
+        setAssignments(cloudAssignments);
+
+        const mergedDecksMap = new Map<string, VocabDeck>();
+        for (const d of cloudDecks) {
+          mergedDecksMap.set(d.id, d);
+        }
+        const decksToUpload: VocabDeck[] = [];
+        for (const localDeck of snapshot.customDecks) {
+          if (!mergedDecksMap.has(localDeck.id)) {
+            mergedDecksMap.set(localDeck.id, localDeck);
+            decksToUpload.push(localDeck);
+          }
+        }
+        const mergedCustomDecks = Array.from(mergedDecksMap.values());
+
+        const mergedMastery: Record<string, boolean> = { ...snapshot.masteryMap };
+        const cloudProgressByDeck = new Map<string, { mastered: Set<string>; best: number }>();
+        for (const p of progressList) {
+          const masteredSet = new Set(p.masteredIds);
+          cloudProgressByDeck.set(p.deckId, { mastered: masteredSet, best: p.bestScore });
+          for (const itemId of p.masteredIds) {
+            mergedMastery[itemId] = true;
+          }
+        }
+
+        const mergedBestScores: Record<string, number> = { ...snapshot.bestScores };
+        for (const p of progressList) {
+          mergedBestScores[p.deckId] = Math.max(mergedBestScores[p.deckId] || 0, p.bestScore);
+        }
+
+        setCustomDecks(mergedCustomDecks);
+        setMasteryMap(mergedMastery);
+        setBestScores(mergedBestScores);
+        if (!snapshot.lastDeckId && profile.lastDeckId) {
+          setLastDeckId(profile.lastDeckId);
+        }
+        setDirection(profile.direction);
+        setAutoSpeak(profile.autoSpeak);
+
+        const allKnownDecks = [...mergedCustomDecks, ...DEFAULT_DECKS];
+        const progressSyncPromises: Promise<void>[] = [];
+        for (const deck of allKnownDecks) {
+          const masteredInDeck = deck.items
+            .filter((item) => mergedMastery[item.id])
+            .map((item) => item.id);
+          const bestInDeck = mergedBestScores[deck.id] || 0;
+          const cloudEntry = cloudProgressByDeck.get(deck.id);
+          const cloudMasteredCount = cloudEntry ? cloudEntry.mastered.size : 0;
+          const cloudBest = cloudEntry ? cloudEntry.best : 0;
+
+          if (
+            (masteredInDeck.length > 0 || bestInDeck > 0) &&
+            (masteredInDeck.length > cloudMasteredCount || bestInDeck > cloudBest)
+          ) {
+            progressSyncPromises.push(
+              syncDeckProgressToCloud(nextUser.uid, deck.id, masteredInDeck, bestInDeck)
+            );
+          }
+        }
+
+        await Promise.all([
+          ...decksToUpload.map((deck) => saveCustomDeckToCloud(nextUser.uid, deck)),
+          ...progressSyncPromises,
+        ]);
+      } catch (err) {
+        console.error('Cloud sync failed:', err);
+        setAuthError('Không thể đồng bộ dữ liệu đám mây lúc này. Dữ liệu trên máy vẫn được giữ nguyên.');
+      } finally {
+        setSyncing(false);
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  const canAccessSelectedClass = useMemo(() => {
+    if (!user || !user.emailVerified || !selectedClassId) return false;
+    if (role === 'teacher') return true;
+    return studentMemberships.some(
+      (m) => m.classId === selectedClassId && m.status === 'active'
+    );
+  }, [user, role, selectedClassId, studentMemberships]);
+
+  useEffect(() => {
+    if (!canAccessSelectedClass || !selectedClassId) {
+      setClassLessons([]);
+      setClassWorksheets([]);
+      setClassContentLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setClassContentLoading(true);
+    void Promise.all([
+      loadClassLessons(selectedClassId, role === 'teacher'),
+      loadClassWorksheets(selectedClassId, role === 'teacher'),
+    ])
+      .then(([lessons, worksheets]) => {
+        if (cancelled) return;
+        setClassLessons(lessons);
+        setClassWorksheets(worksheets);
+      })
+      .catch((err) => {
+        console.error(err);
+        if (!cancelled) {
+          setClassLessons([]);
+          setClassWorksheets([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setClassContentLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canAccessSelectedClass, selectedClassId, role]);
+
+  useEffect(() => {
+    const code = route.joinCode;
+    if (!code || !authReady || !user || !user.emailVerified) {
+      setPendingInvite(null);
+      return;
+    }
+
+    let cancelled = false;
+    setJoinError(null);
+    void lookupClassInviteByCode(code)
+      .then((invite) => {
+        if (cancelled) return;
+        if (!invite) {
+          setPendingInvite(null);
+          setJoinError(`Mã lớp "${code}" không tồn tại hoặc lớp học đã ngừng nhận học sinh.`);
+          return;
+        }
+        setPendingInvite(invite);
+      })
+      .catch(() => {
+        if (!cancelled) setPendingInvite(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [route.joinCode, authReady, user]);
+
+  useEffect(() => {
+    const targetId = route.assignmentId;
+    if (!targetId || !authReady || !user || !user.emailVerified) {
+      setLinkedAssignment(null);
+      setAssignmentLoading(false);
+      return;
+    }
+
+    const fromList = assignments.find(
+      (a) => a.id === targetId && (!route.classId || a.classId === route.classId)
+    );
+    if (fromList) {
+      setLinkedAssignment(fromList);
+      setMode(fromList.recommendedMode);
+      setAssignmentLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setAssignmentLoading(true);
+    void loadAssignmentById(targetId, route.classId)
+      .then((loaded) => {
+        if (cancelled) return;
+        setLinkedAssignment(loaded);
+        if (loaded) {
+          setMode(loaded.recommendedMode);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLinkedAssignment(null);
+      })
+      .finally(() => {
+        if (!cancelled) setAssignmentLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [route.assignmentId, route.classId, authReady, user, assignments]);
+
+  useEffect(() => {
+    if (route.view !== 'lesson' || !route.classId || !route.lessonId) {
+      setLinkedLesson(null);
+      return;
+    }
+    if (!authReady || !user || !user.emailVerified) {
+      setLinkedLesson(null);
+      setRouteContentLoading(false);
+      setRouteContentError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setRouteContentLoading(true);
+    setRouteContentError(null);
+    void loadClassLessonById(route.classId, route.lessonId)
+      .then((lesson) => {
+        if (cancelled) return;
+        if (!lesson) {
+          setLinkedLesson(null);
+          setRouteContentError('Bài học không tồn tại hoặc tài khoản của bạn chưa thuộc lớp học này.');
+          return;
+        }
+        setLinkedLesson(lesson);
+        setSelectedClassId(route.classId!);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLinkedLesson(null);
+          setRouteContentError('Chỉ học sinh đang theo học trong lớp mới được xem bài học này.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRouteContentLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [route.view, route.classId, route.lessonId, authReady, user]);
+
+  useEffect(() => {
+    if (route.view !== 'worksheet' || !route.classId || !route.worksheetId) {
+      setLinkedWorksheet(null);
+      return;
+    }
+    if (!authReady || !user || !user.emailVerified) {
+      setLinkedWorksheet(null);
+      setRouteContentLoading(false);
+      setRouteContentError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setRouteContentLoading(true);
+    setRouteContentError(null);
+    void loadClassWorksheetById(route.classId, route.worksheetId)
+      .then((ws) => {
+        if (cancelled) return;
+        if (!ws) {
+          setLinkedWorksheet(null);
+          setRouteContentError('Worksheet không tồn tại hoặc tài khoản của bạn chưa thuộc lớp học này.');
+          return;
+        }
+        setLinkedWorksheet(ws);
+        setSelectedClassId(route.classId!);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLinkedWorksheet(null);
+          setRouteContentError('Chỉ học sinh đang theo học trong lớp mới được mở Worksheet này.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRouteContentLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [route.view, route.classId, route.worksheetId, authReady, user]);
+
+  const activeAssignment = useMemo<TeacherAssignment | null>(() => {
+    if (!route.assignmentId) return null;
+    return (
+      assignments.find(
+        (a) => a.id === route.assignmentId && (!route.classId || a.classId === route.classId)
+      ) || linkedAssignment
+    );
+  }, [route.assignmentId, route.classId, assignments, linkedAssignment]);
+
   const resolvedDeckResult = useMemo<{
     deck: VocabDeck | null;
     notFound: boolean;
+    requiresAuth?: boolean;
   }>(() => {
+    if (route.assignmentId) {
+      if (!authReady || assignmentLoading) {
+        return { deck: null, notFound: false };
+      }
+      if (!user) {
+        return { deck: null, notFound: false, requiresAuth: true };
+      }
+      if (activeAssignment) {
+        return {
+          deck: {
+            id: activeAssignment.id,
+            title: activeAssignment.title,
+            subtitle: activeAssignment.subtitle,
+            isCustom: true,
+            items: activeAssignment.items,
+          },
+          notFound: false,
+        };
+      }
+      return { deck: null, notFound: true };
+    }
+
     if (!route.deckId) {
-      return { deck: DEFAULT_DECKS[0], notFound: false };
+      return { deck: null, notFound: false };
+    }
+
+    if (studyOverrideDeck && studyOverrideDeck.id === route.deckId) {
+      return { deck: studyOverrideDeck, notFound: false };
     }
 
     const builtInMatch = DEFAULT_DECKS.find((d) => d.id === route.deckId);
@@ -120,7 +593,17 @@ export default function App() {
     }
 
     return { deck: null, notFound: true };
-  }, [route.deckId, route.encodedData, customDecks]);
+  }, [
+    route.assignmentId,
+    route.deckId,
+    route.encodedData,
+    studyOverrideDeck,
+    customDecks,
+    authReady,
+    assignmentLoading,
+    user,
+    activeAssignment,
+  ]);
 
   const activeDeck = resolvedDeckResult.deck;
 
@@ -165,6 +648,14 @@ export default function App() {
     }
   }, [direction, autoSpeak]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.lastDeckId, JSON.stringify(lastDeckId));
+    } catch {
+      // ignore
+    }
+  }, [lastDeckId]);
+
   const resetSession = (customSubset: VocabItem[] | null = null) => {
     setSessionItems(customSubset);
     setShuffleSeed((prev) => prev + 1);
@@ -174,11 +665,172 @@ export default function App() {
     setAnsweredIds({});
   };
 
-  const navigateTo = (url: string) => {
+  const navigateTo = (url: string, initialMode: PracticeMode = 'typing') => {
     window.history.pushState({}, '', url);
     setRoute(readAppRoute());
     resetSession(null);
-    setMode('typing');
+    setMode(initialMode);
+    window.scrollTo({ top: 0 });
+  };
+
+  const openDeck = (deck: VocabDeck, initialMode: PracticeMode = 'typing') => {
+    setStudyOverrideDeck(deck.id.startsWith('lesson-') ? deck : null);
+    setLastDeckId(deck.id);
+    if (user && user.emailVerified) {
+      void syncUserPreferencesToCloud(user.uid, {
+        direction,
+        autoSpeak,
+        lastDeckId: deck.id,
+      }).catch((err) => console.error(err));
+    }
+    navigateTo(buildDeckUrl(deck, false), initialMode);
+  };
+
+  const openAssignment = (assignment: TeacherAssignment) => {
+    navigateTo(
+      buildAssignmentUrl(assignment.id, false, assignment.classId),
+      assignment.recommendedMode
+    );
+  };
+
+  const openLesson = (lesson: ClassLesson) => {
+    setSelectedClassId(lesson.classId);
+    setLinkedLesson(lesson);
+    setRouteContentError(null);
+    navigateTo(buildLessonUrl(lesson.classId, lesson.id, false));
+  };
+
+  const openWorksheet = (worksheet: ClassWorksheet) => {
+    setSelectedClassId(worksheet.classId);
+    setLinkedWorksheet(worksheet);
+    setRouteContentError(null);
+    navigateTo(buildWorksheetUrl(worksheet.classId, worksheet.id, false));
+  };
+
+  const getClassNameLabel = useCallback(
+    (classId: string): string => {
+      const fromTeacher = teacherClasses.find((c) => c.id === classId);
+      if (fromTeacher) return fromTeacher.name;
+      const fromMembership = studentMemberships.find((m) => m.classId === classId);
+      if (fromMembership) return fromMembership.className;
+      return 'Lớp học Flyers';
+    },
+    [teacherClasses, studentMemberships]
+  );
+
+  const handleSignIn = async () => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      await signInWithGoogle();
+    } catch (error: unknown) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/popup-blocked') {
+        setAuthError('Trình duyệt đã chặn cửa sổ đăng nhập. Vui lòng cho phép popup rồi thử lại.');
+      } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        setAuthError('Đăng nhập Google không thành công. Vui lòng thử lại.');
+      }
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      await signOutUser();
+    } catch {
+      setAuthError('Không thể đăng xuất lúc này. Vui lòng thử lại.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleCompleteJoin = async (invite: ClassInvitePreview) => {
+    if (!user || !user.emailVerified) return;
+    await joinClassWithInvite(user, invite);
+    const updatedMemberships = await loadStudentMemberships(user.uid);
+    setStudentMemberships(updatedMemberships);
+    const activeIds = updatedMemberships
+      .filter((m) => m.status === 'active')
+      .map((m) => m.classId);
+    const updatedAssignments = await loadAssignmentsForRole(false, activeIds);
+    setAssignments(updatedAssignments);
+    setSelectedClassId(invite.classId);
+    setPendingInvite(null);
+    if (route.joinCode) {
+      window.history.replaceState({}, '', buildHomeUrl(false));
+      setRoute(readAppRoute());
+    }
+  };
+
+  const handleJoinByCode = async (rawCode: string) => {
+    if (!user || !user.emailVerified) return;
+    setJoinBusy(true);
+    setJoinError(null);
+    try {
+      const invite = await lookupClassInviteByCode(rawCode);
+      if (!invite) {
+        setJoinError('Không tìm thấy mã lớp hợp lệ hoặc lớp học đã lưu trữ.');
+        return;
+      }
+      await handleCompleteJoin(invite);
+    } catch (err) {
+      setJoinError(
+        err instanceof Error ? err.message : 'Không thể tham gia lớp học lúc này.'
+      );
+    } finally {
+      setJoinBusy(false);
+    }
+  };
+
+  const handleConfirmPendingInvite = async () => {
+    if (!pendingInvite || !user || !user.emailVerified) return;
+    setJoinBusy(true);
+    setJoinError(null);
+    try {
+      await handleCompleteJoin(pendingInvite);
+    } catch (err) {
+      setJoinError(
+        err instanceof Error ? err.message : 'Không thể tham gia lớp học lúc này.'
+      );
+    } finally {
+      setJoinBusy(false);
+    }
+  };
+
+  const handleDismissPendingInvite = () => {
+    setPendingInvite(null);
+    if (route.joinCode) {
+      window.history.replaceState({}, '', buildHomeUrl(false));
+      setRoute(readAppRoute());
+    }
+  };
+
+  const pushDeckProgressIfSignedIn = (
+    deck: VocabDeck,
+    nextMasteryMap: Record<string, boolean>,
+    nextBestScore: number
+  ) => {
+    if (!user || !user.emailVerified) return;
+    const masteredIds = deck.items
+      .filter((item) => nextMasteryMap[item.id])
+      .map((item) => item.id);
+    void syncDeckProgressToCloud(user.uid, deck.id, masteredIds, nextBestScore).catch((err) =>
+      console.error(err)
+    );
+    if (activeAssignment && activeAssignment.id === deck.id && activeAssignment.status === 'open') {
+      void syncAssignmentSubmissionToCloud(
+        user,
+        activeAssignment,
+        masteredIds,
+        nextBestScore
+      ).catch((err) => console.error(err));
+    }
   };
 
   const handleResult = (itemId: string, isCorrect: boolean) => {
@@ -192,38 +844,97 @@ export default function App() {
       const nextScore = score + 1;
       setScore(nextScore);
       setStreak((prev) => prev + 1);
-      setMasteryMap((prev) => ({ ...prev, [itemId]: true }));
-      setBestScores((prev) => {
-        const currentBest = prev[activeDeck.id] || 0;
-        if (nextScore > currentBest) {
-          return { ...prev, [activeDeck.id]: nextScore };
-        }
-        return prev;
-      });
+      const nextMastery = { ...masteryMap, [itemId]: true };
+      setMasteryMap(nextMastery);
+      const currentBest = bestScores[activeDeck.id] || 0;
+      const nextBest = nextScore > currentBest ? nextScore : currentBest;
+      if (nextScore > currentBest) {
+        setBestScores((prev) => ({ ...prev, [activeDeck.id]: nextScore }));
+      }
+      pushDeckProgressIfSignedIn(activeDeck, nextMastery, nextBest);
     } else {
       setStreak(0);
     }
   };
 
   const handleMarkMastery = (itemId: string, mastered: boolean) => {
-    setMasteryMap((prev) => ({ ...prev, [itemId]: mastered }));
+    const nextMastery = { ...masteryMap, [itemId]: mastered };
+    setMasteryMap(nextMastery);
+    if (activeDeck) {
+      pushDeckProgressIfSignedIn(activeDeck, nextMastery, bestScores[activeDeck.id] || 0);
+    }
   };
 
   const handleToggleMastery = (itemId: string) => {
-    setMasteryMap((prev) => ({ ...prev, [itemId]: !prev[itemId] }));
+    const nextMastery = { ...masteryMap, [itemId]: !masteryMap[itemId] };
+    setMasteryMap(nextMastery);
+    if (activeDeck) {
+      pushDeckProgressIfSignedIn(activeDeck, nextMastery, bestScores[activeDeck.id] || 0);
+    }
   };
 
-  const handleSaveCustomDeck = (deck: VocabDeck, isEdit: boolean) => {
-    setCustomDecks((prev) => {
-      if (isEdit) {
-        return prev.map((d) => (d.id === deck.id ? deck : d));
+  const handleRefreshTeacherData = async (classesOverride?: Classroom[]) => {
+    const classes = classesOverride || (await loadTeacherClasses());
+    setTeacherClasses(classes);
+    const classIds = classes.map((c) => c.id);
+    setSelectedClassId((prev) =>
+      prev && classIds.includes(prev) ? prev : classIds[0] || ''
+    );
+    const updatedAssignments = await loadAssignmentsForRole(true, classIds);
+    setAssignments(updatedAssignments);
+  };
+
+  const handleSeedClassCurriculum = async (classId: string) => {
+    if (!user || role !== 'teacher') return;
+    const targetClass = teacherClasses.find((c) => c.id === classId);
+    if (!targetClass) return;
+    setSeedingClassCurriculum(true);
+    try {
+      await seedStarterCurriculumForClass(user, targetClass);
+      localStorage.setItem('auto_seeded_fly_q3vq_v1', 'true');
+      const classIds = teacherClasses.map((c) => c.id);
+      const [lessons, worksheets, updatedAssignments] = await Promise.all([
+        loadClassLessons(classId, true),
+        loadClassWorksheets(classId, true),
+        loadAssignmentsForRole(true, classIds),
+      ]);
+      if (selectedClassId === classId) {
+        setClassLessons(lessons);
+        setClassWorksheets(worksheets);
       }
-      return [deck, ...prev];
-    });
+      setAssignments(updatedAssignments);
+    } finally {
+      setSeedingClassCurriculum(false);
+    }
   };
 
-  const handleDeleteCustomDeck = (deckId: string) => {
-    setCustomDecks((prev) => prev.filter((d) => d.id !== deckId));
+  const handleSaveAssignment = async (payload: {
+    id: string;
+    classId: string;
+    className: string;
+    lessonId?: string;
+    title: string;
+    subtitle: string;
+    recommendedMode: AssignmentMode;
+    dueDate: string;
+    status: 'open' | 'closed';
+    items: VocabItem[];
+  }) => {
+    if (!user) return;
+    await saveAssignmentToCloud(user, payload);
+    const classIds = teacherClasses.map((c) => c.id);
+    if (payload.classId !== 'all' && !classIds.includes(payload.classId)) {
+      classIds.push(payload.classId);
+    }
+    const updated = await loadAssignmentsForRole(role === 'teacher', classIds);
+    setAssignments(updated);
+  };
+
+  const handleDeleteAssignment = async (assignment: TeacherAssignment) => {
+    await deleteAssignmentFromCloud(assignment.id, assignment.classId);
+    setAssignments((prev) =>
+      prev.filter((a) => !(a.id === assignment.id && a.classId === assignment.classId))
+    );
   };
 
   const handlePracticeWordFromBank = (index: number) => {
@@ -233,48 +944,432 @@ export default function App() {
     setMode('typing');
   };
 
+  const handleSaveCustomDeck = (deck: VocabDeck, isEdit: boolean) => {
+    setCustomDecks((prev) => {
+      if (isEdit) {
+        return prev.map((d) => (d.id === deck.id ? deck : d));
+      }
+      return [deck, ...prev];
+    });
+    if (user && user.emailVerified) {
+      void saveCustomDeckToCloud(user.uid, deck).catch((err) => console.error(err));
+    }
+  };
+
+  const handleDeleteCustomDeck = (deckId: string) => {
+    setCustomDecks((prev) => prev.filter((d) => d.id !== deckId));
+    if (user && user.emailVerified) {
+      void deleteCustomDeckFromCloud(user.uid, deckId).catch((err) => console.error(err));
+    }
+  };
+  void handleSaveCustomDeck;
+  void handleDeleteCustomDeck;
+
+  const isTeacherAccount = Boolean(user && user.emailVerified && role === 'teacher');
+  const returnHomeUrl = isTeacherAccount ? buildAdminUrl(false) : buildHomeUrl(false);
+  const returnHomeLabel = isTeacherAccount ? 'Cổng Giáo viên' : 'Trang chủ';
+  const returnButtonText = isTeacherAccount ? 'Quay lại Cổng Giáo viên' : 'Về Trang chủ';
+
+  if (route.view === 'home' && isTeacherAccount) {
+    return (
+      <AdminPage
+        builtInDecks={DEFAULT_DECKS}
+        assignments={assignments}
+        user={user}
+        role={role}
+        authReady={authReady}
+        authLoading={authLoading}
+        onSignIn={handleSignIn}
+        onSignOut={handleSignOut}
+        onSaveAssignment={handleSaveAssignment}
+        onDeleteAssignment={handleDeleteAssignment}
+        onRefreshTeacherData={handleRefreshTeacherData}
+        onOpenAssignment={openAssignment}
+        onOpenLesson={openLesson}
+        onOpenWorksheet={openWorksheet}
+        onGoHome={() => navigateTo(buildHomeUrl(false))}
+      />
+    );
+  }
+
+  if (route.view === 'home') {
+    return (
+      <HomePage
+        builtInDecks={DEFAULT_DECKS}
+        customDecks={customDecks}
+        assignments={assignments}
+        teacherClasses={teacherClasses}
+        studentMemberships={studentMemberships}
+        selectedClassId={selectedClassId}
+        onSelectClassId={setSelectedClassId}
+        classLessons={classLessons}
+        classWorksheets={classWorksheets}
+        classContentLoading={classContentLoading}
+        seedingClassCurriculum={seedingClassCurriculum}
+        onSeedClassCurriculum={handleSeedClassCurriculum}
+        routeJoinCode={route.joinCode}
+        pendingInvite={pendingInvite}
+        joinBusy={joinBusy}
+        joinError={joinError}
+        onJoinByCode={handleJoinByCode}
+        onConfirmPendingInvite={handleConfirmPendingInvite}
+        onDismissPendingInvite={handleDismissPendingInvite}
+        masteryMap={masteryMap}
+        bestScores={bestScores}
+        lastDeckId={lastDeckId}
+        user={user}
+        role={role}
+        authReady={authReady}
+        authLoading={authLoading}
+        authError={authError}
+        syncing={syncing}
+        onSignIn={handleSignIn}
+        onSignOut={handleSignOut}
+        onOpenDeck={openDeck}
+        onOpenAssignment={openAssignment}
+        onOpenLesson={openLesson}
+        onOpenWorksheet={openWorksheet}
+        onOpenAdmin={() => navigateTo(buildAdminUrl(false))}
+      />
+    );
+  }
+
   if (route.view === 'admin') {
     return (
       <AdminPage
         builtInDecks={DEFAULT_DECKS}
-        customDecks={customDecks}
-        onSaveCustomDeck={handleSaveCustomDeck}
-        onDeleteCustomDeck={handleDeleteCustomDeck}
-        onOpenDeckLink={(deck) => navigateTo(buildDeckUrl(deck, false))}
+        assignments={assignments}
+        user={user}
+        role={role}
+        authReady={authReady}
+        authLoading={authLoading}
+        onSignIn={handleSignIn}
+        onSignOut={handleSignOut}
+        onSaveAssignment={handleSaveAssignment}
+        onDeleteAssignment={handleDeleteAssignment}
+        onRefreshTeacherData={handleRefreshTeacherData}
+        onOpenAssignment={openAssignment}
+        onOpenLesson={openLesson}
+        onOpenWorksheet={openWorksheet}
+        onGoHome={() => navigateTo(buildHomeUrl(false))}
       />
+    );
+  }
+
+  if (route.view === 'lesson') {
+    if (!authReady || routeContentLoading) {
+      return (
+        <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+          <Header
+            mode={mode}
+            onModeChange={setMode}
+            onRestart={() => navigateTo(returnHomeUrl)}
+            onGoHome={() => navigateTo(returnHomeUrl)}
+            homeLabel={returnHomeLabel}
+          />
+          <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
+            <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-600">
+              Đang tải nội dung bài học của lớp...
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    if (!user || !user.emailVerified) {
+      return (
+        <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+          <Header
+            mode={mode}
+            onModeChange={setMode}
+            onRestart={() => navigateTo(returnHomeUrl)}
+            onGoHome={() => navigateTo(returnHomeUrl)}
+            homeLabel={returnHomeLabel}
+          />
+          <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
+            <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
+              <h1 className="text-xl font-bold text-slate-900">
+                Đăng nhập Google để xem bài học
+              </h1>
+              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                Nội dung bài học được bảo mật riêng cho học sinh của lớp. Vui lòng đăng nhập tài khoản Google của bạn để tiếp tục.
+              </p>
+              <div className="mt-6 flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleSignIn}
+                  disabled={authLoading}
+                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-60"
+                >
+                  {authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo(returnHomeUrl)}
+                  className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                >
+                  {returnButtonText}
+                </button>
+              </div>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    if (routeContentError || !linkedLesson) {
+      return (
+        <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+          <Header
+            mode={mode}
+            onModeChange={setMode}
+            onRestart={() => navigateTo(returnHomeUrl)}
+            onGoHome={() => navigateTo(returnHomeUrl)}
+            homeLabel={returnHomeLabel}
+          />
+          <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
+            <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
+              <h1 className="text-xl font-bold text-slate-900">
+                Không thể mở bài học
+              </h1>
+              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                {routeContentError ||
+                  'Bài học này không tồn tại hoặc tài khoản của bạn chưa thuộc lớp học này.'}
+              </p>
+              <div className="mt-6">
+                <button
+                  type="button"
+                  onClick={() => navigateTo(returnHomeUrl)}
+                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
+                >
+                  {returnButtonText}
+                </button>
+              </div>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    const linkedWorksheets = classWorksheets.filter(
+      (ws) =>
+        ws.classId === linkedLesson.classId &&
+        ws.lessonId === linkedLesson.id &&
+        (role === 'teacher' || ws.status === 'published')
+    );
+    const linkedLessonAssignments = assignments.filter(
+      (a) =>
+        a.classId === linkedLesson.classId &&
+        a.lessonId === linkedLesson.id &&
+        (role === 'teacher' || a.status === 'open')
+    );
+
+    return (
+      <LessonViewer
+        lesson={linkedLesson}
+        classNameLabel={getClassNameLabel(linkedLesson.classId)}
+        linkedWorksheets={linkedWorksheets}
+        linkedAssignments={linkedLessonAssignments}
+        isTeacherPreview={isTeacherAccount}
+        onPracticeVocab={(deck) => openDeck(deck, 'typing')}
+        onOpenWorksheet={openWorksheet}
+        onOpenAssignment={openAssignment}
+        onGoHome={() => navigateTo(returnHomeUrl)}
+      />
+    );
+  }
+
+  if (route.view === 'worksheet') {
+    if (!authReady || routeContentLoading) {
+      return (
+        <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+          <Header
+            mode={mode}
+            onModeChange={setMode}
+            onRestart={() => navigateTo(returnHomeUrl)}
+            onGoHome={() => navigateTo(returnHomeUrl)}
+            homeLabel={returnHomeLabel}
+          />
+          <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
+            <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-600">
+              Đang tải phiếu bài tập Worksheet...
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    if (!user || !user.emailVerified) {
+      return (
+        <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+          <Header
+            mode={mode}
+            onModeChange={setMode}
+            onRestart={() => navigateTo(returnHomeUrl)}
+            onGoHome={() => navigateTo(returnHomeUrl)}
+            homeLabel={returnHomeLabel}
+          />
+          <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
+            <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
+              <h1 className="text-xl font-bold text-slate-900">
+                Đăng nhập Google để làm Worksheet
+              </h1>
+              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                Đây là Worksheet riêng của lớp học. Vui lòng đăng nhập tài khoản Google của bạn để làm bài và gửi kết quả về cô giáo.
+              </p>
+              <div className="mt-6 flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleSignIn}
+                  disabled={authLoading}
+                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-60"
+                >
+                  {authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo(returnHomeUrl)}
+                  className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                >
+                  {returnButtonText}
+                </button>
+              </div>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    if (routeContentError || !linkedWorksheet) {
+      return (
+        <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+          <Header
+            mode={mode}
+            onModeChange={setMode}
+            onRestart={() => navigateTo(returnHomeUrl)}
+            onGoHome={() => navigateTo(returnHomeUrl)}
+            homeLabel={returnHomeLabel}
+          />
+          <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
+            <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
+              <h1 className="text-xl font-bold text-slate-900">
+                Không thể mở Worksheet
+              </h1>
+              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                {routeContentError ||
+                  'Worksheet này không tồn tại hoặc tài khoản của bạn chưa thuộc lớp học này.'}
+              </p>
+              <div className="mt-6">
+                <button
+                  type="button"
+                  onClick={() => navigateTo(returnHomeUrl)}
+                  className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
+                >
+                  {returnButtonText}
+                </button>
+              </div>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    return (
+      <WorksheetRunner
+        worksheet={linkedWorksheet}
+        classNameLabel={getClassNameLabel(linkedWorksheet.classId)}
+        user={user}
+        isTeacherPreview={isTeacherAccount}
+        onGoHome={() => navigateTo(returnHomeUrl)}
+      />
+    );
+  }
+
+  if (route.assignmentId && (!authReady || assignmentLoading)) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+        <Header
+          mode={mode}
+          onModeChange={setMode}
+          onRestart={() => navigateTo(returnHomeUrl)}
+          onGoHome={() => navigateTo(returnHomeUrl)}
+          homeLabel={returnHomeLabel}
+        />
+        <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
+          <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-600">
+            Đang tải bài tập cô giáo giao...
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (resolvedDeckResult.requiresAuth) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+        <Header
+          mode={mode}
+          onModeChange={setMode}
+          onRestart={() => navigateTo(returnHomeUrl)}
+          onGoHome={() => navigateTo(returnHomeUrl)}
+          homeLabel={returnHomeLabel}
+        />
+        <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
+          <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
+            <h1 className="text-xl font-bold text-slate-900">
+              Đăng nhập Google để làm bài tập
+            </h1>
+            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              Đây là bài tập cô giáo giao cho lớp. Vui lòng đăng nhập tài khoản Google của học sinh để mở bài và tự động gửi kết quả về cô giáo.
+            </p>
+            <div className="mt-6 flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={handleSignIn}
+                disabled={authLoading}
+                className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-60"
+              >
+                {authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo(returnHomeUrl)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+              >
+                {returnButtonText}
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
     );
   }
 
   if (resolvedDeckResult.notFound || !activeDeck) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900">
+      <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
         <Header
           mode={mode}
           onModeChange={setMode}
-          onRestart={() => navigateTo(getBasePath())}
+          onRestart={() => navigateTo(returnHomeUrl)}
+          onGoHome={() => navigateTo(returnHomeUrl)}
+          homeLabel={returnHomeLabel}
         />
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
           <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
             <h1 className="text-xl font-bold text-slate-900">
-              Không tìm thấy bộ từ vựng
+              Không tìm thấy bài học
             </h1>
             <p className="mt-2 text-sm text-slate-600">
-              Đường dẫn bài học này không tồn tại hoặc thiếu dữ liệu bộ từ.
+              Đường dẫn bài học này không tồn tại, đã bị đóng hoặc tài khoản của bạn chưa thuộc lớp học nhận bài tập này.
             </p>
             <div className="mt-6 flex items-center justify-center gap-3">
               <button
                 type="button"
-                onClick={() => navigateTo(getBasePath())}
+                onClick={() => navigateTo(returnHomeUrl)}
                 className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
               >
-                Về bộ từ mặc định
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo(buildAdminUrl(false))}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-              >
-                Mở trang Admin
+                {returnButtonText}
               </button>
             </div>
           </div>
@@ -284,14 +1379,32 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900">
+    <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
       <Header
         mode={mode}
         onModeChange={(nextMode) => setMode(nextMode)}
         onRestart={() => resetSession(null)}
+        onGoHome={() => navigateTo(returnHomeUrl)}
+        homeLabel={returnHomeLabel}
       />
 
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-3.5 sm:py-8">
+        {activeAssignment && (
+          <div className="mb-4 bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1769AA]">
+                {activeAssignment.classId !== 'all' ? `${activeAssignment.className} · ` : ''}
+                Bài tập giao bởi {activeAssignment.teacherName}
+                {activeAssignment.dueDate ? ` · Hạn: ${activeAssignment.dueDate}` : ''}
+              </p>
+              <p className="text-xs text-slate-600 mt-0.5 truncate">
+                {activeAssignment.status === 'open'
+                  ? 'Kết quả của bạn đang được tự động lưu gửi về cô giáo.'
+                  : 'Bài tập này đã được cô giáo đóng, bạn vẫn có thể tự ôn lại.'}
+              </p>
+            </div>
+          </div>
+        )}
         <div className="lg:hidden mb-3 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
           <div className="min-w-0">
             <p className="text-xs font-bold text-slate-900 truncate">{activeDeck.title}</p>
@@ -438,12 +1551,29 @@ export default function App() {
               onDirectionChange={(dir) => {
                 setDirection(dir);
                 resetSession(sessionItems);
+                if (user && user.emailVerified) {
+                  void syncUserPreferencesToCloud(user.uid, {
+                    direction: dir,
+                    autoSpeak,
+                    lastDeckId: activeDeck.id,
+                  }).catch((err) => console.error(err));
+                }
               }}
               onToggleShuffle={() => {
                 setShuffled((prev) => !prev);
                 resetSession(null);
               }}
-              onToggleAutoSpeak={() => setAutoSpeak((prev) => !prev)}
+              onToggleAutoSpeak={() => {
+                const nextAutoSpeak = !autoSpeak;
+                setAutoSpeak(nextAutoSpeak);
+                if (user && user.emailVerified) {
+                  void syncUserPreferencesToCloud(user.uid, {
+                    direction,
+                    autoSpeak: nextAutoSpeak,
+                    lastDeckId: activeDeck.id,
+                  }).catch((err) => console.error(err));
+                }
+              }}
               onRestart={() => resetSession(null)}
               onJumpToIndex={(idx) => {
                 setCurrentIndex(idx);
@@ -457,16 +1587,18 @@ export default function App() {
       <footer className="border-t border-slate-200 bg-white">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
           <span>Luyện từ vựng Cambridge A2 Flyers</span>
-          <a
-            href={buildAdminUrl(false)}
-            onClick={(e) => {
-              e.preventDefault();
-              navigateTo(buildAdminUrl(false));
-            }}
-            className="text-slate-500 hover:text-[#1769AA] transition-colors"
-          >
-            Quản trị bộ từ (Admin)
-          </a>
+          {(!user || role === 'teacher') && (
+            <a
+              href={buildAdminUrl(false)}
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo(buildAdminUrl(false));
+              }}
+              className="text-slate-500 hover:text-[#1769AA] transition-colors"
+            >
+              {role === 'teacher' ? 'Góc Cô giáo (Quản lý lớp & bài tập)' : 'Đăng nhập Cô giáo'}
+            </a>
+          )}
         </div>
       </footer>
     </div>

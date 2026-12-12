@@ -1,0 +1,484 @@
+import { useEffect, useMemo, useState } from 'react';
+import { User } from 'firebase/auth';
+import { ArrowLeft, CheckCircle2, MessageSquare, Send, XCircle } from 'lucide-react';
+import {
+  ClassWorksheet,
+  WorksheetQuestion,
+  WorksheetSubmission,
+  loadMyWorksheetSubmission,
+  submitWorksheetToCloud,
+} from '../utils/firestoreSync';
+import { ArtisticImageFrame } from './ArtisticImageFrame';
+import worksheetQuestImg from '../assets/images/worksheet_quest_art_1797048598652.jpg';
+
+interface WorksheetRunnerProps {
+  worksheet: ClassWorksheet;
+  classNameLabel: string;
+  user: User;
+  isTeacherPreview?: boolean;
+  onGoHome: () => void;
+}
+
+function normalizeAnswer(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/[.!?]+$/g, '');
+}
+
+function isQuestionCorrect(question: WorksheetQuestion, studentAnswer: string): boolean {
+  const cleanStudent = normalizeAnswer(studentAnswer || '');
+  if (!cleanStudent) return false;
+  const acceptedVariants = question.correctAnswer
+    .split('/')
+    .map((v) => normalizeAnswer(v))
+    .filter(Boolean);
+  return acceptedVariants.includes(cleanStudent);
+}
+
+export function WorksheetRunner({
+  worksheet,
+  classNameLabel,
+  user,
+  isTeacherPreview = false,
+  onGoHome,
+}: WorksheetRunnerProps) {
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [submission, setSubmission] = useState<WorksheetSubmission | null>(null);
+  const [loadingSub, setLoadingSub] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [editingAgain, setEditingAgain] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingSub(true);
+    setErrorMsg(null);
+    setSubmitMessage(null);
+    void loadMyWorksheetSubmission(worksheet.classId, worksheet.id, user.uid)
+      .then((sub) => {
+        if (cancelled) return;
+        setSubmission(sub);
+        if (sub?.answers) {
+          setAnswers(sub.answers);
+        } else {
+          setAnswers({});
+        }
+        setEditingAgain(!sub);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSubmission(null);
+          setEditingAgain(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSub(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [worksheet.classId, worksheet.id, user.uid]);
+
+  const answeredCount = useMemo(
+    () =>
+      worksheet.questions.filter(
+        (q) => typeof answers[q.id] === 'string' && answers[q.id].trim().length > 0
+      ).length,
+    [worksheet.questions, answers]
+  );
+
+  const progressPercent = useMemo(() => {
+    if (worksheet.questions.length === 0) return 0;
+    return Math.round((answeredCount / worksheet.questions.length) * 100);
+  }, [answeredCount, worksheet.questions.length]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isTeacherPreview) {
+      let previewScore = 0;
+      for (const q of worksheet.questions) {
+        if (isQuestionCorrect(q, answers[q.id] || '')) {
+          previewScore += q.points;
+        }
+      }
+      setSubmission({
+        worksheetId: worksheet.id,
+        classId: worksheet.classId,
+        studentId: user.uid,
+        studentName: user.displayName || 'Cô giáo xem thử',
+        answers,
+        score: previewScore,
+        maxScore: worksheet.totalPoints,
+        teacherFeedback: '',
+        status: 'submitted',
+      });
+      setEditingAgain(false);
+      setSubmitMessage(
+        'Đây là chế độ xem thử của cô giáo (không ghi đè bài nộp học sinh).'
+      );
+      return;
+    }
+
+    let computedScore = 0;
+    for (const q of worksheet.questions) {
+      if (isQuestionCorrect(q, answers[q.id] || '')) {
+        computedScore += q.points;
+      }
+    }
+
+    setSubmitting(true);
+    setErrorMsg(null);
+    setSubmitMessage(null);
+    try {
+      const saved = await submitWorksheetToCloud(
+        user,
+        worksheet,
+        answers,
+        computedScore
+      );
+      setSubmission(saved);
+      setEditingAgain(false);
+      setSubmitMessage(
+        `Đã nộp Worksheet thành công! Điểm tự động: ${saved.score}/${saved.maxScore}.`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Không thể nộp Worksheet lúc này. Vui lòng thử lại.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const showGradedResult = Boolean(submission && !editingAgain);
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+      <header className="bg-[#FFFDF8]/95 backdrop-blur-xs border-b border-[#E6DEC8]">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
+          <button
+            type="button"
+            onClick={onGoHome}
+            className="font-display text-lg font-extrabold tracking-tight text-[#1769AA] whitespace-nowrap shrink-0 text-left"
+          >
+            Prepare 3_Online Dictation
+          </button>
+
+          <div className="hidden md:flex items-center gap-4 text-xs sm:text-sm text-[#475569] tabular-nums">
+            <span>{classNameLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Đã trả lời {answeredCount}/{worksheet.questions.length} câu
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onGoHome}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{isTeacherPreview ? 'Quay lại Cổng Giáo viên' : 'Về Trang chủ'}</span>
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-[940px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
+        <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl overflow-hidden shadow-xs">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch p-6 sm:p-8 bg-[#F9F4E8]/70">
+            <div className="md:col-span-8 flex flex-col justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold text-[#D97706]">
+                  Worksheet · {classNameLabel} · {worksheet.teacherName}
+                  {worksheet.dueDate ? ` · Hạn nộp: ${worksheet.dueDate}` : ''}
+                </p>
+                <h1
+                  className="mt-2 font-display text-2xl sm:text-3xl font-extrabold text-[#182945] tracking-tight"
+                  style={{ textWrap: 'balance' }}
+                >
+                  {worksheet.title}
+                </h1>
+                {worksheet.instructions && (
+                  <p className="mt-2.5 text-sm sm:text-base text-[#475569] leading-relaxed">
+                    {worksheet.instructions}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-2 pt-2">
+                <div className="flex items-center justify-between text-xs text-[#64748B] tabular-nums">
+                  <span>
+                    {worksheet.questions.length} câu hỏi · Tổng điểm tối đa:{' '}
+                    {worksheet.totalPoints}
+                  </span>
+                  <span className="font-semibold text-[#182945]">
+                    {answeredCount}/{worksheet.questions.length} câu ({progressPercent}%)
+                  </span>
+                </div>
+                <div className="h-2 w-full bg-[#EFE8D8] rounded-full overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#D97706] transition-all duration-200"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="md:col-span-4">
+              <ArtisticImageFrame
+                src={worksheetQuestImg}
+                alt="Minh họa phiếu bài tập khám phá, bút chì màu và dấu sao vàng"
+                theme="worksheet"
+                className="aspect-[4/3] md:h-full rounded-2xl border border-[#E6DEC8]"
+              />
+            </div>
+          </div>
+        </section>
+
+        {loadingSub ? (
+          <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-6 text-sm text-[#64748B] text-center">
+            Đang mở phiếu bài tập...
+          </div>
+        ) : (
+          <>
+            {submission && (
+              <section className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <div
+                      className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 border ${
+                        submission.maxScore > 0 &&
+                        submission.score / submission.maxScore >= 0.8
+                          ? 'bg-[#FEF3DE] border-[#F59E0B]/40 text-[#D97706]'
+                          : 'bg-[#E8F3FC] border-[#1769AA]/30 text-[#1769AA]'
+                      }`}
+                    >
+                      <svg
+                        viewBox="0 0 32 32"
+                        aria-hidden="true"
+                        className="w-7 h-7"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        {submission.maxScore > 0 &&
+                        submission.score / submission.maxScore >= 0.8 ? (
+                          <>
+                            <path d="M10 7h12v7a6 6 0 0 1-12 0V7Z" fill="white" />
+                            <path d="M10 9H6.5a2 2 0 0 0 0 4H10M22 9h3.5a2 2 0 0 1 0 4H22M16 20v5M11.5 25h9" />
+                          </>
+                        ) : (
+                          <>
+                            <circle cx="16" cy="16" r="10" fill="white" />
+                            <path d="m19.5 12.5-2.2 5.3-5.3 2.2 2.2-5.3 5.3-2.2Z" />
+                          </>
+                        )}
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-[#64748B]">
+                        {submission.status === 'reviewed'
+                          ? 'Cô giáo đã chấm & nhận xét'
+                          : 'Bài đã nộp · Hệ thống đã chấm tự động'}
+                      </p>
+                      <p className="mt-0.5 font-display text-2xl sm:text-3xl font-extrabold text-[#1769AA] tabular-nums">
+                        {submission.score} / {submission.maxScore} điểm
+                      </p>
+                      <p className="text-xs sm:text-sm text-[#334155] mt-0.5">
+                        {submission.maxScore > 0 &&
+                        submission.score / submission.maxScore >= 0.8
+                          ? 'Xuất sắc! Em đã làm rất chắc kiến thức của buổi học này.'
+                          : 'Em hãy xem lại giải thích từng câu bên dưới rồi bấm Làm lại để nâng điểm nhé.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {worksheet.status === 'published' && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingAgain((prev) => !prev)}
+                      className="px-4 py-2.5 text-xs font-semibold text-[#1769AA] bg-[#E8F3FC] hover:bg-[#D7ECFB] rounded-xl transition-colors self-start sm:self-auto whitespace-nowrap shrink-0"
+                    >
+                      {editingAgain ? 'Xem lại kết quả đã nộp' : 'Làm lại Worksheet'}
+                    </button>
+                  )}
+                </div>
+
+                {submission.teacherFeedback && (
+                  <div className="bg-[#FBF8F1] border border-[#E6DEC8] rounded-xl p-4 text-sm text-[#182945] flex items-start gap-2.5">
+                    <MessageSquare className="w-4 h-4 text-[#1769AA] mt-0.5 shrink-0" />
+                    <div>
+                      <p className="text-xs font-semibold text-[#1769AA]">
+                        Nhận xét của cô giáo
+                      </p>
+                      <p className="mt-0.5 leading-relaxed">{submission.teacherFeedback}</p>
+                    </div>
+                  </div>
+                )}
+
+                {submitMessage && (
+                  <p className="text-xs font-medium text-[#158D64]">{submitMessage}</p>
+                )}
+              </section>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {worksheet.questions.map((q, idx) => {
+                const currentVal = answers[q.id] || '';
+                const correct = showGradedResult ? isQuestionCorrect(q, currentVal) : false;
+
+                return (
+                  <article
+                    key={q.id}
+                    className={`bg-[#FFFDF8] border rounded-2xl p-5 sm:p-6 space-y-3 shadow-xs ${
+                      showGradedResult
+                        ? correct
+                          ? 'border-emerald-300'
+                          : 'border-rose-300'
+                        : 'border-[#E6DEC8]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <h2 className="font-display text-base sm:text-lg font-bold text-[#182945] leading-snug">
+                        <span className="inline-block px-2 py-0.5 mr-2 rounded-lg bg-[#E8F3FC] text-[#1769AA] font-mono text-xs tabular-nums align-middle">
+                          Câu {idx + 1}
+                        </span>
+                        <span>{q.prompt}</span>
+                      </h2>
+                      <span className="text-xs font-semibold text-[#64748B] tabular-nums shrink-0 pt-1">
+                        {q.points} điểm
+                      </span>
+                    </div>
+
+                    {q.hint && !showGradedResult && (
+                      <p className="text-xs text-[#64748B]">Gợi ý: {q.hint}</p>
+                    )}
+
+                    {q.type === 'mcq' && Array.isArray(q.options) ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                        {q.options.map((opt, optIdx) => {
+                          const isChosen = currentVal === opt;
+                          const isCorrectOpt =
+                            showGradedResult &&
+                            normalizeAnswer(opt) === normalizeAnswer(q.correctAnswer);
+
+                          return (
+                            <label
+                              key={`${q.id}-opt-${optIdx}`}
+                              className={`flex items-center gap-3 p-3.5 min-h-[44px] rounded-xl border text-sm transition-colors ${
+                                showGradedResult ? 'cursor-default' : 'cursor-pointer'
+                              } ${
+                                showGradedResult && isCorrectOpt
+                                  ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-semibold'
+                                  : showGradedResult && isChosen && !correct
+                                  ? 'bg-rose-50 border-rose-300 text-rose-900'
+                                  : isChosen
+                                  ? 'bg-[#E8F3FC] border-[#1769AA] text-[#182945] font-semibold'
+                                  : 'bg-[#FBF8F1] border-[#E6DEC8] text-[#334155] hover:bg-[#F3EDE0]'
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name={`ws-q-${q.id}`}
+                                value={opt}
+                                checked={isChosen}
+                                disabled={showGradedResult}
+                                onChange={() =>
+                                  setAnswers((prev) => ({ ...prev, [q.id]: opt }))
+                                }
+                                className="accent-[#1769AA]"
+                              />
+                              <span className="font-mono text-xs text-[#64748B]">
+                                {String.fromCharCode(65 + optIdx)}.
+                              </span>
+                              <span>{opt}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="pt-1">
+                        <input
+                          type="text"
+                          value={currentVal}
+                          disabled={showGradedResult}
+                          onChange={(e) =>
+                            setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                          }
+                          placeholder={
+                            q.type === 'fill'
+                              ? 'Nhập từ còn thiếu vào đây...'
+                              : 'Viết câu trả lời hoàn chỉnh của bạn...'
+                          }
+                          className="w-full px-4 py-3 text-sm bg-[#FBF8F1] border border-[#D8CEB8] rounded-xl focus:bg-white focus:border-[#1769AA] outline-none disabled:bg-[#F3EDE0]"
+                        />
+                      </div>
+                    )}
+
+                    {showGradedResult && (
+                      <div className="pt-3 border-t border-[#EAE2CF] text-xs sm:text-sm space-y-1">
+                        <p
+                          className={`font-semibold inline-flex items-center gap-1.5 ${
+                            correct ? 'text-[#158D64]' : 'text-rose-700'
+                          }`}
+                        >
+                          {correct ? (
+                            <>
+                              <CheckCircle2 className="w-4 h-4 shrink-0" />
+                              Chính xác (+{q.points} điểm)
+                            </>
+                          ) : (
+                            <>
+                              <XCircle className="w-4 h-4 shrink-0" />
+                              Chưa chính xác · Đáp án đúng: {q.correctAnswer}
+                            </>
+                          )}
+                        </p>
+                        {q.explanation && (
+                          <p className="text-[#475569]">{q.explanation}</p>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+
+              {errorMsg && (
+                <p role="alert" className="text-xs font-medium text-rose-600">
+                  {errorMsg}
+                </p>
+              )}
+
+              {!showGradedResult && (
+                <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-xs sm:text-sm text-[#475569] tabular-nums">
+                    Đã hoàn thành{' '}
+                    <span className="font-semibold text-[#182945]">
+                      {answeredCount}/{worksheet.questions.length}
+                    </span>{' '}
+                    câu hỏi.
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors disabled:opacity-60"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>{submitting ? 'Đang nộp bài...' : 'Nộp bài Worksheet'}</span>
+                  </button>
+                </div>
+              )}
+            </form>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

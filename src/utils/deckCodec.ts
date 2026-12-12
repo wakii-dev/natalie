@@ -99,6 +99,67 @@ export function buildDeckUrl(deck: VocabDeck, absolute = true): string {
   return `${window.location.origin}${relative}`;
 }
 
+export function buildAssignmentUrl(
+  assignmentId: string,
+  absolute = true,
+  classId?: string
+): string {
+  const params = new URLSearchParams();
+  if (classId && classId !== 'all') {
+    params.set('class', classId);
+  }
+  params.set('assignment', assignmentId);
+  const relative = `${getBasePath()}?${params.toString()}`;
+  if (!absolute || typeof window === 'undefined') {
+    return relative;
+  }
+  return `${window.location.origin}${relative}`;
+}
+
+export function buildLessonUrl(classId: string, lessonId: string, absolute = true): string {
+  const params = new URLSearchParams();
+  params.set('class', classId);
+  params.set('lesson', lessonId);
+  const relative = `${getBasePath()}?${params.toString()}`;
+  if (!absolute || typeof window === 'undefined') {
+    return relative;
+  }
+  return `${window.location.origin}${relative}`;
+}
+
+export function buildWorksheetUrl(
+  classId: string,
+  worksheetId: string,
+  absolute = true
+): string {
+  const params = new URLSearchParams();
+  params.set('class', classId);
+  params.set('worksheet', worksheetId);
+  const relative = `${getBasePath()}?${params.toString()}`;
+  if (!absolute || typeof window === 'undefined') {
+    return relative;
+  }
+  return `${window.location.origin}${relative}`;
+}
+
+export function buildJoinClassUrl(joinCode: string, absolute = true): string {
+  const params = new URLSearchParams();
+  params.set('join', joinCode.toUpperCase());
+  const relative = `${getBasePath()}?${params.toString()}`;
+  if (!absolute || typeof window === 'undefined') {
+    return relative;
+  }
+  return `${window.location.origin}${relative}`;
+}
+
+export function buildHomeUrl(absolute = false): string {
+  const relative = getBasePath();
+  if (!absolute || typeof window === 'undefined') {
+    return relative;
+  }
+  return `${window.location.origin}${relative}`;
+}
+
 export function buildAdminUrl(absolute = false): string {
   const relative = `${getBasePath()}?page=admin`;
   if (!absolute || typeof window === 'undefined') {
@@ -108,21 +169,76 @@ export function buildAdminUrl(absolute = false): string {
 }
 
 export interface AppRoute {
-  view: 'study' | 'admin';
+  view: 'home' | 'study' | 'lesson' | 'worksheet' | 'admin';
   deckId: string | null;
+  assignmentId: string | null;
+  classId: string | null;
+  lessonId: string | null;
+  worksheetId: string | null;
+  joinCode: string | null;
   encodedData: string | null;
 }
 
 export function readAppRoute(): AppRoute {
   if (typeof window === 'undefined') {
-    return { view: 'study', deckId: null, encodedData: null };
+    return {
+      view: 'home',
+      deckId: null,
+      assignmentId: null,
+      classId: null,
+      lessonId: null,
+      worksheetId: null,
+      joinCode: null,
+      encodedData: null,
+    };
   }
   const params = new URLSearchParams(window.location.search);
   const path = window.location.pathname.replace(/\/+$/, '');
   const isAdmin = params.get('page') === 'admin' || path.endsWith('/admin');
 
   if (isAdmin) {
-    return { view: 'admin', deckId: null, encodedData: null };
+    return {
+      view: 'admin',
+      deckId: null,
+      assignmentId: null,
+      classId: null,
+      lessonId: null,
+      worksheetId: null,
+      joinCode: null,
+      encodedData: null,
+    };
+  }
+
+  const classId = params.get('class');
+  const lessonId = params.get('lesson');
+  const worksheetId = params.get('worksheet');
+  const assignmentId = params.get('assignment');
+  const joinCode = params.get('join');
+
+  if (classId && lessonId) {
+    return {
+      view: 'lesson',
+      deckId: null,
+      assignmentId: null,
+      classId,
+      lessonId,
+      worksheetId: null,
+      joinCode: null,
+      encodedData: null,
+    };
+  }
+
+  if (classId && worksheetId) {
+    return {
+      view: 'worksheet',
+      deckId: null,
+      assignmentId: null,
+      classId,
+      lessonId: null,
+      worksheetId,
+      joinCode: null,
+      encodedData: null,
+    };
   }
 
   let deckId = params.get('deck');
@@ -131,9 +247,27 @@ export function readAppRoute(): AppRoute {
     deckId = decodeURIComponent(path.slice(deckSegIndex + '/deck/'.length)) || null;
   }
 
+  if (!deckId && !assignmentId) {
+    return {
+      view: 'home',
+      deckId: null,
+      assignmentId: null,
+      classId,
+      lessonId: null,
+      worksheetId: null,
+      joinCode: joinCode ? joinCode.trim().toUpperCase() : null,
+      encodedData: null,
+    };
+  }
+
   return {
     view: 'study',
     deckId,
+    assignmentId,
+    classId,
+    lessonId: null,
+    worksheetId: null,
+    joinCode: null,
     encodedData: params.get('d'),
   };
 }

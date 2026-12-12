@@ -1,0 +1,373 @@
+import { useState } from 'react';
+import { ArrowLeft, BookOpen, Eye, EyeOff, Play, Volume2 } from 'lucide-react';
+import { VocabDeck } from '../data/flyersDecks';
+import { ClassLesson, ClassWorksheet, TeacherAssignment } from '../utils/firestoreSync';
+import { speakEnglish } from '../utils/speech';
+import { ArtisticImageFrame } from './ArtisticImageFrame';
+import lessonCoverImg from '../assets/images/lesson_storybook_cover_1797048596344.jpg';
+
+interface LessonViewerProps {
+  lesson: ClassLesson;
+  classNameLabel: string;
+  linkedWorksheets: ClassWorksheet[];
+  linkedAssignments: TeacherAssignment[];
+  isTeacherPreview?: boolean;
+  onPracticeVocab: (deck: VocabDeck) => void;
+  onOpenWorksheet: (worksheet: ClassWorksheet) => void;
+  onOpenAssignment: (assignment: TeacherAssignment) => void;
+  onGoHome: () => void;
+}
+
+function renderFormattedLine(line: string, index: number) {
+  const trimmed = line.trim();
+  if (!trimmed) {
+    return <div key={index} className="h-3" />;
+  }
+  if (trimmed.startsWith('## ')) {
+    return (
+      <h3
+        key={index}
+        className="mt-5 mb-2 font-display text-base sm:text-lg font-bold text-[#182945]"
+      >
+        {trimmed.slice(3)}
+      </h3>
+    );
+  }
+  if (trimmed.startsWith('# ')) {
+    return (
+      <h2
+        key={index}
+        className="mt-6 mb-3 px-4 py-2.5 rounded-xl bg-[#F6EFE0] font-display text-lg font-bold text-[#1769AA]"
+      >
+        {trimmed.slice(2)}
+      </h2>
+    );
+  }
+  if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+    return (
+      <div
+        key={index}
+        className="flex items-start gap-2.5 pl-1 py-1 text-sm sm:text-base text-[#334155] leading-relaxed"
+      >
+        <span
+          className="mt-2 w-2 h-2 rounded-full bg-[#E08A1E] shrink-0"
+          aria-hidden="true"
+        />
+        <span>{trimmed.slice(2)}</span>
+      </div>
+    );
+  }
+  return (
+    <p
+      key={index}
+      className="text-sm sm:text-base text-[#334155] leading-relaxed py-0.5"
+    >
+      {trimmed}
+    </p>
+  );
+}
+
+export function LessonViewer({
+  lesson,
+  classNameLabel,
+  linkedWorksheets,
+  linkedAssignments,
+  isTeacherPreview = false,
+  onPracticeVocab,
+  onOpenWorksheet,
+  onOpenAssignment,
+  onGoHome,
+}: LessonViewerProps) {
+  const [hideVietnamese, setHideVietnamese] = useState(false);
+  const [speakingWordId, setSpeakingWordId] = useState<string | null>(null);
+  const lines = lesson.content.split('\n');
+
+  const handleSpeakWord = (id: string, word: string) => {
+    setSpeakingWordId(id);
+    speakEnglish(word);
+  };
+
+  const handleLaunchVocabPractice = () => {
+    if (lesson.vocabItems.length === 0) return;
+    onPracticeVocab({
+      id: `lesson-${lesson.id}`,
+      title: `${lesson.unitLabel ? `${lesson.unitLabel} · ` : ''}${lesson.title}`,
+      subtitle: lesson.summary || `Từ vựng bài học · ${lesson.vocabItems.length} từ`,
+      isCustom: true,
+      items: lesson.vocabItems,
+    });
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
+      <header className="bg-[#FFFDF8]/95 backdrop-blur-xs border-b border-[#E6DEC8]">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
+          <button
+            type="button"
+            onClick={onGoHome}
+            className="font-display text-lg font-extrabold tracking-tight text-[#1769AA] whitespace-nowrap shrink-0 text-left"
+          >
+            Prepare 3_Online Dictation
+          </button>
+
+          <nav
+            aria-label="Điều hướng bài học"
+            className="hidden md:flex items-center gap-6 text-sm font-medium text-[#475569]"
+          >
+            <a
+              href="#lesson-content"
+              className="hover:text-[#182945] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+            >
+              Nội dung bài giảng
+            </a>
+            {lesson.vocabItems.length > 0 && (
+              <a
+                href="#lesson-vocab"
+                className="hover:text-[#182945] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+              >
+                Từ vựng trọng tâm
+              </a>
+            )}
+            {(linkedWorksheets.length > 0 || linkedAssignments.length > 0) && (
+              <a
+                href="#lesson-tasks"
+                className="hover:text-[#182945] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+              >
+                Bài tập sau giờ học
+              </a>
+            )}
+          </nav>
+
+          <button
+            type="button"
+            onClick={onGoHome}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#182945] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{isTeacherPreview ? 'Quay lại Cổng Giáo viên' : 'Về Trang chủ'}</span>
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-[1000px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-8">
+        {isTeacherPreview && (
+          <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600">
+            <span>
+              <strong className="text-[#1769AA]">Chế độ xem thử giáo án (Giáo viên):</strong> Đây là giao diện học viên sẽ nhìn thấy khi mở Lesson này.
+            </span>
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="font-semibold text-[#1769AA] hover:underline self-start sm:self-auto whitespace-nowrap"
+            >
+              Trở về Cổng Giáo viên →
+            </button>
+          </div>
+        )}
+        <section
+          id="lesson-content"
+          className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl overflow-hidden shadow-xs"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch p-6 sm:p-8 bg-[#F9F4E8]/70 border-b border-[#EAE2CF]">
+            <div className="md:col-span-8 flex flex-col justify-center">
+              <p className="text-xs font-semibold text-[#1769AA]">
+                {classNameLabel} · {lesson.unitLabel || 'Bài học'} · {lesson.teacherName}
+              </p>
+              <h1
+                className="mt-2 font-display text-2xl sm:text-3xl font-extrabold text-[#182945] tracking-tight"
+                style={{ textWrap: 'balance' }}
+              >
+                {lesson.title}
+              </h1>
+              {lesson.summary && (
+                <p className="mt-3 text-sm sm:text-base text-[#475569] leading-relaxed">
+                  {lesson.summary}
+                </p>
+              )}
+            </div>
+            <div className="md:col-span-4">
+              <ArtisticImageFrame
+                src={lessonCoverImg}
+                alt="Minh họa sách bài giảng và la bàn khám phá"
+                theme="lesson"
+                className="aspect-[4/3] md:h-full rounded-2xl border border-[#E6DEC8]"
+              />
+            </div>
+          </div>
+
+          <div className="p-6 sm:p-8">
+            {lines.map((line, idx) => renderFormattedLine(line, idx))}
+          </div>
+        </section>
+
+        {lesson.vocabItems.length > 0 && (
+          <section
+            id="lesson-vocab"
+            className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-6 sm:p-8 shadow-xs"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="font-display text-xl font-bold text-[#182945] flex items-center gap-2">
+                  <BookOpen className="w-5 h-5 text-[#1769AA]" />
+                  <span>Từ vựng trọng tâm ({lesson.vocabItems.length} từ)</span>
+                </h2>
+                <p className="mt-1 text-xs sm:text-sm text-[#64748B]">
+                  Bấm biểu tượng loa để nghe phát âm tiếng Anh chuẩn hoặc bật chế độ che nghĩa để tự kiểm tra.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setHideVietnamese((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#334155] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap"
+                >
+                  {hideVietnamese ? (
+                    <>
+                      <Eye className="w-4 h-4 text-[#1769AA]" />
+                      <span>Hiện nghĩa tiếng Việt</span>
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="w-4 h-4 text-[#D97706]" />
+                      <span>Che nghĩa để tự nhẩm</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLaunchVocabPractice}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap"
+                >
+                  <Play className="w-4 h-4" />
+                  <span>Luyện bộ từ bài này</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-6 divide-y divide-[#EAE2CF] border border-[#E6DEC8] rounded-2xl overflow-hidden bg-white">
+              {lesson.vocabItems.map((item, idx) => {
+                const isActiveWord = speakingWordId === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-4 sm:p-5 flex items-start justify-between gap-3 transition-colors ${
+                      isActiveWord ? 'bg-[#EEF6FD]' : 'hover:bg-[#FBF8F1]/80'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <span className="w-7 h-7 rounded-lg bg-[#E8F3FC] text-[#1769AA] font-mono text-xs font-semibold tabular-nums flex items-center justify-center shrink-0 mt-0.5">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-baseline gap-2 flex-wrap">
+                          <span className="font-display text-base sm:text-lg font-bold text-[#182945]">
+                            {item.en}
+                          </span>
+                          {item.pos && (
+                            <span className="text-xs text-[#64748B]">({item.pos})</span>
+                          )}
+                          {item.ipa && (
+                            <span className="font-mono text-xs text-[#64748B]">
+                              {item.ipa}
+                            </span>
+                          )}
+                        </div>
+                        {!hideVietnamese ? (
+                          <p className="mt-0.5 text-sm text-[#334155] font-medium">
+                            {item.vi}
+                          </p>
+                        ) : (
+                          <p className="mt-0.5 text-xs text-[#94A3B8]">
+                            Đang ẩn nghĩa tiếng Việt — hãy tự nhớ lại nghĩa của từ này
+                          </p>
+                        )}
+                        {item.example && (
+                          <p className="mt-1 text-xs sm:text-sm text-[#64748B]">
+                            {item.example}
+                            {!hideVietnamese && item.exampleVi ? ` — ${item.exampleVi}` : ''}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSpeakWord(item.id, item.en)}
+                      aria-label={`Nghe phát âm ${item.en}`}
+                      className={`p-2.5 rounded-xl transition-colors shrink-0 ${
+                        isActiveWord
+                          ? 'bg-[#1769AA] text-white'
+                          : 'text-[#1769AA] bg-[#E8F3FC] hover:bg-[#D7ECFB]'
+                      }`}
+                    >
+                      <Volume2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {(linkedWorksheets.length > 0 || linkedAssignments.length > 0) && (
+          <section
+            id="lesson-tasks"
+            className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-6 sm:p-8 space-y-5 shadow-xs"
+          >
+            <div>
+              <p className="text-xs font-semibold text-[#D97706]">Nhiệm vụ sau khi đọc bài</p>
+              <h2 className="mt-1 font-display text-xl font-bold text-[#182945]">
+                Bài tập liên quan của lớp
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {linkedWorksheets.map((ws) => (
+                <div
+                  key={ws.id}
+                  className="bg-[#FBF8F1] border border-[#E6DEC8] rounded-2xl p-5 flex flex-col justify-between gap-4"
+                >
+                  <div>
+                    <p className="text-xs font-semibold text-[#D97706] tabular-nums">
+                      Worksheet · {ws.questions.length} câu · {ws.totalPoints} điểm
+                    </p>
+                    <h3 className="mt-1.5 font-display text-base font-bold text-[#182945]">
+                      {ws.title}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenWorksheet(ws)}
+                    className="w-full px-4 py-2.5 text-xs font-semibold text-white bg-[#D97706] hover:bg-[#B45309] rounded-xl transition-colors"
+                  >
+                    Mở làm Worksheet
+                  </button>
+                </div>
+              ))}
+              {linkedAssignments.map((asg) => (
+                <div
+                  key={asg.id}
+                  className="bg-[#FBF8F1] border border-[#E6DEC8] rounded-2xl p-5 flex flex-col justify-between gap-4"
+                >
+                  <div>
+                    <p className="text-xs font-semibold text-[#158D64] tabular-nums">
+                      Bài tập từ vựng · {asg.items.length} từ
+                    </p>
+                    <h3 className="mt-1.5 font-display text-base font-bold text-[#182945]">
+                      {asg.title}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAssignment(asg)}
+                    className="w-full px-4 py-2.5 text-xs font-semibold text-white bg-[#158D64] hover:bg-[#0F7652] rounded-xl transition-colors"
+                  >
+                    Làm bài tập từ vựng
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}

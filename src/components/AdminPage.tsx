@@ -1,19 +1,120 @@
-import { useMemo, useState } from 'react';
-import { Check, Copy, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { User } from 'firebase/auth';
+import {
+  BookOpen,
+  Check,
+  Copy,
+  ExternalLink,
+  FileText,
+  Layers,
+  LayoutGrid,
+  Lock,
+  LogIn,
+  LogOut,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { VocabDeck, VocabItem } from '../data/flyersDecks';
-import { buildDeckUrl } from '../utils/deckCodec';
+import { buildAssignmentUrl, buildDeckUrl, buildJoinClassUrl } from '../utils/deckCodec';
+import {
+  AssignmentMode,
+  AssignmentSubmission,
+  ClassLesson,
+  ClassWorksheet,
+  Classroom,
+  PRIMARY_TEACHER_EMAIL,
+  TeacherAssignment,
+  TeacherMember,
+  UserRole,
+  addTeacherMember,
+  loadAssignmentSubmissions,
+  loadClassLessons,
+  loadTeacherClasses,
+  loadTeacherMembers,
+  removeTeacherMember,
+} from '../utils/firestoreSync';
+import { TeacherClassesPanel } from './TeacherClassesPanel';
+import { TeacherCurriculumFlowPanel } from './TeacherCurriculumFlowPanel';
+import { LessonPanelAction, TeacherLessonsPanel } from './TeacherLessonsPanel';
+import { TeacherWorksheetsPanel, WorksheetPanelAction } from './TeacherWorksheetsPanel';
+
+type AdminTab = 'overview' | 'classes' | 'lessons' | 'worksheets' | 'assignments' | 'roles';
 
 interface AdminPageProps {
   builtInDecks: VocabDeck[];
-  customDecks: VocabDeck[];
-  onSaveCustomDeck: (deck: VocabDeck, isEdit: boolean) => void;
-  onDeleteCustomDeck: (deckId: string) => void;
-  onOpenDeckLink: (deck: VocabDeck) => void;
+  assignments: TeacherAssignment[];
+  user: User | null;
+  role: UserRole;
+  authReady: boolean;
+  authLoading: boolean;
+  onSignIn: () => void;
+  onSignOut: () => void;
+  onSaveAssignment: (payload: {
+    id: string;
+    classId: string;
+    className: string;
+    lessonId?: string;
+    title: string;
+    subtitle: string;
+    recommendedMode: AssignmentMode;
+    dueDate: string;
+    status: 'open' | 'closed';
+    items: VocabItem[];
+  }) => Promise<void>;
+  onDeleteAssignment: (assignment: TeacherAssignment) => Promise<void>;
+  onRefreshTeacherData: (classesOverride?: Classroom[]) => Promise<void>;
+  onOpenAssignment: (assignment: TeacherAssignment) => void;
+  onOpenLesson: (lesson: ClassLesson) => void;
+  onOpenWorksheet: (worksheet: ClassWorksheet) => void;
+  onGoHome: () => void;
 }
 
 const SAMPLE_PAIRS = `Phòng khách | living room | n | /ˈlɪvɪŋ ruːm/ | My family watches TV in the living room. | Gia đình tôi xem TV trong phòng khách.
 Ban công | balcony
 Tủ lạnh | fridge`;
+
+const MODE_LABELS: Record<AssignmentMode, string> = {
+  typing: 'Gõ từ',
+  dictation: 'Nghe chính tả',
+  choice: 'Trắc nghiệm',
+  flashcards: 'Thẻ ghi nhớ',
+};
+
+const TAB_META: Record<AdminTab, { label: string; title: string; subtitle: string }> = {
+  overview: {
+    label: 'Lộ trình Giảng dạy',
+    title: 'Lộ trình Giảng dạy & Quản lý Lesson',
+    subtitle: 'Điều phối lớp học, giáo án buổi học, worksheet và bài tập từ vựng theo chuẩn Trung tâm.',
+  },
+  classes: {
+    label: 'Lớp học & Học viên',
+    title: 'Quản lý Lớp học & Sĩ số Học viên',
+    subtitle: 'Mở lớp mới, cấp mã mời học viên và theo dõi trạng thái ghi danh từng lớp.',
+  },
+  lessons: {
+    label: 'Giáo án Lesson',
+    title: 'Thư viện Giáo án Lesson theo lớp',
+    subtitle: 'Soạn nội dung giảng dạy, cấu trúc ngữ pháp và danh sách từ vựng trọng tâm từng buổi.',
+  },
+  worksheets: {
+    label: 'Phiếu Worksheet',
+    title: 'Soạn & Chấm Phiếu Worksheet',
+    subtitle: 'Quản lý phiếu bài tập gắn theo buổi học, xem bài nộp và gửi nhận xét cho học viên.',
+  },
+  assignments: {
+    label: 'Bài tập Từ vựng',
+    title: 'Giao & Theo dõi Bài tập Từ vựng',
+    subtitle: 'Giao bài gõ từ, nghe chính tả theo từng Lesson và xem kết quả luyện tập của cả lớp.',
+  },
+  roles: {
+    label: 'Phân quyền Trợ giảng',
+    title: 'Phân quyền Giáo viên & Trợ giảng',
+    subtitle: 'Cấp quyền quản lý lớp học cho giáo viên phụ trách hoặc trợ giảng trung tâm.',
+  },
+};
 
 function parseDeckLines(raw: string, deckId: string): VocabItem[] {
   return raw
@@ -67,516 +168,1546 @@ function slugifyId(text: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 28);
-  return `${base || 'bo-tu'}-${Date.now().toString(36).slice(-4)}`;
+  return `${base || 'bai-tap'}-${Date.now().toString(36).slice(-4)}`;
 }
 
 export function AdminPage({
   builtInDecks,
-  customDecks,
-  onSaveCustomDeck,
-  onDeleteCustomDeck,
-  onOpenDeckLink,
+  assignments,
+  user,
+  role,
+  authReady,
+  authLoading,
+  onSignIn,
+  onSignOut,
+  onSaveAssignment,
+  onDeleteAssignment,
+  onRefreshTeacherData,
+  onOpenAssignment,
+  onOpenLesson,
+  onOpenWorksheet,
+  onGoHome,
 }: AdminPageProps) {
-  const [activeTab, setActiveTab] = useState<'list' | 'editor'>('list');
-  const [editingDeckId, setEditingDeckId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [classes, setClasses] = useState<Classroom[]>([]);
+  const [selectedClassId, setSelectedClassId] = useState<string>('');
+  const [flowRefreshSignal, setFlowRefreshSignal] = useState(0);
+
+  const [lessonPanelAction, setLessonPanelAction] = useState<LessonPanelAction | null>(null);
+  const [worksheetPanelAction, setWorksheetPanelAction] =
+    useState<WorksheetPanelAction | null>(null);
+
+  const [assignmentView, setAssignmentView] = useState<'list' | 'editor'>('list');
+  const [assignmentClassFilter, setAssignmentClassFilter] = useState<string>('selected');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [targetClassId, setTargetClassId] = useState<string>('all');
+  const [targetLessonId, setTargetLessonId] = useState<string>('');
+  const [editorClassLessons, setEditorClassLessons] = useState<ClassLesson[]>([]);
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
+  const [recommendedMode, setRecommendedMode] = useState<AssignmentMode>('typing');
+  const [dueDate, setDueDate] = useState('');
+  const [status, setStatus] = useState<'open' | 'closed'>('open');
   const [rawLines, setRawLines] = useState(SAMPLE_PAIRS);
   const [formError, setFormError] = useState('');
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [lastSavedDeck, setLastSavedDeck] = useState<VocabDeck | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  const allDecks = useMemo(
-    () => [...customDecks, ...builtInDecks],
-    [customDecks, builtInDecks]
-  );
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [lastSavedAssignment, setLastSavedAssignment] = useState<{
+    id: string;
+    classId: string;
+    title: string;
+  } | null>(null);
+
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(null);
+  const [submissions, setSubmissions] = useState<AssignmentSubmission[]>([]);
+  const [submissionsLoading, setSubmissionsLoading] = useState(false);
+
+  const [coTeachers, setCoTeachers] = useState<TeacherMember[]>([]);
+  const [coTeacherUid, setCoTeacherUid] = useState('');
+  const [coTeacherName, setCoTeacherName] = useState('');
+  const [roleFeedback, setRoleFeedback] = useState<string | null>(null);
+  const [roleBusy, setRoleBusy] = useState(false);
+
+  const activeClass = classes.find((c) => c.id === selectedClassId) || classes[0] || null;
+
+  const refreshClasses = async () => {
+    try {
+      const list = await loadTeacherClasses();
+      setClasses(list);
+      setSelectedClassId((prev) => {
+        if (prev && list.some((c) => c.id === prev)) return prev;
+        return list[0]?.id || '';
+      });
+      setFlowRefreshSignal((n) => n + 1);
+      await onRefreshTeacherData(list);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  useEffect(() => {
+    if (user && role === 'teacher') {
+      void loadTeacherClasses()
+        .then((list) => {
+          setClasses(list);
+          setSelectedClassId((prev) =>
+            prev && list.some((c) => c.id === prev) ? prev : list[0]?.id || ''
+          );
+        })
+        .catch((err) => console.error(err));
+    }
+  }, [user, role]);
+
+  useEffect(() => {
+    if (user && role === 'teacher' && activeTab === 'roles') {
+      void loadTeacherMembers()
+        .then(setCoTeachers)
+        .catch((err) => console.error(err));
+    }
+  }, [user, role, activeTab]);
+
+  useEffect(() => {
+    if (
+      user &&
+      role === 'teacher' &&
+      activeTab === 'assignments' &&
+      assignmentView === 'editor' &&
+      targetClassId &&
+      targetClassId !== 'all'
+    ) {
+      void loadClassLessons(targetClassId, true)
+        .then(setEditorClassLessons)
+        .catch(() => setEditorClassLessons([]));
+    } else {
+      setEditorClassLessons([]);
+    }
+  }, [user, role, activeTab, assignmentView, targetClassId]);
 
   const previewItems = useMemo(
-    () => parseDeckLines(rawLines, editingDeckId || 'preview'),
-    [rawLines, editingDeckId]
+    () => parseDeckLines(rawLines, editingId || 'preview'),
+    [rawLines, editingId]
   );
 
-  const handleCopyLink = async (deck: VocabDeck) => {
-    const url = buildDeckUrl(deck, true);
+  const selectedAssignment = useMemo(
+    () => assignments.find((a) => a.id === selectedAssignmentId) || null,
+    [assignments, selectedAssignmentId]
+  );
+
+  const filteredAssignments = useMemo(() => {
+    if (assignmentClassFilter === 'all-filter') return assignments;
+    if (assignmentClassFilter === 'general') {
+      return assignments.filter((a) => !a.classId || a.classId === 'all');
+    }
+    if (assignmentClassFilter === 'selected') {
+      if (!selectedClassId) return assignments;
+      return assignments.filter((a) => a.classId === selectedClassId);
+    }
+    return assignments.filter((a) => a.classId === assignmentClassFilter);
+  }, [assignments, assignmentClassFilter, selectedClassId]);
+
+  const copyText = async (text: string, id: string) => {
     try {
-      await navigator.clipboard.writeText(url);
-      setCopiedId(deck.id);
-      window.setTimeout(() => {
-        setCopiedId((prev) => (prev === deck.id ? null : prev));
-      }, 1800);
+      await navigator.clipboard.writeText(text);
     } catch {
-      // Fallback copy via temporary textarea if clipboard API is restricted
       const textarea = document.createElement('textarea');
-      textarea.value = url;
+      textarea.value = text;
       document.body.appendChild(textarea);
       textarea.select();
       document.execCommand('copy');
       document.body.removeChild(textarea);
-      setCopiedId(deck.id);
-      window.setTimeout(() => {
-        setCopiedId((prev) => (prev === deck.id ? null : prev));
-      }, 1800);
+    }
+    setCopiedId(id);
+    window.setTimeout(() => {
+      setCopiedId((prev) => (prev === id ? null : prev));
+    }, 1800);
+  };
+
+  const startNewAssignment = () => {
+    setEditingId(null);
+    setTargetClassId(selectedClassId || 'all');
+    setTargetLessonId('');
+    setTitle('');
+    setSubtitle('');
+    setRecommendedMode('typing');
+    setDueDate('');
+    setStatus('open');
+    setRawLines(SAMPLE_PAIRS);
+    setFormError('');
+    setActiveTab('assignments');
+    setAssignmentView('editor');
+  };
+
+  const startAssignmentFromLesson = (lesson?: ClassLesson) => {
+    setEditingId(null);
+    setTargetClassId(lesson?.classId || selectedClassId || 'all');
+    setTargetLessonId(lesson?.id || '');
+    setTitle(
+      lesson
+        ? `Luyện từ vựng · ${lesson.unitLabel ? `${lesson.unitLabel} — ` : ''}${lesson.title}`
+        : ''
+    );
+    setSubtitle(
+      lesson
+        ? `Ôn tập từ vựng trọng tâm của buổi học ${lesson.unitLabel || lesson.title}`
+        : ''
+    );
+    setRecommendedMode('typing');
+    setDueDate('');
+    setStatus('open');
+    setRawLines(
+      lesson && lesson.vocabItems.length > 0
+        ? serializeDeckLines(lesson.vocabItems)
+        : SAMPLE_PAIRS
+    );
+    setFormError('');
+    setActiveTab('assignments');
+    setAssignmentView('editor');
+  };
+
+  const startEditAssignment = (assignment: TeacherAssignment) => {
+    setEditingId(assignment.id);
+    setTargetClassId(assignment.classId || 'all');
+    setTargetLessonId(assignment.lessonId || '');
+    setTitle(assignment.title);
+    setSubtitle(assignment.subtitle);
+    setRecommendedMode(assignment.recommendedMode);
+    setDueDate(assignment.dueDate);
+    setStatus(assignment.status);
+    setRawLines(serializeDeckLines(assignment.items));
+    setFormError('');
+    setActiveTab('assignments');
+    setAssignmentView('editor');
+  };
+
+  const cloneBuiltInToAssignment = (deck: VocabDeck) => {
+    setEditingId(null);
+    setTargetClassId(selectedClassId || 'all');
+    setTargetLessonId('');
+    setTitle(`Bài tập: ${deck.title}`);
+    setSubtitle(deck.subtitle);
+    setRecommendedMode('typing');
+    setDueDate('');
+    setStatus('open');
+    setRawLines(serializeDeckLines(deck.items));
+    setFormError('');
+    setActiveTab('assignments');
+    setAssignmentView('editor');
+  };
+
+  const handleInspectSubmissions = async (assignment: TeacherAssignment) => {
+    setSelectedAssignmentId(assignment.id);
+    setSubmissionsLoading(true);
+    try {
+      const list = await loadAssignmentSubmissions(assignment.id, assignment.classId);
+      setSubmissions(list);
+    } catch (err) {
+      console.error(err);
+      setSubmissions([]);
+    } finally {
+      setSubmissionsLoading(false);
     }
   };
 
-  const startNewDeck = () => {
-    setEditingDeckId(null);
-    setTitle('');
-    setSubtitle('');
-    setRawLines(SAMPLE_PAIRS);
-    setFormError('');
-    setLastSavedDeck(null);
-    setActiveTab('editor');
+  const handleToggleStatus = async (assignment: TeacherAssignment) => {
+    try {
+      await onSaveAssignment({
+        id: assignment.id,
+        classId: assignment.classId || 'all',
+        className: assignment.className || 'Tất cả học sinh',
+        lessonId: assignment.lessonId || '',
+        title: assignment.title,
+        subtitle: assignment.subtitle,
+        recommendedMode: assignment.recommendedMode,
+        dueDate: assignment.dueDate,
+        status: assignment.status === 'open' ? 'closed' : 'open',
+        items: assignment.items,
+      });
+      setFlowRefreshSignal((n) => n + 1);
+    } catch (err) {
+      console.error(err);
+    }
   };
 
-  const startEditDeck = (deck: VocabDeck) => {
-    setEditingDeckId(deck.isCustom ? deck.id : null);
-    setTitle(deck.isCustom ? deck.title : `${deck.title} (Bản sao)`);
-    setSubtitle(deck.subtitle);
-    setRawLines(serializeDeckLines(deck.items));
-    setFormError('');
-    setLastSavedDeck(null);
-    setActiveTab('editor');
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanTitle = title.trim();
     if (!cleanTitle) {
-      setFormError('Vui lòng nhập tên bộ từ vựng.');
+      setFormError('Vui lòng nhập tên bài tập.');
       return;
     }
 
-    const deckId = editingDeckId || slugifyId(cleanTitle);
-    const items = parseDeckLines(rawLines, deckId);
+    const assignmentId = editingId || slugifyId(cleanTitle);
+    const items = parseDeckLines(rawLines, assignmentId);
 
     if (items.length === 0) {
       setFormError('Cần ít nhất 1 cặp từ đúng định dạng: Nghĩa tiếng Việt | English');
       return;
     }
 
-    const deck: VocabDeck = {
-      id: deckId,
-      title: cleanTitle,
-      subtitle: subtitle.trim() || `Bộ từ vựng · ${items.length} từ`,
-      isCustom: true,
-      items,
-    };
+    const matchedClass = classes.find((c) => c.id === targetClassId);
+    const className =
+      targetClassId === 'all' ? 'Tất cả học sinh' : matchedClass?.name || 'Lớp học';
 
-    onSaveCustomDeck(deck, Boolean(editingDeckId));
-    setLastSavedDeck(deck);
-    setActiveTab('list');
+    setSaving(true);
+    setFormError('');
+    try {
+      await onSaveAssignment({
+        id: assignmentId,
+        classId: targetClassId,
+        className,
+        lessonId: targetClassId === 'all' ? '' : targetLessonId,
+        title: cleanTitle,
+        subtitle: subtitle.trim() || `Bài tập từ vựng · ${items.length} từ`,
+        recommendedMode,
+        dueDate: dueDate.trim(),
+        status,
+        items,
+      });
+      setLastSavedAssignment({
+        id: assignmentId,
+        classId: targetClassId,
+        title: cleanTitle,
+      });
+      setFlowRefreshSignal((n) => n + 1);
+      setAssignmentView('list');
+    } catch (err) {
+      console.error(err);
+      setFormError('Không thể lưu bài tập lên hệ thống. Vui lòng thử lại.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAddCoTeacher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setRoleBusy(true);
+    setRoleFeedback(null);
+    try {
+      await addTeacherMember(user, coTeacherUid, coTeacherName);
+      setCoTeacherUid('');
+      setCoTeacherName('');
+      const updated = await loadTeacherMembers();
+      setCoTeachers(updated);
+      setRoleFeedback('Đã cấp quyền Cô giáo thành công.');
+    } catch (err) {
+      setRoleFeedback(
+        err instanceof Error ? err.message : 'Không thể cấp quyền. Vui lòng kiểm tra lại UID.'
+      );
+    } finally {
+      setRoleBusy(false);
+    }
+  };
+
+  const handleRemoveCoTeacher = async (uid: string) => {
+    setRoleBusy(true);
+    setRoleFeedback(null);
+    try {
+      await removeTeacherMember(uid);
+      const updated = await loadTeacherMembers();
+      setCoTeachers(updated);
+      setRoleFeedback('Đã thu hồi quyền Cô giáo.');
+    } catch {
+      setRoleFeedback('Không thể thu hồi quyền lúc này.');
+    } finally {
+      setRoleBusy(false);
+    }
+  };
+
+  const handleJumpCreateWorksheetForLesson = (lesson?: ClassLesson) => {
+    if (lesson && lesson.classId !== selectedClassId) {
+      setSelectedClassId(lesson.classId);
+    }
+    setWorksheetPanelAction({
+      type: 'create',
+      lessonId: lesson?.id,
+      defaultTitle: lesson
+        ? `Worksheet · ${lesson.unitLabel ? `${lesson.unitLabel} — ` : ''}${lesson.title}`
+        : '',
+    });
+    setActiveTab('worksheets');
+  };
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex items-center justify-center p-4">
+        <div className="bg-white border border-slate-200 rounded-xl px-6 py-5 text-sm text-slate-600">
+          Đang kiểm tra quyền tài khoản...
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900">
+        <header className="bg-white border-b border-slate-200">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
+            <span className="text-lg font-bold tracking-tight text-[#1769AA] whitespace-nowrap shrink-0">
+              Cổng Quản lý Giáo viên · Prepare 3
+            </span>
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              Về Cổng Học viên
+            </button>
+          </div>
+        </header>
+        <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
+          <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
+            <Lock className="w-8 h-8 text-[#1769AA] mx-auto" />
+            <h1 className="mt-3 text-xl font-bold text-slate-900">
+              Đăng nhập tài khoản Giáo viên
+            </h1>
+            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              Vui lòng đăng nhập bằng tài khoản Google của giáo viên hoặc trợ giảng trung tâm để quản lý lớp học, giáo án Lesson, phiếu Worksheet và chấm bài.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={onSignIn}
+                disabled={authLoading}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-60"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>{authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onGoHome}
+                className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+              >
+                Về Cổng Học viên
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (role !== 'teacher') {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900">
+        <header className="bg-white border-b border-slate-200">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
+            <span className="text-lg font-bold tracking-tight text-[#1769AA] whitespace-nowrap shrink-0">
+              Prepare 3 · Trung tâm Anh ngữ
+            </span>
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              Về Cổng Học viên
+            </button>
+          </div>
+        </header>
+        <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
+          <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
+            <ShieldCheck className="w-8 h-8 text-slate-400 mx-auto" />
+            <h1 className="mt-3 text-xl font-bold text-slate-900">
+              Khu vực dành riêng cho Giáo viên
+            </h1>
+            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              Tài khoản <span className="font-semibold text-slate-900">{user.email}</span> hiện có quyền <span className="font-semibold text-slate-900">Học viên</span>. Chỉ tài khoản Giáo viên trung tâm mới có quyền truy cập hệ thống quản lý lớp và giáo án.
+            </p>
+            <div className="mt-4 bg-slate-50 border border-slate-200 rounded-lg p-3 text-left">
+              <p className="text-xs text-slate-500">
+                Mã UID của bạn (gửi cho giáo viên quản lý để thêm vào lớp hoặc cấp quyền trợ giảng):
+              </p>
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <code className="text-xs font-mono text-slate-800 truncate">{user.uid}</code>
+                <button
+                  type="button"
+                  onClick={() => copyText(user.uid, 'my-uid')}
+                  className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-100 shrink-0"
+                >
+                  {copiedId === 'my-uid' ? 'Đã chép' : 'Chép UID'}
+                </button>
+              </div>
+            </div>
+            <div className="mt-6">
+              <button
+                type="button"
+                onClick={onGoHome}
+                className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
+              >
+                Về trang học của học viên
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutGrid }> = [
+    { id: 'overview', label: 'Lộ trình Giảng dạy', icon: LayoutGrid },
+    { id: 'classes', label: 'Lớp học & Học viên', icon: Users },
+    { id: 'lessons', label: 'Giáo án Lesson', icon: BookOpen },
+    { id: 'worksheets', label: 'Phiếu Worksheet', icon: FileText },
+    { id: 'assignments', label: 'Bài tập Từ vựng', icon: Layers },
+    { id: 'roles', label: 'Phân quyền Trợ giảng', icon: ShieldCheck },
+  ];
+
+  const handleSelectTab = (tab: AdminTab) => {
+    setActiveTab(tab);
+    if (tab === 'assignments') {
+      setAssignmentView('list');
+    }
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900">
-      <header className="bg-white border-b border-slate-200">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
-          <button
-            type="button"
-            onClick={() => setActiveTab('list')}
-            className="text-lg font-bold tracking-tight text-[#1769AA] whitespace-nowrap shrink-0 text-left"
-          >
-            Quản trị từ vựng Flyers
-          </button>
-
-          <nav
-            aria-label="Điều hướng quản trị"
-            className="hidden md:flex items-center gap-6 text-sm font-medium"
-          >
-            <button
-              type="button"
-              onClick={() => setActiveTab('list')}
-              className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'list'
-                  ? 'border-[#1769AA] text-[#1769AA] font-semibold'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
-              }`}
-            >
-              Danh sách bộ từ
-            </button>
-            <button
-              type="button"
-              onClick={startNewDeck}
-              className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'editor'
-                  ? 'border-[#1769AA] text-[#1769AA] font-semibold'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
-              }`}
-            >
-              Tạo bộ từ mới
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenDeckLink(builtInDecks[0])}
-              className="py-1.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300 transition-colors whitespace-nowrap shrink-0"
-            >
-              Trang học mặc định
-            </button>
-          </nav>
-
-          <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={startNewDeck}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] rounded-lg hover:bg-[#12558B] transition-colors whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              Tạo bộ từ
-            </button>
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F8FAFC] text-slate-900">
+      {/* Desktop Left Sidebar — Strictly English Center / Teacher Portal */}
+      <aside className="hidden lg:flex lg:w-64 xl:w-[272px] shrink-0 bg-white border-r border-slate-200 flex-col justify-between">
+        <div className="p-5 space-y-6">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1769AA]">
+              Trung tâm Anh ngữ
+            </p>
+            <p className="mt-0.5 text-lg font-bold tracking-tight text-slate-900">
+              Cổng Quản lý Giáo viên
+            </p>
           </div>
+
+          {/* Active Class Switcher in Sidebar */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="sidebar-class-select"
+                className="text-[11px] font-semibold text-slate-500"
+              >
+                Lớp đang giảng dạy
+              </label>
+              {activeClass && (
+                <span className="font-mono text-[11px] font-semibold text-[#1769AA]">
+                  {activeClass.joinCode}
+                </span>
+              )}
+            </div>
+
+            {classes.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => handleSelectTab('classes')}
+                className="w-full px-3 py-2 text-xs font-semibold text-[#1769AA] bg-white border border-slate-200 hover:border-[#1769AA] rounded-lg transition-colors text-left"
+              >
+                + Mở lớp học đầu tiên
+              </button>
+            ) : (
+              <>
+                <select
+                  id="sidebar-class-select"
+                  value={activeClass?.id || ''}
+                  onChange={(e) => setSelectedClassId(e.target.value)}
+                  className="w-full px-2.5 py-2 text-xs font-semibold text-slate-900 bg-white border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                >
+                  {classes.map((cls) => (
+                    <option key={cls.id} value={cls.id}>
+                      {cls.name}
+                    </option>
+                  ))}
+                </select>
+                {activeClass && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyText(buildJoinClassUrl(activeClass.joinCode, true), 'sidebar-invite')
+                    }
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
+                  >
+                    {copiedId === 'sidebar-invite' ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>Đã chép link mời lớp</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Chép link mời học viên</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          <nav aria-label="Điều hướng giáo viên" className="space-y-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectTab(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm rounded-lg transition-colors whitespace-nowrap text-left ${
+                    isActive
+                      ? 'bg-[#1769AA]/10 text-[#1769AA] font-semibold'
+                      : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
         </div>
 
-        <nav
-          aria-label="Điều hướng quản trị trên di động"
-          className="md:hidden border-t border-slate-100 px-4 py-2 flex items-center gap-2 overflow-x-auto"
-        >
-          <button
-            type="button"
-            onClick={() => setActiveTab('list')}
-            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'list'
-                ? 'bg-[#1769AA]/10 text-[#1769AA] font-semibold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            Danh sách bộ từ
-          </button>
-          <button
-            type="button"
-            onClick={startNewDeck}
-            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'editor'
-                ? 'bg-[#1769AA]/10 text-[#1769AA] font-semibold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            Tạo bộ từ mới
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenDeckLink(builtInDecks[0])}
-            className="px-3 py-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap shrink-0"
-          >
-            Trang học mặc định
-          </button>
-        </nav>
-      </header>
-
-      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-        {lastSavedDeck && (
-          <div
-            role="status"
-            className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-          >
-            <div className="text-sm text-emerald-950">
-              <p className="font-semibold">
-                Đã lưu bộ từ "{lastSavedDeck.title}" ({lastSavedDeck.items.length} từ)
-              </p>
-              <p className="mt-1 font-mono text-xs text-emerald-800 break-all">
-                {buildDeckUrl(lastSavedDeck, true)}
-              </p>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => handleCopyLink(lastSavedDeck)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors whitespace-nowrap"
-              >
-                {copiedId === lastSavedDeck.id ? (
-                  <>
-                    <Check className="w-4 h-4" />
-                    Đã sao chép
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4" />
-                    Sao chép link học
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenDeckLink(lastSavedDeck)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1769AA] rounded-lg hover:bg-[#12558B] transition-colors whitespace-nowrap"
-              >
-                <ExternalLink className="w-4 h-4" />
-                Mở link
-              </button>
-            </div>
+        {/* Teacher Account Footer */}
+        <div className="p-4 border-t border-slate-200 space-y-3">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-slate-900 truncate">
+              {user.displayName || 'Giáo viên'}
+            </p>
+            <p className="text-[11px] text-slate-500 truncate">{user.email}</p>
           </div>
-        )}
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Đăng xuất</span>
+          </button>
+        </div>
+      </aside>
 
-        {activeTab === 'list' ? (
-          <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h1 className="text-xl font-bold text-slate-900">
-                  Quản lý bộ từ & Đường dẫn riêng
-                </h1>
-                <p className="mt-1 text-sm text-slate-600">
-                  Mỗi bộ từ có một đường dẫn độc lập để gửi cho học sinh làm bài, không cho chuyển đổi bộ từ khác trong lúc học.
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Mobile Header & Scrollable Nav */}
+        <header className="lg:hidden bg-white border-b border-slate-200">
+          <div className="px-4 py-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#1769AA]">
+                Trung tâm Anh ngữ · Giáo viên
+              </p>
+              <p className="text-sm font-bold text-slate-900 truncate">
+                {activeClass ? activeClass.name : 'Cổng Quản lý Giáo viên'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Đăng xuất</span>
+            </button>
+          </div>
+
+          <nav
+            aria-label="Điều hướng giáo viên trên di động"
+            className="border-t border-slate-100 px-3 py-2 flex items-center gap-1.5 overflow-x-auto"
+          >
+            {navItems.map((item) => {
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectTab(item.id)}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? 'bg-[#1769AA]/10 text-[#1769AA]'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+        </header>
+
+        {/* Desktop Contextual Header Bar */}
+        <header className="hidden lg:flex bg-white border-b border-slate-200 px-8 py-4 items-center justify-between gap-6">
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-slate-900 truncate">
+              {TAB_META[activeTab].title}
+            </h2>
+            <p className="text-xs text-slate-500 truncate">{TAB_META[activeTab].subtitle}</p>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="text-right">
+              <p className="text-xs font-semibold text-slate-900">
+                {user.displayName || 'Giáo viên'}
+              </p>
+              <p className="text-[11px] text-slate-500">Quản lý giảng dạy</p>
+            </div>
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Đăng xuất</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+          {activeTab === 'overview' && (
+            <TeacherCurriculumFlowPanel
+              user={user}
+              classes={classes}
+              selectedClassId={selectedClassId}
+              assignments={assignments}
+              refreshSignal={flowRefreshSignal}
+              onSelectClass={setSelectedClassId}
+              onRefreshTeacherData={onRefreshTeacherData}
+              onGoToClasses={() => setActiveTab('classes')}
+              onCreateLesson={() => {
+                setLessonPanelAction({ type: 'create' });
+                setActiveTab('lessons');
+              }}
+              onEditLesson={(lesson) => {
+                setSelectedClassId(lesson.classId);
+                setLessonPanelAction({ type: 'edit', lessonId: lesson.id });
+                setActiveTab('lessons');
+              }}
+              onPreviewLesson={onOpenLesson}
+              onCreateWorksheetForLesson={handleJumpCreateWorksheetForLesson}
+              onReviewWorksheet={(ws) => {
+                setSelectedClassId(ws.classId);
+                setWorksheetPanelAction({ type: 'review', worksheetId: ws.id });
+                setActiveTab('worksheets');
+              }}
+              onEditWorksheet={(ws) => {
+                setSelectedClassId(ws.classId);
+                setWorksheetPanelAction({ type: 'edit', worksheetId: ws.id });
+                setActiveTab('worksheets');
+              }}
+              onCreateAssignmentForLesson={startAssignmentFromLesson}
+              onInspectAssignment={(asg) => {
+                setAssignmentClassFilter(asg.classId || 'selected');
+                setActiveTab('assignments');
+                setAssignmentView('list');
+                void handleInspectSubmissions(asg);
+              }}
+              onEditAssignment={startEditAssignment}
+            />
+          )}
+
+          {activeTab === 'classes' && (
+            <TeacherClassesPanel
+              user={user}
+              classes={classes}
+              selectedClassId={selectedClassId}
+              onSelectClass={setSelectedClassId}
+              onRefreshClasses={refreshClasses}
+              onJumpToTab={(tab) => {
+                if (tab === 'assignments') {
+                  setAssignmentClassFilter('selected');
+                  setAssignmentView('list');
+                }
+                setActiveTab(tab);
+              }}
+            />
+          )}
+
+          {activeTab === 'lessons' && (
+            <TeacherLessonsPanel
+              user={user}
+              classes={classes}
+              selectedClassId={selectedClassId}
+              initialAction={lessonPanelAction}
+              onConsumeInitialAction={() => setLessonPanelAction(null)}
+              onSelectClass={setSelectedClassId}
+              onOpenLesson={onOpenLesson}
+              onCreateWorksheetForLesson={handleJumpCreateWorksheetForLesson}
+              onCreateAssignmentForLesson={startAssignmentFromLesson}
+              onLessonsChanged={() => setFlowRefreshSignal((n) => n + 1)}
+              onGoToClasses={() => setActiveTab('classes')}
+            />
+          )}
+
+          {activeTab === 'worksheets' && (
+            <TeacherWorksheetsPanel
+              user={user}
+              classes={classes}
+              selectedClassId={selectedClassId}
+              initialAction={worksheetPanelAction}
+              onConsumeInitialAction={() => setWorksheetPanelAction(null)}
+              onWorksheetsChanged={() => setFlowRefreshSignal((n) => n + 1)}
+              onSelectClass={setSelectedClassId}
+              onOpenWorksheet={onOpenWorksheet}
+              onGoToClasses={() => setActiveTab('classes')}
+            />
+          )}
+
+          {activeTab === 'assignments' && lastSavedAssignment && (
+            <div
+              role="status"
+              className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div className="text-sm text-emerald-950">
+                <p className="font-semibold">
+                  Đã lưu bài tập "{lastSavedAssignment.title}" và đồng bộ cho lớp
+                </p>
+                <p className="mt-1 font-mono text-xs text-emerald-800 break-all">
+                  {buildAssignmentUrl(lastSavedAssignment.id, true, lastSavedAssignment.classId)}
                 </p>
               </div>
-              <span className="text-xs font-medium text-slate-500 tabular-nums shrink-0">
-                Tổng {allDecks.length} bộ từ
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyText(
+                      buildAssignmentUrl(lastSavedAssignment.id, true, lastSavedAssignment.classId),
+                      lastSavedAssignment.id
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors whitespace-nowrap"
+                >
+                  {copiedId === lastSavedAssignment.id ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      Đã sao chép
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      Chép link giao bài
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
+          )}
 
-            <div className="mt-6 overflow-x-auto border border-slate-200 rounded-lg">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500">
-                    <th className="py-3 px-4">Tên bộ từ</th>
-                    <th className="py-3 px-4">Số từ</th>
-                    <th className="py-3 px-4">Đường dẫn riêng</th>
-                    <th className="py-3 px-4 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {allDecks.map((deck) => {
-                    const sharePath = buildDeckUrl(deck, false);
+          {activeTab === 'assignments' && assignmentView === 'list' && (
+            <div className="space-y-6">
+              <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div>
+                    <h1 className="text-xl font-bold text-slate-900">
+                      Bài tập từ vựng giao theo lớp
+                    </h1>
+                    <p className="mt-1 text-sm text-slate-600">
+                      Bài tập giao cho lớp nào thì chỉ học viên thuộc lớp đó nhìn thấy và nộp kết quả về cho giáo viên.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <select
+                      aria-label="Lọc bài tập theo lớp"
+                      value={assignmentClassFilter}
+                      onChange={(e) => setAssignmentClassFilter(e.target.value)}
+                      className="px-3 py-2 text-xs sm:text-sm font-medium bg-slate-50 border border-slate-200 rounded-lg focus:border-[#1769AA] outline-none"
+                    >
+                      <option value="all-filter">Tất cả bài tập ({assignments.length})</option>
+                      {selectedClassId && (
+                        <option value="selected">
+                          Lớp đang chọn ({classes.find((c) => c.id === selectedClassId)?.name || 'Lớp'})
+                        </option>
+                      )}
+                      <option value="general">Giao chung toàn hệ thống</option>
+                      {classes.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          Lớp: {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={startNewAssignment}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Giao bài từ vựng mới</span>
+                    </button>
+                  </div>
+                </div>
+
+                {filteredAssignments.length === 0 ? (
+                  <div className="mt-6 border border-dashed border-slate-200 rounded-xl p-8 text-center">
+                    <p className="text-sm font-semibold text-slate-900">
+                      Chưa có bài tập từ vựng nào trong bộ lọc này
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Bấm "Giao bài từ vựng mới", hoặc vào tab Lộ trình Giảng dạy để chuyển từ vựng của một Lesson thành bài tập.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={startNewAssignment}
+                      className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Tạo bài tập đầu tiên
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-6 overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500">
+                          <th className="py-3 px-4">Tên bài tập & Lớp</th>
+                          <th className="py-3 px-4">Chế độ & Trạng thái</th>
+                          <th className="py-3 px-4">Số từ</th>
+                          <th className="py-3 px-4 text-right">Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-sm">
+                        {filteredAssignments.map((assignment) => {
+                          const shareUrl = buildAssignmentUrl(
+                            assignment.id,
+                            true,
+                            assignment.classId
+                          );
+                          const isCopied = copiedId === assignment.id;
+                          const isSelected = selectedAssignmentId === assignment.id;
+
+                          return (
+                            <tr
+                              key={`${assignment.classId}-${assignment.id}`}
+                              className="hover:bg-slate-50/70 transition-colors"
+                            >
+                              <td className="py-4 px-4 align-top">
+                                <div className="text-xs font-semibold text-[#1769AA]">
+                                  {assignment.classId === 'all'
+                                    ? 'Mở chung tất cả học viên'
+                                    : assignment.className}
+                                  {assignment.lessonId ? ' · Đã gắn Lesson' : ''}
+                                </div>
+                                <div className="mt-0.5 font-semibold text-slate-900">
+                                  {assignment.title}
+                                </div>
+                                <div className="mt-0.5 text-xs text-slate-500">
+                                  {assignment.subtitle}
+                                  {assignment.dueDate ? ` · Hạn: ${assignment.dueDate}` : ''}
+                                </div>
+                              </td>
+                              <td className="py-4 px-4 align-top text-xs whitespace-nowrap">
+                                <div className="font-medium text-slate-700">
+                                  {MODE_LABELS[assignment.recommendedMode]}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleToggleStatus(assignment)}
+                                  className={`mt-1 text-xs font-semibold hover:underline ${
+                                    assignment.status === 'open'
+                                      ? 'text-emerald-700'
+                                      : 'text-slate-500'
+                                  }`}
+                                >
+                                  {assignment.status === 'open'
+                                    ? 'Đang mở · Bấm để đóng'
+                                    : 'Đã đóng · Bấm để mở'}
+                                </button>
+                              </td>
+                              <td className="py-4 px-4 align-top font-mono text-xs text-slate-700 tabular-nums whitespace-nowrap">
+                                {assignment.items.length} từ
+                              </td>
+                              <td className="py-4 px-4 align-top">
+                                <div className="flex items-center justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleInspectSubmissions(assignment)}
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                                      isSelected
+                                        ? 'bg-[#1769AA] text-white'
+                                        : 'bg-[#1769AA]/10 text-[#1769AA] hover:bg-[#1769AA]/15'
+                                    }`}
+                                  >
+                                    <Users className="w-3.5 h-3.5" />
+                                    Kết quả lớp
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => copyText(shareUrl, assignment.id)}
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                                      isCopied
+                                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                    }`}
+                                  >
+                                    {isCopied ? (
+                                      <>
+                                        <Check className="w-3.5 h-3.5" />
+                                        Đã chép
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="w-3.5 h-3.5" />
+                                        Link bài
+                                      </>
+                                    )}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenAssignment(assignment)}
+                                    title="Xem thử bài tập"
+                                    className="p-1.5 text-slate-500 hover:text-[#1769AA] hover:bg-slate-100 rounded-md transition-colors"
+                                  >
+                                    <ExternalLink className="w-4 h-4" />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditAssignment(assignment)}
+                                    title="Chỉnh sửa bài tập"
+                                    className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+                                  >
+                                    <Pencil className="w-4 h-4" />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      void onDeleteAssignment(assignment).then(() =>
+                                        setFlowRefreshSignal((n) => n + 1)
+                                      );
+                                    }}
+                                    title="Xóa bài tập"
+                                    className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              {selectedAssignment && (
+                <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-[#1769AA]">
+                        Bảng tiến độ học viên · {selectedAssignment.className}
+                      </p>
+                      <h2 className="mt-0.5 text-lg font-bold text-slate-900">
+                        {selectedAssignment.title}
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleInspectSubmissions(selectedAssignment)}
+                      className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors self-start sm:self-auto"
+                    >
+                      Làm mới kết quả
+                    </button>
+                  </div>
+
+                  {submissionsLoading ? (
+                    <p className="mt-4 text-sm text-slate-500">Đang tải bài làm của học viên...</p>
+                  ) : submissions.length === 0 ? (
+                    <p className="mt-4 text-sm text-slate-500">
+                      Chưa có học viên nào nộp tiến độ cho bài tập này.
+                    </p>
+                  ) : (
+                    <div className="mt-5 overflow-x-auto border border-slate-200 rounded-lg">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500">
+                            <th className="py-3 px-4">Học viên</th>
+                            <th className="py-3 px-4">Từ đã thuộc</th>
+                            <th className="py-3 px-4">Kỷ lục điểm</th>
+                            <th className="py-3 px-4">Trạng thái</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-sm">
+                          {submissions.map((sub) => (
+                            <tr key={sub.studentId}>
+                              <td className="py-3 px-4 font-semibold text-slate-900">
+                                {sub.studentName}
+                              </td>
+                              <td className="py-3 px-4 font-mono text-xs text-slate-700 tabular-nums">
+                                {sub.masteredCount} / {sub.totalItems}
+                              </td>
+                              <td className="py-3 px-4 font-mono text-xs text-slate-700 tabular-nums">
+                                {sub.bestScore}
+                              </td>
+                              <td className="py-3 px-4 text-xs font-semibold">
+                                <span
+                                  className={
+                                    sub.completed ? 'text-emerald-700' : 'text-amber-700'
+                                  }
+                                >
+                                  {sub.completed ? 'Hoàn thành' : 'Đang luyện tập'}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Ngân hàng bộ từ mẫu Prepare 3 / Flyers
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Chọn nhanh một bộ từ mẫu từ giáo trình để giao thành bài tập cho lớp hoặc chép link giao bài.
+                  </p>
+                </div>
+
+                <div className="mt-5 divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                  {builtInDecks.map((deck) => {
+                    const deckUrl = buildDeckUrl(deck, true);
                     const isCopied = copiedId === deck.id;
                     return (
-                      <tr key={deck.id} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="py-4 px-4 align-top">
-                          <div className="font-semibold text-slate-900">{deck.title}</div>
-                          <div className="mt-0.5 text-xs text-slate-500 flex items-center gap-2">
-                            <span>{deck.isCustom ? 'Tự tạo' : 'Có sẵn'}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{deck.subtitle}</span>
-                          </div>
-                        </td>
-                        <td className="py-4 px-4 align-top font-mono text-xs text-slate-700 tabular-nums whitespace-nowrap">
-                          {deck.items.length} từ
-                        </td>
-                        <td className="py-4 px-4 align-top max-w-xs">
-                          <code className="block text-xs font-mono text-slate-600 truncate">
-                            {sharePath}
-                          </code>
-                        </td>
-                        <td className="py-4 px-4 align-top">
-                          <div className="flex items-center justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleCopyLink(deck)}
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
-                                isCopied
-                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                              }`}
-                            >
-                              {isCopied ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5" />
-                                  Đã sao chép
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3.5 h-3.5" />
-                                  Sao chép link
-                                </>
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => onOpenDeckLink(deck)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-md transition-colors whitespace-nowrap shrink-0"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                              Mở bài học
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => startEditDeck(deck)}
-                              title={deck.isCustom ? 'Chỉnh sửa bộ từ' : 'Nhân bản thành bộ từ mới'}
-                              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-
-                            {deck.isCustom && (
-                              <button
-                                type="button"
-                                onClick={() => onDeleteCustomDeck(deck.id)}
-                                title="Xóa bộ từ"
-                                className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        ) : (
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <form
-              onSubmit={handleSubmit}
-              className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5"
-            >
-              <div className="flex items-center justify-between gap-4">
-                <h1 className="text-xl font-bold text-slate-900">
-                  {editingDeckId ? 'Chỉnh sửa bộ từ vựng' : 'Tạo bộ từ vựng mới'}
-                </h1>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('list')}
-                  className="text-xs font-medium text-slate-600 hover:text-slate-900"
-                >
-                  Quay lại danh sách
-                </button>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="admin-deck-title"
-                  className="block text-sm font-medium text-slate-700"
-                >
-                  Tên bộ từ
-                </label>
-                <input
-                  id="admin-deck-title"
-                  type="text"
-                  value={title}
-                  onChange={(e) => {
-                    setTitle(e.target.value);
-                    setFormError('');
-                  }}
-                  placeholder="Ví dụ: Unit 5: Weather & Seasons"
-                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="admin-deck-subtitle"
-                  className="block text-sm font-medium text-slate-700"
-                >
-                  Mô tả ngắn (không bắt buộc)
-                </label>
-                <input
-                  id="admin-deck-subtitle"
-                  type="text"
-                  value={subtitle}
-                  onChange={(e) => setSubtitle(e.target.value)}
-                  placeholder="Ví dụ: Bài ôn tập thứ Ba ngày 15/12"
-                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="admin-deck-lines"
-                    className="block text-sm font-medium text-slate-700"
-                  >
-                    Danh sách từ (mỗi dòng 1 cặp)
-                  </label>
-                  <span className="text-xs text-slate-500 tabular-nums">
-                    Hợp lệ: {previewItems.length} từ
-                  </span>
-                </div>
-                <textarea
-                  id="admin-deck-lines"
-                  rows={10}
-                  value={rawLines}
-                  onChange={(e) => {
-                    setRawLines(e.target.value);
-                    setFormError('');
-                  }}
-                  placeholder={SAMPLE_PAIRS}
-                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
-                />
-                <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
-                  Định dạng: <code className="font-mono">Nghĩa tiếng Việt | English</code> (có thể thêm{' '}
-                  <code className="font-mono">| từ loại | IPA | câu ví dụ | nghĩa câu ví dụ</code>).
-                </p>
-              </div>
-
-              {formError && (
-                <p role="alert" className="text-xs font-medium text-rose-600">
-                  {formError}
-                </p>
-              )}
-
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('list')}
-                  className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
-                >
-                  {editingDeckId ? 'Cập nhật & Tạo link' : 'Lưu bộ từ & Lấy link'}
-                </button>
-              </div>
-            </form>
-
-            <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-slate-900">Xem trước danh sách từ</h2>
-                <span className="text-xs text-slate-500 tabular-nums">
-                  {previewItems.length} từ
-                </span>
-              </div>
-
-              {previewItems.length === 0 ? (
-                <p className="mt-4 text-xs text-slate-500">
-                  Chưa có dòng nào đúng định dạng Nghĩa tiếng Việt | English.
-                </p>
-              ) : (
-                <div className="mt-4 divide-y divide-slate-100 max-h-[420px] overflow-y-auto">
-                  {previewItems.map((item, idx) => (
-                    <div key={item.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
-                      <div className="flex items-start gap-2 min-w-0">
-                        <span className="font-mono text-slate-400 tabular-nums">
-                          {idx + 1}.
-                        </span>
+                      <div
+                        key={deck.id}
+                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
                         <div className="min-w-0">
-                          <div className="flex items-baseline gap-2 flex-wrap">
-                            <p className="font-semibold text-slate-900">{item.en}</p>
-                            {item.ipa && (
-                              <span className="font-mono text-[11px] text-slate-500">
-                                {item.ipa}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-slate-600">{item.vi}</p>
-                          {item.example && (
-                            <p className="mt-1 text-[11px] text-slate-500">
-                              {item.example}
-                            </p>
-                          )}
-                          {item.exampleVi && (
-                            <p className="text-[11px] text-slate-400">
-                              {item.exampleVi}
-                            </p>
-                          )}
+                          <p className="text-sm font-semibold text-slate-900">{deck.title}</p>
+                          <p className="text-xs text-slate-500 mt-0.5 truncate">
+                            {deck.items.length} từ · {deck.subtitle}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => cloneBuiltInToAssignment(deck)}
+                            className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-md transition-colors whitespace-nowrap"
+                          >
+                            Giao cho lớp
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => copyText(deckUrl, deck.id)}
+                            className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap"
+                          >
+                            {isCopied ? 'Đã chép' : 'Chép link'}
+                          </button>
                         </div>
                       </div>
-                      {item.pos && (
-                        <span className="text-slate-400 shrink-0">({item.pos})</span>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
-              )}
+              </section>
             </div>
-          </section>
-        )}
-      </main>
+          )}
+
+          {activeTab === 'assignments' && assignmentView === 'editor' && (
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <form
+                onSubmit={handleSubmit}
+                className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5"
+              >
+                <div className="flex items-center justify-between gap-4">
+                  <h1 className="text-xl font-bold text-slate-900">
+                    {editingId ? 'Chỉnh sửa bài tập từ vựng' : 'Soạn bài tập từ vựng mới'}
+                  </h1>
+                  <button
+                    type="button"
+                    onClick={() => setAssignmentView('list')}
+                    className="text-xs font-medium text-slate-600 hover:text-slate-900"
+                  >
+                    Quay lại danh sách
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="assignment-class"
+                      className="block text-sm font-medium text-slate-700"
+                    >
+                      Giao cho lớp
+                    </label>
+                    <select
+                      id="assignment-class"
+                      value={targetClassId}
+                      disabled={Boolean(editingId)}
+                      onChange={(e) => {
+                        setTargetClassId(e.target.value);
+                        setTargetLessonId('');
+                      }}
+                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none disabled:bg-slate-100"
+                    >
+                      {classes.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          Lớp riêng: {c.name}
+                        </option>
+                      ))}
+                      <option value="all">Mở chung cho tất cả học viên</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="assignment-lesson"
+                      className="block text-sm font-medium text-slate-700"
+                    >
+                      Gắn với Giáo án Lesson (tùy chọn)
+                    </label>
+                    <select
+                      id="assignment-lesson"
+                      value={targetLessonId}
+                      disabled={targetClassId === 'all'}
+                      onChange={(e) => setTargetLessonId(e.target.value)}
+                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none disabled:bg-slate-100"
+                    >
+                      <option value="">Không gắn Lesson cụ thể</option>
+                      {editorClassLessons.map((les) => (
+                        <option key={les.id} value={les.id}>
+                          {les.unitLabel ? `${les.unitLabel} — ` : ''}
+                          {les.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {editingId && (
+                  <p className="text-[11px] text-slate-500 -mt-2">
+                    Lớp nhận bài được giữ cố định sau khi tạo để bảo toàn kết quả học viên đã nộp.
+                  </p>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="assignment-title"
+                    className="block text-sm font-medium text-slate-700"
+                  >
+                    Tên bài tập
+                  </label>
+                  <input
+                    id="assignment-title"
+                    type="text"
+                    value={title}
+                    onChange={(e) => {
+                      setTitle(e.target.value);
+                      setFormError('');
+                    }}
+                    placeholder="Ví dụ: Bài tập về nhà Unit 5 · Thứ Tư"
+                    className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="assignment-subtitle"
+                    className="block text-sm font-medium text-slate-700"
+                  >
+                    Hướng dẫn cho học viên (không bắt buộc)
+                  </label>
+                  <input
+                    id="assignment-subtitle"
+                    type="text"
+                    value={subtitle}
+                    onChange={(e) => setSubtitle(e.target.value)}
+                    placeholder="Ví dụ: Các con hoàn thành Nghe chính tả trước thứ Sáu nhé"
+                    className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label
+                      htmlFor="assignment-mode"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Chế độ đề xuất
+                    </label>
+                    <select
+                      id="assignment-mode"
+                      value={recommendedMode}
+                      onChange={(e) => setRecommendedMode(e.target.value as AssignmentMode)}
+                      className="mt-1.5 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                    >
+                      <option value="typing">Gõ từ</option>
+                      <option value="dictation">Nghe chính tả</option>
+                      <option value="choice">Trắc nghiệm</option>
+                      <option value="flashcards">Thẻ ghi nhớ</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="assignment-due"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Hạn nộp (tùy chọn)
+                    </label>
+                    <input
+                      id="assignment-due"
+                      type="text"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                      placeholder="VD: 18/12"
+                      className="mt-1.5 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="assignment-status"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Trạng thái
+                    </label>
+                    <select
+                      id="assignment-status"
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value as 'open' | 'closed')}
+                      className="mt-1.5 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                    >
+                      <option value="open">Đang mở cho học viên</option>
+                      <option value="closed">Tạm đóng</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="assignment-lines"
+                      className="block text-sm font-medium text-slate-700"
+                    >
+                      Danh sách từ vựng (mỗi dòng 1 cặp)
+                    </label>
+                    <span className="text-xs text-slate-500 tabular-nums">
+                      Hợp lệ: {previewItems.length} từ
+                    </span>
+                  </div>
+                  <textarea
+                    id="assignment-lines"
+                    rows={10}
+                    value={rawLines}
+                    onChange={(e) => {
+                      setRawLines(e.target.value);
+                      setFormError('');
+                    }}
+                    placeholder={SAMPLE_PAIRS}
+                    className="mt-1.5 w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                  />
+                  <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
+                    Định dạng: <code className="font-mono">Nghĩa tiếng Việt | English</code> (có thể thêm{' '}
+                    <code className="font-mono">| từ loại | IPA | câu ví dụ | nghĩa câu ví dụ</code>).
+                  </p>
+                </div>
+
+                {formError && (
+                  <p role="alert" className="text-xs font-medium text-rose-600">
+                    {formError}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setAssignmentView('list')}
+                    className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-60"
+                  >
+                    {saving
+                      ? 'Đang lưu...'
+                      : editingId
+                      ? 'Cập nhật bài tập'
+                      : 'Lưu & Giao bài'}
+                  </button>
+                </div>
+              </form>
+
+              <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-slate-900">Xem trước danh sách từ</h2>
+                  <span className="text-xs text-slate-500 tabular-nums">
+                    {previewItems.length} từ
+                  </span>
+                </div>
+
+                {previewItems.length === 0 ? (
+                  <p className="mt-4 text-xs text-slate-500">
+                    Chưa có dòng nào đúng định dạng Nghĩa tiếng Việt | English.
+                  </p>
+                ) : (
+                  <div className="mt-4 divide-y divide-slate-100 max-h-[460px] overflow-y-auto">
+                    {previewItems.map((item, idx) => (
+                      <div
+                        key={item.id}
+                        className="py-2.5 flex items-start justify-between gap-3 text-xs"
+                      >
+                        <div className="flex items-start gap-2 min-w-0">
+                          <span className="font-mono text-slate-400 tabular-nums">
+                            {idx + 1}.
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-baseline gap-2 flex-wrap">
+                              <p className="font-semibold text-slate-900">{item.en}</p>
+                              {item.ipa && (
+                                <span className="font-mono text-[11px] text-slate-500">
+                                  {item.ipa}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-slate-600">{item.vi}</p>
+                            {item.example && (
+                              <p className="mt-1 text-[11px] text-slate-500">{item.example}</p>
+                            )}
+                            {item.exampleVi && (
+                              <p className="text-[11px] text-slate-400">{item.exampleVi}</p>
+                            )}
+                          </div>
+                        </div>
+                        {item.pos && (
+                          <span className="text-[11px] text-slate-500 shrink-0">{item.pos}</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {activeTab === 'roles' && (
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
+                <div>
+                  <h1 className="text-xl font-bold text-slate-900">Phân quyền lớp học</h1>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Quyền Giáo viên, Học viên và phạm vi từng lớp được kiểm tra trực tiếp trên máy chủ Firestore.
+                  </p>
+                </div>
+
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                  <div className="p-4">
+                    <p className="text-sm font-bold text-slate-900">Giáo viên & Trợ giảng</p>
+                    <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                      Quản lý các lớp học, thêm/tạm nghỉ học viên, soạn giáo án Lesson, thiết kế Worksheet, giao bài tập từ vựng và chấm điểm cả lớp.
+                    </p>
+                  </div>
+                  <div className="p-4">
+                    <p className="text-sm font-bold text-slate-900">Học viên (Student)</p>
+                    <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                      Thuộc lớp nào chỉ được xem nội dung bài học, Worksheet và bài tập của đúng lớp đó. Không truy cập được khu vực quản lý của giáo viên.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="border-t border-slate-100 pt-4">
+                  <p className="text-xs font-semibold text-slate-500">Giáo viên chính (Mặc định)</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-900">
+                    {PRIMARY_TEACHER_EMAIL}
+                  </p>
+                </div>
+              </div>
+
+              <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">Thêm giáo viên trợ giảng</h2>
+                  <p className="mt-1 text-xs text-slate-600">
+                    Nhập mã UID và tên hiển thị để cấp quyền Giáo viên quản lý trung tâm.
+                  </p>
+                </div>
+
+                <form onSubmit={handleAddCoTeacher} className="space-y-3">
+                  <div>
+                    <label
+                      htmlFor="co-teacher-uid"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Firebase UID
+                    </label>
+                    <input
+                      id="co-teacher-uid"
+                      type="text"
+                      value={coTeacherUid}
+                      onChange={(e) => setCoTeacherUid(e.target.value)}
+                      placeholder="Dán mã UID của giáo viên trợ giảng"
+                      className="mt-1 w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="co-teacher-name"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Tên hiển thị
+                    </label>
+                    <input
+                      id="co-teacher-name"
+                      type="text"
+                      value={coTeacherName}
+                      onChange={(e) => setCoTeacherName(e.target.value)}
+                      placeholder="Ví dụ: Cô Lan (Trợ giảng)"
+                      className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none"
+                    />
+                  </div>
+
+                  {roleFeedback && (
+                    <p className="text-xs font-medium text-[#1769AA]">{roleFeedback}</p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={roleBusy || !coTeacherUid.trim()}
+                    className="px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors disabled:opacity-50"
+                  >
+                    {roleBusy ? 'Đang xử lý...' : 'Cấp quyền Giáo viên'}
+                  </button>
+                </form>
+
+                <div className="border-t border-slate-100 pt-4">
+                  <h3 className="text-xs font-semibold text-slate-500">
+                    Danh sách giáo viên được cấp thêm ({coTeachers.length})
+                  </h3>
+                  {coTeachers.length === 0 ? (
+                    <p className="mt-2 text-xs text-slate-500">
+                      Chưa có giáo viên nào được thêm.
+                    </p>
+                  ) : (
+                    <ul className="mt-2 divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                      {coTeachers.map((member) => (
+                        <li
+                          key={member.uid}
+                          className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900">{member.displayName}</p>
+                            <p className="font-mono text-[11px] text-slate-500 truncate">
+                              {member.uid}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleRemoveCoTeacher(member.uid)}
+                            disabled={roleBusy}
+                            className="px-2.5 py-1 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded transition-colors shrink-0"
+                          >
+                            Thu hồi
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

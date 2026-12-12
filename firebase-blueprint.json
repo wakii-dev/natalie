@@ -1,0 +1,927 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Learner account profile, preferences, and last active deck.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth user UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the homepage header.",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address (private to owner).",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Avatar photo URL from Google Sign-In.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["vi-to-en", "en-to-vi"],
+          "description": "Preferred practice translation direction."
+        },
+        "autoSpeak": {
+          "type": "boolean",
+          "description": "Whether pronunciation audio plays automatically."
+        },
+        "lastDeckId": {
+          "type": "string",
+          "description": "Most recently practiced vocabulary deck ID.",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoURL",
+        "direction",
+        "autoSpeak",
+        "lastDeckId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DeckProgress": {
+      "title": "DeckProgress",
+      "description": "Per-user mastery and best score record for a single vocabulary deck.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deckId": {
+          "type": "string",
+          "description": "Vocabulary deck identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "masteredIds": {
+          "type": "array",
+          "description": "List of mastered word IDs within this deck (max 500)."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest achieved score in this deck."
+        },
+        "lastPracticedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest practice session."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when progress record was updated."
+        }
+      },
+      "required": [
+        "userId",
+        "deckId",
+        "masteredIds",
+        "bestScore",
+        "lastPracticedAt",
+        "updatedAt"
+      ]
+    },
+    "CustomDeck": {
+      "title": "CustomDeck",
+      "description": "User-created personal vocabulary deck.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "description": "Deck identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Custom deck title.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Short deck description.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of vocabulary items (1 to 300 items)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when custom deck was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when custom deck was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "id",
+        "title",
+        "subtitle",
+        "items",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TeacherMember": {
+      "title": "TeacherMember",
+      "description": "Trusted teacher role grant record managed by existing teachers.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Teacher Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Teacher display name or note.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "UID of teacher who granted access.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when teacher permission was granted."
+        }
+      },
+      "required": ["uid", "displayName", "addedBy", "createdAt"]
+    },
+    "Classroom": {
+      "title": "Classroom",
+      "description": "A classroom managed by teachers containing lessons, worksheets, students, and targeted assignments.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Classroom identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherId": {
+          "type": "string",
+          "description": "Creator teacher UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherName": {
+          "type": "string",
+          "description": "Teacher display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "name": {
+          "type": "string",
+          "description": "Classroom name (e.g., Flyers 3A).",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "gradeLevel": {
+          "type": "string",
+          "description": "Level or schedule tag.",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "description": "Classroom description or notes.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "joinCode": {
+          "type": "string",
+          "description": "Short classroom join code.",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "archived"],
+          "description": "Classroom lifecycle status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when classroom was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when classroom was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "teacherId",
+        "teacherName",
+        "name",
+        "gradeLevel",
+        "description",
+        "joinCode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClassInvite": {
+      "title": "ClassInvite",
+      "description": "Direct lookup record keyed by joinCode allowing students to preview class title and enroll.",
+      "type": "object",
+      "properties": {
+        "joinCode": {
+          "type": "string",
+          "description": "Join code matching document ID.",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "classId": {
+          "type": "string",
+          "description": "Target classroom ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "className": {
+          "type": "string",
+          "description": "Classroom display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "gradeLevel": {
+          "type": "string",
+          "description": "Level or schedule tag.",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "teacherName": {
+          "type": "string",
+          "description": "Teacher display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "archived"],
+          "description": "Invite status synced from classroom."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when invite was updated."
+        }
+      },
+      "required": [
+        "joinCode",
+        "classId",
+        "className",
+        "gradeLevel",
+        "teacherName",
+        "status",
+        "updatedAt"
+      ]
+    },
+    "ClassMembership": {
+      "title": "ClassMembership",
+      "description": "Student enrollment record linking a student UID to a classroom.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Deterministic ID formatted as classId__studentId.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "classId": {
+          "type": "string",
+          "description": "Parent classroom ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "className": {
+          "type": "string",
+          "description": "Classroom display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "teacherName": {
+          "type": "string",
+          "description": "Teacher display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Student Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Student display name (non-PII).",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Teacher-assigned roll number or note.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "joinCode": {
+          "type": "string",
+          "description": "Join code verified on student self-enrollment or DIRECT when added by teacher.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused"],
+          "description": "Enrollment status."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when student joined the class."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "id",
+        "classId",
+        "className",
+        "teacherName",
+        "studentId",
+        "studentName",
+        "nickname",
+        "joinCode",
+        "status",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "ClassLesson": {
+      "title": "ClassLesson",
+      "description": "Structured lesson content, grammar notes, and key vocabulary published by a teacher for a classroom.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Lesson identifier matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "classId": {
+          "type": "string",
+          "description": "Parent classroom ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherId": {
+          "type": "string",
+          "description": "Creator teacher UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherName": {
+          "type": "string",
+          "description": "Teacher display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "unitLabel": {
+          "type": "string",
+          "description": "Unit or session label.",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "title": {
+          "type": "string",
+          "description": "Lesson title.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short lesson objective or overview.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "content": {
+          "type": "string",
+          "description": "Lesson explanation, grammar, and reading notes.",
+          "minLength": 1,
+          "maxLength": 12000
+        },
+        "vocabItems": {
+          "type": "array",
+          "description": "Optional list of key vocabulary items for this lesson (0 to 100 items)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["published", "draft"],
+          "description": "Whether enrolled students can view the lesson."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when lesson was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when lesson was updated."
+        }
+      },
+      "required": [
+        "id",
+        "classId",
+        "teacherId",
+        "teacherName",
+        "unitLabel",
+        "title",
+        "summary",
+        "content",
+        "vocabItems",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClassWorksheet": {
+      "title": "ClassWorksheet",
+      "description": "Interactive worksheet with multiple-choice, fill-in-the-blank, and sentence exercises for a classroom.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Worksheet identifier matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "classId": {
+          "type": "string",
+          "description": "Parent classroom ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonId": {
+          "type": "string",
+          "description": "Optional linked lesson ID.",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "teacherId": {
+          "type": "string",
+          "description": "Creator teacher UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherName": {
+          "type": "string",
+          "description": "Teacher display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "description": "Worksheet title.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "instructions": {
+          "type": "string",
+          "description": "Worksheet instructions for students.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "dueDate": {
+          "type": "string",
+          "description": "Optional due date label.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "questions": {
+          "type": "array",
+          "description": "Bounded list of worksheet questions (1 to 50 questions)."
+        },
+        "totalPoints": {
+          "type": "integer",
+          "description": "Sum of points across all questions."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["published", "draft"],
+          "description": "Whether enrolled students can view and submit."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when worksheet was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when worksheet was updated."
+        }
+      },
+      "required": [
+        "id",
+        "classId",
+        "lessonId",
+        "teacherId",
+        "teacherName",
+        "title",
+        "instructions",
+        "dueDate",
+        "questions",
+        "totalPoints",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorksheetSubmission": {
+      "title": "WorksheetSubmission",
+      "description": "Student worksheet answers, auto-graded score, and teacher review notes.",
+      "type": "object",
+      "properties": {
+        "worksheetId": {
+          "type": "string",
+          "description": "Parent worksheet ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "classId": {
+          "type": "string",
+          "description": "Parent classroom ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Student Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Student display name (non-PII).",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "answers": {
+          "type": "object",
+          "description": "Map from question ID to student response string."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Score achieved."
+        },
+        "maxScore": {
+          "type": "integer",
+          "description": "Maximum possible points."
+        },
+        "teacherFeedback": {
+          "type": "string",
+          "description": "Optional feedback from teacher.",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["submitted", "reviewed"],
+          "description": "Submission lifecycle state."
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest student submission."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "worksheetId",
+        "classId",
+        "studentId",
+        "studentName",
+        "answers",
+        "score",
+        "maxScore",
+        "teacherFeedback",
+        "status",
+        "submittedAt",
+        "updatedAt"
+      ]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Shared or class-targeted vocabulary assignment created by a teacher for students.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Assignment identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherId": {
+          "type": "string",
+          "description": "Creator teacher UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherName": {
+          "type": "string",
+          "description": "Teacher display name shown on assignment card.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "classId": {
+          "type": "string",
+          "description": "Target classroom ID or 'all' for open access.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "className": {
+          "type": "string",
+          "description": "Target classroom name.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "lessonId": {
+          "type": "string",
+          "description": "Optional linked lesson ID.",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Assignment title.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Instructions or notes for students.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "recommendedMode": {
+          "type": "string",
+          "enum": ["typing", "dictation", "choice", "flashcards"],
+          "description": "Default practice mode selected by teacher."
+        },
+        "dueDate": {
+          "type": "string",
+          "description": "Optional deadline label (YYYY-MM-DD or empty string).",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "closed"],
+          "description": "Whether students can currently access and submit progress."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of vocabulary items (1 to 300 items)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when assignment was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when assignment was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "teacherId",
+        "teacherName",
+        "title",
+        "subtitle",
+        "recommendedMode",
+        "dueDate",
+        "status",
+        "items",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AssignmentSubmission": {
+      "title": "AssignmentSubmission",
+      "description": "Student progress and best score submitted for a teacher assignment.",
+      "type": "object",
+      "properties": {
+        "assignmentId": {
+          "type": "string",
+          "description": "Parent assignment ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Student Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Student display name (non-PII).",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "masteredIds": {
+          "type": "array",
+          "description": "Mastered word IDs in this assignment (max 500)."
+        },
+        "masteredCount": {
+          "type": "integer",
+          "description": "Number of mastered words in this assignment."
+        },
+        "totalItems": {
+          "type": "integer",
+          "description": "Total vocabulary items in the assignment."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest achieved score by the student on this assignment."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether student mastered all words in the assignment."
+        },
+        "lastPracticedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest student practice."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest submission update."
+        }
+      },
+      "required": [
+        "assignmentId",
+        "studentId",
+        "studentName",
+        "masteredIds",
+        "masteredCount",
+        "totalItems",
+        "bestScore",
+        "completed",
+        "lastPracticedAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private learner profile and learning preferences."
+    },
+    "/users/{userId}/progress/{deckId}": {
+      "schema": { "$ref": "#/entities/DeckProgress" },
+      "description": "Per-deck vocabulary mastery and best score for a signed-in learner."
+    },
+    "/users/{userId}/decks/{deckId}": {
+      "schema": { "$ref": "#/entities/CustomDeck" },
+      "description": "Personal custom vocabulary decks owned by a signed-in user."
+    },
+    "/teachers/{teacherUid}": {
+      "schema": { "$ref": "#/entities/TeacherMember" },
+      "description": "Trusted teacher role assignments managed exclusively by teachers."
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "#/entities/Classroom" },
+      "description": "Classrooms created and managed by teachers."
+    },
+    "/classInvites/{joinCode}": {
+      "schema": { "$ref": "#/entities/ClassInvite" },
+      "description": "Join code lookup index for student enrollment."
+    },
+    "/classMemberships/{membershipId}": {
+      "schema": { "$ref": "#/entities/ClassMembership" },
+      "description": "Student roster and class enrollments keyed by classId__studentId."
+    },
+    "/classes/{classId}/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/ClassLesson" },
+      "description": "Lesson content and key vocabulary published per classroom."
+    },
+    "/classes/{classId}/worksheets/{worksheetId}": {
+      "schema": { "$ref": "#/entities/ClassWorksheet" },
+      "description": "Interactive worksheets published per classroom."
+    },
+    "/classes/{classId}/worksheets/{worksheetId}/submissions/{studentUid}": {
+      "schema": { "$ref": "#/entities/WorksheetSubmission" },
+      "description": "Student worksheet answers, scores, and teacher feedback."
+    },
+    "/classes/{classId}/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Vocabulary assignments scoped strictly to enrolled active students of the class."
+    },
+    "/classes/{classId}/assignments/{assignmentId}/submissions/{studentUid}": {
+      "schema": { "$ref": "#/entities/AssignmentSubmission" },
+      "description": "Student mastery and score submissions for a class-scoped vocabulary assignment."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Shared all-student vocabulary assignments published by teachers."
+    },
+    "/assignments/{assignmentId}/submissions/{studentUid}": {
+      "schema": { "$ref": "#/entities/AssignmentSubmission" },
+      "description": "Student progress and completion records per assignment."
+    }
+  }
+}

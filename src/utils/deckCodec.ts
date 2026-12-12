@@ -74,20 +74,51 @@ export function decodeDeckPayload(encoded: string, deckId: string): VocabDeck | 
 }
 
 export function getBasePath(): string {
-  if (typeof window === 'undefined') return '/';
-  let path = window.location.pathname || '/';
-  if (path.endsWith('/index.html')) {
-    path = path.slice(0, -'index.html'.length) || '/';
-  }
-  const trimmed = path.replace(/\/+$/, '');
-  if (trimmed.endsWith('/admin')) {
-    return trimmed.slice(0, -'admin'.length) || '/';
-  }
-  const deckSegIndex = path.indexOf('/deck/');
-  if (deckSegIndex !== -1) {
-    return path.slice(0, deckSegIndex + 1) || '/';
-  }
-  return path.endsWith('/') ? path : `${path}/`;
+  return '/';
+}
+
+const PRACTICE_MODES = [
+  'typing',
+  'dictation',
+  'choice',
+  'flashcards',
+  'wordbank',
+  'video',
+  'game',
+] as const;
+
+function parsePracticeMode(raw: string | null): LessonPracticeModeParam | undefined {
+  return (PRACTICE_MODES as readonly string[]).includes(raw || '')
+    ? (raw as LessonPracticeModeParam)
+    : undefined;
+}
+
+function emptyRoute(): AppRoute {
+  return {
+    view: 'home',
+    deckId: null,
+    assignmentId: null,
+    classId: null,
+    lessonId: null,
+    worksheetId: null,
+    joinCode: null,
+    encodedData: null,
+  };
+}
+
+/** Encode a deck id that may contain slashes as path segments (encode each segment). */
+function encodeDeckPath(id: string): string {
+  return id.split('/').map(encodeURIComponent).join('/');
+}
+
+/** Inverse of encodeDeckPath for the /deck/[...deckPath] catch-all. */
+function decodeDeckPath(segments: string[]): string {
+  return segments.map(decodeURIComponent).join('/');
+}
+
+function prefixOrigin(absolute: boolean, path: string): string {
+  if (!absolute || typeof window === 'undefined') return path;
+  return `${getShareOrigin()}${path}`;
 }
 
 export function getShareOrigin(): string {
@@ -106,32 +137,20 @@ export function isPreviewDevHost(): boolean {
 
 export function buildDeckUrl(deck: VocabDeck, absolute = true): string {
   const params = new URLSearchParams();
-  params.set('deck', deck.id);
   if (deck.isCustom) {
     params.set('d', encodeDeckPayload(deck));
   }
-  const relative = `${getBasePath()}?${params.toString()}`;
-  if (!absolute || typeof window === 'undefined') {
-    return relative;
-  }
-  return `${getShareOrigin()}${relative}`;
+  const qs = params.toString();
+  return prefixOrigin(absolute, `/deck/${encodeDeckPath(deck.id)}${qs ? `?${qs}` : ''}`);
 }
 
-export function buildAssignmentUrl(
-  assignmentId: string,
-  absolute = true,
-  classId?: string
-): string {
+export function buildAssignmentUrl(assignmentId: string, absolute = true, classId?: string): string {
   const params = new URLSearchParams();
   if (classId && classId !== 'all') {
     params.set('class', classId);
   }
-  params.set('assignment', assignmentId);
-  const relative = `${getBasePath()}?${params.toString()}`;
-  if (!absolute || typeof window === 'undefined') {
-    return relative;
-  }
-  return `${getShareOrigin()}${relative}`;
+  const qs = params.toString();
+  return prefixOrigin(absolute, `/assignment/${encodeURIComponent(assignmentId)}${qs ? `?${qs}` : ''}`);
 }
 
 export type LessonPracticeModeParam =
@@ -150,57 +169,33 @@ export function buildLessonUrl(
   practiceMode?: LessonPracticeModeParam
 ): string {
   const params = new URLSearchParams();
-  params.set('class', classId);
-  params.set('lesson', lessonId);
   if (practiceMode) {
     params.set('mode', practiceMode);
   }
-  const relative = `${getBasePath()}?${params.toString()}`;
-  if (!absolute || typeof window === 'undefined') {
-    return relative;
-  }
-  return `${getShareOrigin()}${relative}`;
+  const qs = params.toString();
+  return prefixOrigin(
+    absolute,
+    `/class/${encodeURIComponent(classId)}/lesson/${encodeURIComponent(lessonId)}${qs ? `?${qs}` : ''}`
+  );
 }
 
-export function buildWorksheetUrl(
-  classId: string,
-  worksheetId: string,
-  absolute = true
-): string {
-  const params = new URLSearchParams();
-  params.set('class', classId);
-  params.set('worksheet', worksheetId);
-  const relative = `${getBasePath()}?${params.toString()}`;
-  if (!absolute || typeof window === 'undefined') {
-    return relative;
-  }
-  return `${getShareOrigin()}${relative}`;
+export function buildWorksheetUrl(classId: string, worksheetId: string, absolute = true): string {
+  return prefixOrigin(
+    absolute,
+    `/class/${encodeURIComponent(classId)}/worksheet/${encodeURIComponent(worksheetId)}`
+  );
 }
 
 export function buildJoinClassUrl(joinCode: string, absolute = true): string {
-  const params = new URLSearchParams();
-  params.set('join', joinCode.toUpperCase());
-  const relative = `${getBasePath()}?${params.toString()}`;
-  if (!absolute || typeof window === 'undefined') {
-    return relative;
-  }
-  return `${getShareOrigin()}${relative}`;
+  return prefixOrigin(absolute, `/join/${encodeURIComponent(joinCode.toUpperCase())}`);
 }
 
 export function buildHomeUrl(absolute = false): string {
-  const relative = getBasePath();
-  if (!absolute || typeof window === 'undefined') {
-    return relative;
-  }
-  return `${getShareOrigin()}${relative}`;
+  return prefixOrigin(absolute, '/');
 }
 
 export function buildAdminUrl(absolute = false): string {
-  const relative = `${getBasePath()}?page=admin`;
-  if (!absolute || typeof window === 'undefined') {
-    return relative;
-  }
-  return `${getShareOrigin()}${relative}`;
+  return prefixOrigin(absolute, '/admin');
 }
 
 export function buildReviewUrl(
@@ -213,7 +208,6 @@ export function buildReviewUrl(
   studentView = false
 ): string {
   const params = new URLSearchParams();
-  params.set('page', 'review');
   if (tab && tab !== 'full') {
     params.set('tab', tab);
   }
@@ -232,31 +226,20 @@ export function buildReviewUrl(
   if (studentView) {
     params.set('view', 'user');
   }
-  const relative = `${getBasePath()}?${params.toString()}`;
-  if (!absolute || typeof window === 'undefined') {
-    return relative;
-  }
-  return `${getShareOrigin()}${relative}`;
+  const qs = params.toString();
+  return prefixOrigin(absolute, `/review${qs ? `?${qs}` : ''}`);
 }
 
-export function buildGrammarUrl(
-  topicId?: string,
-  absolute = false,
-  classId?: string
-): string {
+export function buildGrammarUrl(topicId?: string, absolute = false, classId?: string): string {
   const params = new URLSearchParams();
-  params.set('page', 'grammar');
   if (topicId) {
     params.set('topic', topicId);
   }
   if (classId) {
     params.set('class', classId);
   }
-  const relative = `${getBasePath()}?${params.toString()}`;
-  if (!absolute || typeof window === 'undefined') {
-    return relative;
-  }
-  return `${getShareOrigin()}${relative}`;
+  const qs = params.toString();
+  return prefixOrigin(absolute, `/grammar${qs ? `?${qs}` : ''}`);
 }
 
 export interface AppRoute {
@@ -279,19 +262,76 @@ export interface AppRoute {
 
 export function readAppRoute(): AppRoute {
   if (typeof window === 'undefined') {
-    return {
-      view: 'home',
-      deckId: null,
-      assignmentId: null,
-      classId: null,
-      lessonId: null,
-      worksheetId: null,
-      joinCode: null,
-      encodedData: null,
-    };
+    return emptyRoute();
   }
   const params = new URLSearchParams(window.location.search);
   const path = window.location.pathname.replace(/\/+$/, '');
+
+  // --- path-based routes (canonical) ---
+  if (path === '/admin') {
+    return { ...emptyRoute(), view: 'admin' };
+  }
+  if (path === '/review') {
+    return { ...reviewRouteFromParams(params) };
+  }
+  if (path === '/grammar') {
+    return { ...grammarRouteFromParams(params) };
+  }
+  const joinMatch = path.match(/^\/join\/([^/]+)$/);
+  if (joinMatch) {
+    return {
+      ...emptyRoute(),
+      joinCode: decodeURIComponent(joinMatch[1]).trim().toUpperCase(),
+    };
+  }
+  const lessonMatch = path.match(/^\/class\/([^/]+)\/lesson\/([^/]+)$/);
+  if (lessonMatch) {
+    const classId = decodeURIComponent(lessonMatch[1]);
+    const lessonId = decodeURIComponent(lessonMatch[2]);
+    const mode = parsePracticeMode(params.get('mode'));
+    if (mode) {
+      return {
+        ...emptyRoute(),
+        view: 'study',
+        deckId: `lesson-${lessonId}`,
+        classId,
+        lessonId,
+        lessonPracticeMode: mode,
+      };
+    }
+    return { ...emptyRoute(), view: 'lesson', classId, lessonId };
+  }
+  const worksheetMatch = path.match(/^\/class\/([^/]+)\/worksheet\/([^/]+)$/);
+  if (worksheetMatch) {
+    return {
+      ...emptyRoute(),
+      view: 'worksheet',
+      classId: decodeURIComponent(worksheetMatch[1]),
+      worksheetId: decodeURIComponent(worksheetMatch[2]),
+    };
+  }
+  const assignmentMatch = path.match(/^\/assignment\/([^/]+)$/);
+  if (assignmentMatch) {
+    return {
+      ...emptyRoute(),
+      view: 'study',
+      assignmentId: decodeURIComponent(assignmentMatch[1]),
+      classId: params.get('class'),
+    };
+  }
+  if (path.startsWith('/deck/')) {
+    const tail = path.slice('/deck/'.length);
+    if (tail) {
+      return {
+        ...emptyRoute(),
+        view: 'study',
+        deckId: decodeDeckPath(tail.split('/')),
+        encodedData: params.get('d'),
+      };
+    }
+  }
+
+  // --- legacy query-param routes (bookmarks / old shared links) ---
   const hasContentQuery = Boolean(
     params.get('deck') ||
       params.get('assignment') ||
@@ -301,59 +341,14 @@ export function readAppRoute(): AppRoute {
       params.get('page') === 'grammar'
   );
   const isAdmin = params.get('page') === 'admin' || (!hasContentQuery && path.endsWith('/admin'));
-
   if (isAdmin) {
-    return {
-      view: 'admin',
-      deckId: null,
-      assignmentId: null,
-      classId: null,
-      lessonId: null,
-      worksheetId: null,
-      joinCode: null,
-      encodedData: null,
-    };
+    return { ...emptyRoute(), view: 'admin' };
   }
-
   if (params.get('page') === 'grammar') {
-    return {
-      view: 'grammar',
-      deckId: null,
-      assignmentId: null,
-      classId: params.get('class'),
-      lessonId: null,
-      worksheetId: null,
-      joinCode: null,
-      encodedData: null,
-      grammarTopicId: params.get('topic'),
-    };
+    return grammarRouteFromParams(params);
   }
-
   if (params.get('page') === 'review') {
-    const rawTab = params.get('tab');
-    const reviewTab =
-      rawTab === 'part1' || rawTab === 'part2' || rawTab === 'boards' ? rawTab : 'full';
-    const rawLevel = params.get('level');
-    const reviewLevel = rawLevel === 'A' || rawLevel === 'B' ? rawLevel : undefined;
-    const reviewClassId = params.get('class');
-    const reviewUnit = params.get('unit');
-    const reviewLessonId = params.get('lesson');
-    const reviewStudentView = params.get('view') === 'user';
-    return {
-      view: 'review',
-      deckId: null,
-      assignmentId: null,
-      classId: reviewClassId,
-      lessonId: null,
-      worksheetId: null,
-      joinCode: null,
-      encodedData: null,
-      reviewTab,
-      reviewLevel,
-      reviewUnit,
-      reviewLessonId,
-      reviewStudentView,
-    };
+    return reviewRouteFromParams(params);
   }
 
   const classId = params.get('class');
@@ -361,55 +356,23 @@ export function readAppRoute(): AppRoute {
   const worksheetId = params.get('worksheet');
   const assignmentId = params.get('assignment');
   const joinCode = params.get('join');
-  const rawMode = params.get('mode');
-  const lessonPracticeMode: LessonPracticeModeParam | undefined =
-    rawMode === 'typing' ||
-    rawMode === 'dictation' ||
-    rawMode === 'choice' ||
-    rawMode === 'flashcards' ||
-    rawMode === 'wordbank' ||
-    rawMode === 'video' ||
-    rawMode === 'game'
-      ? rawMode
-      : undefined;
+  const lessonPracticeMode = parsePracticeMode(params.get('mode'));
 
   if (classId && lessonId) {
     if (lessonPracticeMode) {
       return {
+        ...emptyRoute(),
         view: 'study',
         deckId: `lesson-${lessonId}`,
-        assignmentId: null,
         classId,
         lessonId,
         lessonPracticeMode,
-        worksheetId: null,
-        joinCode: null,
-        encodedData: null,
       };
     }
-    return {
-      view: 'lesson',
-      deckId: null,
-      assignmentId: null,
-      classId,
-      lessonId,
-      worksheetId: null,
-      joinCode: null,
-      encodedData: null,
-    };
+    return { ...emptyRoute(), view: 'lesson', classId, lessonId };
   }
-
   if (classId && worksheetId) {
-    return {
-      view: 'worksheet',
-      deckId: null,
-      assignmentId: null,
-      classId,
-      lessonId: null,
-      worksheetId,
-      joinCode: null,
-      encodedData: null,
-    };
+    return { ...emptyRoute(), view: 'worksheet', classId, worksheetId };
   }
 
   let deckId = params.get('deck');
@@ -420,18 +383,14 @@ export function readAppRoute(): AppRoute {
 
   if (!deckId && !assignmentId) {
     return {
-      view: 'home',
-      deckId: null,
-      assignmentId: null,
+      ...emptyRoute(),
       classId,
-      lessonId: null,
-      worksheetId: null,
       joinCode: joinCode ? joinCode.trim().toUpperCase() : null,
-      encodedData: null,
     };
   }
 
   return {
+    ...emptyRoute(),
     view: 'study',
     deckId,
     assignmentId,
@@ -440,5 +399,32 @@ export function readAppRoute(): AppRoute {
     worksheetId: null,
     joinCode: null,
     encodedData: params.get('d'),
+  };
+}
+
+function reviewRouteFromParams(params: URLSearchParams): AppRoute {
+  const rawTab = params.get('tab');
+  const reviewTab =
+    rawTab === 'part1' || rawTab === 'part2' || rawTab === 'boards' ? rawTab : 'full';
+  const rawLevel = params.get('level');
+  const reviewLevel = rawLevel === 'A' || rawLevel === 'B' ? rawLevel : undefined;
+  return {
+    ...emptyRoute(),
+    view: 'review',
+    classId: params.get('class'),
+    reviewTab,
+    reviewLevel,
+    reviewUnit: params.get('unit') ?? undefined,
+    reviewLessonId: params.get('lesson') ?? undefined,
+    reviewStudentView: params.get('view') === 'user' ? true : undefined,
+  };
+}
+
+function grammarRouteFromParams(params: URLSearchParams): AppRoute {
+  return {
+    ...emptyRoute(),
+    view: 'grammar',
+    classId: params.get('class'),
+    grammarTopicId: params.get('topic'),
   };
 }

@@ -13,7 +13,6 @@ import {
   Layers,
   List,
   Plus,
-  Sparkles,
   Volume2,
 } from 'lucide-react';
 import {
@@ -126,7 +125,7 @@ export function ClassroomQuestMap({
   masteryMap,
   bestScores,
   companion,
-  guidance,
+  guidance: _guidance,
   classContentLoading,
   role,
   seedingClassCurriculum = false,
@@ -606,23 +605,6 @@ export function ClassroomQuestMap({
       ? Math.round((completedActivitiesCount / allActivities.length) * 100)
       : 0;
 
-  const nextActionItem = useMemo(() => {
-    if (guidance.targetLesson) {
-      return allActivities.find((a) => a.lesson?.id === guidance.targetLesson?.id) || null;
-    }
-    if (guidance.targetWorksheet) {
-      return (
-        allActivities.find((a) => a.worksheet?.id === guidance.targetWorksheet?.id) || null
-      );
-    }
-    if (guidance.targetAssignment) {
-      return (
-        allActivities.find((a) => a.assignment?.id === guidance.targetAssignment?.id) || null
-      );
-    }
-    return allActivities.find((a) => !a.completed) || allActivities[0] || null;
-  }, [guidance, allActivities]);
-
   const launchActivity = (item: FlatActivityItem) => {
     if (item.lesson) {
       onOpenLesson(item.lesson);
@@ -756,100 +738,43 @@ export function ClassroomQuestMap({
         </div>
       ) : viewMode === 'flow' ? (
         <div className="space-y-6">
-          {/* 3-Phase Hybrid Cycle Overview Strip (Offline -> Online Practice -> Online Testing) */}
-          <div className="rounded-2xl border border-[#E6DEC8] bg-[#FBF8F1] overflow-hidden">
-            <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E6DEC8]">
-              <div className="p-4 flex items-start gap-3">
-                <span className="w-8 h-8 rounded-xl bg-[#E8F3FC] text-[#1769AA] font-mono text-xs font-bold flex items-center justify-center shrink-0">
-                  01
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <GraduationCap className="w-3.5 h-3.5 text-[#1769AA] shrink-0" />
-                    <p className="text-xs font-bold text-[#182945]">Học trên lớp (Offline)</p>
-                  </div>
-                  <p className="mt-1 text-xs text-[#475569] leading-relaxed">
-                    Đọc lại ghi chú bài giảng, ngữ pháp &amp; từ trọng tâm cô dạy trên lớp.
-                  </p>
-                  <p className="mt-1.5 text-[11px] font-semibold text-[#1769AA] tabular-nums">
-                    Đã ôn {phaseStats.offlineDone}/{phaseStats.offlineTotal} buổi học
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-4 flex items-start gap-3">
-                <span className="w-8 h-8 rounded-xl bg-[#E7F7EF] text-[#158D64] font-mono text-xs font-bold flex items-center justify-center shrink-0">
-                  02
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <Headphones className="w-3.5 h-3.5 text-[#158D64] shrink-0" />
-                    <p className="text-xs font-bold text-[#182945]">Ôn luyện ở nhà (Online)</p>
-                  </div>
-                  <p className="mt-1 text-xs text-[#475569] leading-relaxed">
-                    Nghe phát âm chuẩn, lật thẻ nhớ, gõ từ &amp; nghe chính tả mỗi ngày.
-                  </p>
-                  <p className="mt-1.5 text-[11px] font-semibold text-[#158D64] tabular-nums">
-                    Thuộc {phaseStats.vocabMasteredCount}/{phaseStats.vocabTotalCount} từ trọng tâm
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-4 flex items-start gap-3">
-                <span className="w-8 h-8 rounded-xl bg-[#FEF3DE] text-[#B45309] font-mono text-xs font-bold flex items-center justify-center shrink-0">
-                  03
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <ClipboardCheck className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
-                    <p className="text-xs font-bold text-[#182945]">Kiểm tra &amp; Chấm bài (Online)</p>
-                  </div>
-                  <p className="mt-1 text-xs text-[#475569] leading-relaxed">
-                    Làm Worksheet, Part 1–2 chấm tự động và xem nhận xét của cô.
-                  </p>
-                  <p className="mt-1.5 text-[11px] font-semibold text-[#B45309] tabular-nums">
-                    Hoàn thành {phaseStats.testsDone}/{phaseStats.testsTotal} bài kiểm tra
-                  </p>
-                </div>
+          {/* Compact 3-Phase Progress Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="rounded-xl bg-[#FBF8F1] border border-[#EAE2CF] px-3.5 py-2.5 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-lg bg-[#E8F3FC] text-[#1769AA] flex items-center justify-center shrink-0">
+                <GraduationCap className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-[#64748B]">01 · Trên lớp (Offline)</p>
+                <p className="text-xs sm:text-sm font-bold text-[#182945] tabular-nums">
+                  {phaseStats.offlineDone}/{phaseStats.offlineTotal} buổi học
+                </p>
               </div>
             </div>
 
-            {nextActionItem && (
-              <div className="px-4 py-3 bg-[#EEF6FD] border-t border-[#D3E5F7] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="min-w-0 flex items-center gap-2.5">
-                  <Sparkles className="w-4 h-4 text-[#1769AA] shrink-0" />
-                  <p className="text-xs sm:text-sm text-[#182945] truncate">
-                    <span className="font-semibold text-[#1769AA]">Bước tiếp theo: </span>
-                    <span className="font-bold">{nextActionItem.title}</span>
-                  </p>
-                </div>
-                {nextActionItem.classroomTask &&
-                !(nextActionItem.classroomTask.internalUrl && onOpenAppUrl) ? (
-                  <a
-                    href={
-                      nextActionItem.classroomTask.externalUrl ||
-                      nextActionItem.classroomTask.alternateLink ||
-                      '#'
-                    }
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <span>{nextActionItem.ctaLabel}</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => launchActivity(nextActionItem)}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <span>{nextActionItem.ctaLabel}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
+            <div className="rounded-xl bg-[#FBF8F1] border border-[#EAE2CF] px-3.5 py-2.5 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-lg bg-[#E7F7EF] text-[#158D64] flex items-center justify-center shrink-0">
+                <Headphones className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-[#64748B]">02 · Tự luyện (Online)</p>
+                <p className="text-xs sm:text-sm font-bold text-[#182945] tabular-nums">
+                  {phaseStats.vocabMasteredCount}/{phaseStats.vocabTotalCount} từ trọng tâm
+                </p>
               </div>
-            )}
+            </div>
+
+            <div className="rounded-xl bg-[#FBF8F1] border border-[#EAE2CF] px-3.5 py-2.5 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-lg bg-[#FEF3DE] text-[#B45309] flex items-center justify-center shrink-0">
+                <ClipboardCheck className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-[#64748B]">03 · Kiểm tra &amp; Nộp bài</p>
+                <p className="text-xs sm:text-sm font-bold text-[#182945] tabular-nums">
+                  {phaseStats.testsDone}/{phaseStats.testsTotal} bài hoàn thành
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Unit-by-Unit Tracks: Offline Class -> Online Vocab Practice -> Online Worksheet/Test */}
@@ -938,10 +863,10 @@ export function ClassroomQuestMap({
                                       key={word.id}
                                       type="button"
                                       onClick={() => handleSpeakPreviewWord(word.id, word.en)}
-                                      className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border text-left transition-colors ${
+                                      className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-left transition-colors ${
                                         isSpeaking
-                                          ? 'bg-[#E8F3FC] border-[#1769AA]/45 text-[#1769AA]'
-                                          : 'bg-[#FBF8F1] border-[#EAE2CF] hover:border-[#1769AA]/40 text-[#182945]'
+                                          ? 'bg-[#E8F3FC] text-[#1769AA]'
+                                          : 'bg-[#F6EFE0]/80 hover:bg-[#EDE4D2] text-[#182945]'
                                       }`}
                                     >
                                       <span className="min-w-0">
@@ -1009,6 +934,11 @@ export function ClassroomQuestMap({
                                     <p className="text-xs sm:text-sm font-bold text-[#182945] leading-snug">
                                       {asg.title}
                                     </p>
+                                    {asg.subtitle && (
+                                      <p className="text-xs text-[#475569] leading-relaxed">
+                                        {asg.subtitle}
+                                      </p>
+                                    )}
                                     <p className="text-xs text-[#64748B] tabular-nums">
                                       {MODE_LABELS[asg.recommendedMode]} · Thuộc {mastered}/{total} ·
                                       Cao nhất {best}
@@ -1121,7 +1051,7 @@ export function ClassroomQuestMap({
                                     </p>
 
                                     {sub && (
-                                      <div className="rounded-xl bg-[#E7F7EF] border border-[#158D64]/30 px-3 py-2 space-y-0.5">
+                                      <div className="rounded-xl bg-[#E7F7EF] px-3 py-2 space-y-0.5">
                                         <p className="text-xs font-bold text-[#0F694A] tabular-nums">
                                           {sub.status === 'reviewed'
                                             ? `Cô đã chấm: ${sub.score}/${sub.maxScore} điểm`

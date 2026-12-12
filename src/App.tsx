@@ -15,6 +15,7 @@ import { HomePage } from './components/HomePage';
 import { LessonViewer } from './components/LessonViewer';
 import { WorksheetRunner } from './components/WorksheetRunner';
 import { FlyersReviewStudio } from './components/FlyersReviewStudio';
+import { Part1AssignmentSheet } from './components/Part1AssignmentSheet';
 import {
   createDemoClassWithUnit,
   seedDemoUnitForClass,
@@ -171,6 +172,7 @@ export default function App() {
   const [assignments, setAssignments] = useState<TeacherAssignment[]>([]);
   const [linkedAssignment, setLinkedAssignment] = useState<TeacherAssignment | null>(null);
   const [assignmentLoading, setAssignmentLoading] = useState<boolean>(false);
+  const [resolvedAssignmentKey, setResolvedAssignmentKey] = useState<string | null>(null);
 
   const [linkedLesson, setLinkedLesson] = useState<ClassLesson | null>(null);
   const [linkedWorksheet, setLinkedWorksheet] = useState<ClassWorksheet | null>(null);
@@ -198,6 +200,7 @@ export default function App() {
   latestStudentMembershipsRef.current = studentMemberships;
 
   const [sessionItems, setSessionItems] = useState<VocabItem[] | null>(null);
+  const [part1View, setPart1View] = useState<'sheet' | 'word-by-word'>('sheet');
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [score, setScore] = useState<number>(0);
   const [streak, setStreak] = useState<number>(0);
@@ -698,9 +701,11 @@ export default function App() {
     if (!targetId || !authReady || !user || !user.emailVerified) {
       setLinkedAssignment(null);
       setAssignmentLoading(false);
+      setResolvedAssignmentKey(null);
       return;
     }
 
+    const lookupKey = `${route.classId || 'all'}::${targetId}`;
     const fromList = assignments.find(
       (a) => a.id === targetId && (!route.classId || a.classId === route.classId)
     );
@@ -708,6 +713,7 @@ export default function App() {
       setLinkedAssignment(fromList);
       setMode(fromList.recommendedMode);
       setAssignmentLoading(false);
+      setResolvedAssignmentKey(lookupKey);
       return;
     }
 
@@ -720,9 +726,13 @@ export default function App() {
         if (loaded) {
           setMode(loaded.recommendedMode);
         }
+        setResolvedAssignmentKey(lookupKey);
       })
       .catch(() => {
-        if (!cancelled) setLinkedAssignment(null);
+        if (!cancelled) {
+          setLinkedAssignment(null);
+          setResolvedAssignmentKey(lookupKey);
+        }
       })
       .finally(() => {
         if (!cancelled) setAssignmentLoading(false);
@@ -830,10 +840,10 @@ export default function App() {
     requiresAuth?: boolean;
   }>(() => {
     if (route.assignmentId) {
-      if (!authReady || assignmentLoading) {
+      if (!authReady) {
         return { deck: null, notFound: false };
       }
-      if (!user) {
+      if (!user || !user.emailVerified) {
         return { deck: null, notFound: false, requiresAuth: true };
       }
       if (activeAssignment) {
@@ -847,6 +857,10 @@ export default function App() {
           },
           notFound: false,
         };
+      }
+      const lookupKey = `${route.classId || 'all'}::${route.assignmentId}`;
+      if (assignmentLoading || resolvedAssignmentKey !== lookupKey) {
+        return { deck: null, notFound: false };
       }
       return { deck: null, notFound: true };
     }
@@ -885,6 +899,7 @@ export default function App() {
     customDecks,
     authReady,
     assignmentLoading,
+    resolvedAssignmentKey,
     user,
     activeAssignment,
   ]);
@@ -961,6 +976,7 @@ export default function App() {
     window.history.pushState({}, '', url);
     setRoute(readAppRoute());
     resetSession(null);
+    setPart1View('sheet');
     setMode(initialMode);
     window.scrollTo({ top: 0 });
   };
@@ -1269,6 +1285,53 @@ export default function App() {
     }
   };
 
+  const handlePart1SheetSubmit = (
+    correctItemIds: string[],
+    _totalCount: number,
+    scorePercent: number
+  ) => {
+    if (!activeDeck) return;
+    const correctSet = new Set(correctItemIds);
+    const nextAnswered: Record<string, 'correct' | 'wrong'> = {};
+    const nextMastery = { ...masteryMap };
+    let firstNewMasteredId: string | null = null;
+
+    for (const item of activeDeck.items) {
+      if (correctSet.has(item.id)) {
+        nextAnswered[item.id] = 'correct';
+        if (!nextMastery[item.id] && !firstNewMasteredId) {
+          firstNewMasteredId = item.id;
+        }
+        nextMastery[item.id] = true;
+      } else {
+        nextAnswered[item.id] = 'wrong';
+      }
+    }
+
+    const nextScore = correctItemIds.length;
+    setAnsweredIds(nextAnswered);
+    setScore(nextScore);
+    setStreak(nextScore);
+    setMasteryMap(nextMastery);
+
+    const currentBest = bestScores[activeDeck.id] || 0;
+    const nextBest = Math.max(currentBest, nextScore);
+    if (nextBest > currentBest) {
+      setBestScores((prev) => ({ ...prev, [activeDeck.id]: nextBest }));
+    }
+
+    pushDeckProgressIfSignedIn(activeDeck, nextMastery, nextBest);
+    rewardVocabMastery(activeDeck, firstNewMasteredId, nextMastery);
+
+    if (scorePercent >= 50) {
+      rewardCompanion({
+        xpAmount: 25,
+        taskId: `part1-submit-${activeDeck.id}`,
+        countAsDailyTask: true,
+      });
+    }
+  };
+
   const handleMarkMastery = (itemId: string, mastered: boolean) => {
     const wasMastered = Boolean(masteryMap[itemId]);
     const nextMastery = { ...masteryMap, [itemId]: mastered };
@@ -1437,6 +1500,7 @@ export default function App() {
         onSaveAssignment={handleSaveAssignment}
         onDeleteAssignment={handleDeleteAssignment}
         onRefreshTeacherData={handleRefreshTeacherData}
+        onOpenDeck={(deck) => openDeck(deck, 'typing')}
         onOpenAssignment={openAssignment}
         onOpenLesson={openLesson}
         onOpenWorksheet={openWorksheet}
@@ -1551,6 +1615,7 @@ export default function App() {
         onSaveAssignment={handleSaveAssignment}
         onDeleteAssignment={handleDeleteAssignment}
         onRefreshTeacherData={handleRefreshTeacherData}
+        onOpenDeck={(deck) => openDeck(deck, 'typing')}
         onOpenAssignment={openAssignment}
         onOpenLesson={openLesson}
         onOpenWorksheet={openWorksheet}
@@ -1672,10 +1737,20 @@ export default function App() {
         (role === 'teacher' || a.status === 'open')
     );
 
+    const lessonClassLabel = getClassNameLabel(linkedLesson.classId);
+    const lessonReviewText = `${lessonClassLabel} ${linkedLesson.unitLabel || ''} ${linkedLesson.title}`.toLowerCase();
+    const allowLessonReviewFallback =
+      lessonReviewText.includes('prepare 3') ||
+      lessonReviewText.includes('lớp a') ||
+      lessonReviewText.includes('lớp b') ||
+      lessonReviewText.includes('unit 1') ||
+      lessonReviewText.includes('unit 2') ||
+      lessonReviewText.includes('unit 4');
+
     return (
       <LessonViewer
         lesson={linkedLesson}
-        classNameLabel={getClassNameLabel(linkedLesson.classId)}
+        classNameLabel={lessonClassLabel}
         linkedWorksheets={linkedWorksheets}
         linkedAssignments={linkedLessonAssignments}
         isTeacherPreview={isTeacherAccount}
@@ -1691,8 +1766,11 @@ export default function App() {
         onPracticeVocab={(deck) => openDeck(deck, 'typing')}
         onOpenWorksheet={openWorksheet}
         onOpenAssignment={openAssignment}
-        onOpenReview={(tab = 'full', level, classId) =>
-          navigateTo(buildReviewUrl(tab, level, false, classId || linkedLesson.classId))
+        onOpenReview={
+          allowLessonReviewFallback
+            ? (tab = 'full', level, classId) =>
+                navigateTo(buildReviewUrl(tab, level, false, classId || linkedLesson.classId))
+            : undefined
         }
         onGoHome={() => navigateTo(returnHomeUrl)}
       />
@@ -1935,6 +2013,13 @@ export default function App() {
     );
   }
 
+  const isPart1Assignment = Boolean(
+    activeAssignment &&
+      activeAssignment.recommendedMode === 'dictation' &&
+      activeAssignment.title.toLowerCase().includes('part 1')
+  );
+  const showPart1SheetView = isPart1Assignment && mode === 'dictation' && part1View === 'sheet';
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
       <Header
@@ -1947,7 +2032,7 @@ export default function App() {
 
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-3.5 sm:py-8">
         {activeAssignment && (
-          <div className="mb-4 bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="no-print mb-4 bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#1769AA]">
                 {activeAssignment.classId !== 'all' ? `${activeAssignment.className} · ` : ''}
@@ -1960,8 +2045,52 @@ export default function App() {
                   : 'Bài tập này đã được cô giáo đóng, bạn vẫn có thể tự ôn lại.'}
               </p>
             </div>
+
+            {isPart1Assignment && mode === 'dictation' && (
+              <div className="inline-flex items-center p-1 rounded-xl bg-[#F3EDE0] border border-[#E6DEC8] shrink-0 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setPart1View('sheet')}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                    part1View === 'sheet'
+                      ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
+                      : 'text-[#475569] hover:text-[#182945]'
+                  }`}
+                >
+                  Phiếu Part 1 (Nộp 1 lượt)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPart1View('word-by-word')}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                    part1View === 'word-by-word'
+                      ? 'bg-[#FFFDF8] text-[#1769AA] shadow-xs'
+                      : 'text-[#475569] hover:text-[#182945]'
+                  }`}
+                >
+                  Luyện từng từ
+                </button>
+              </div>
+            )}
           </div>
         )}
+
+        {showPart1SheetView && activeAssignment ? (
+          <Part1AssignmentSheet
+            assignment={activeAssignment}
+            masteryMap={masteryMap}
+            bestScore={bestScores[activeAssignment.id] || 0}
+            canSyncCloud={Boolean(user && user.emailVerified)}
+            onSubmitSheet={handlePart1SheetSubmit}
+            onPracticeMissed={(missed) => {
+              resetSession(missed);
+              setMode('dictation');
+              setPart1View('word-by-word');
+            }}
+            onSwitchToStepByStep={() => setPart1View('word-by-word')}
+          />
+        ) : (
+          <>
         <div className="lg:hidden mb-3 bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
           <div className="min-w-0">
             <p className="font-display text-xs font-bold text-[#182945] truncate">{activeDeck.title}</p>
@@ -2092,7 +2221,7 @@ export default function App() {
             )}
           </div>
 
-          <div className="lg:col-span-4">
+          <div className="lg:col-span-4 lg:sticky lg:top-20">
             <ControlSidebar
               activeDeck={activeDeck}
               items={orderedItems}
@@ -2140,9 +2269,11 @@ export default function App() {
             />
           </div>
         </div>
+          </>
+        )}
       </main>
 
-      <footer className="border-t border-[#E6DEC8] bg-[#FFFDF8]">
+      <footer className="no-print border-t border-[#E6DEC8] bg-[#FFFDF8]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5A6577]">
           <span>Luyện từ vựng Cambridge A2 Flyers</span>
           {(!user || role === 'teacher') && (

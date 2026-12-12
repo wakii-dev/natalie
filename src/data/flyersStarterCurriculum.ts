@@ -10,6 +10,7 @@ import {
 import {
   ClassLevel,
   DICTATION_PACKS,
+  UnitScope,
   getPart2DataForClass,
 } from './flyersReviewData';
 import { LOOK1_IMAGES } from './look1Images';
@@ -23,6 +24,7 @@ import {
   saveClassWorksheetToCloud,
   saveClassroomToCloud,
 } from '../utils/firestoreSync';
+import { buildClassPart2Exercises } from '../utils/part2Generator';
 
 export interface StarterLessonTemplate {
   id: string;
@@ -423,6 +425,14 @@ export async function seedStarterCurriculumForClass(
   }
 }
 
+function buildClassScopedId(prefix: string, rawPart: string, classId: string): string {
+  const cleanPart = rawPart.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-');
+  const cleanClass = classId.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-');
+  const classTag = cleanClass.slice(-14) || 'cls';
+  const maxPartLen = Math.max(8, 60 - prefix.length - classTag.length - 2);
+  return `${prefix}-${cleanPart.slice(0, maxPartLen)}-${classTag}`.slice(0, 60);
+}
+
 export async function seedPart1ReviewAssignmentForClass(
   teacherUser: User,
   classroom: Classroom,
@@ -430,12 +440,13 @@ export async function seedPart1ReviewAssignmentForClass(
   lessonId = ''
 ): Promise<string> {
   const pack = DICTATION_PACKS.find((p) => p.id === packId) || DICTATION_PACKS[0];
-  const safeId = `asg-part1-${pack.id}`.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 60);
+  const safeId = buildClassScopedId('asg-part1', pack.id, classroom.id);
 
   const items: VocabItem[] = pack.items.map((item) => ({
     id: `${pack.id}-${item.id}`,
     vi: item.vi,
     en: item.answer,
+    acceptedEn: item.acceptAnswers,
     pos: item.boardTag,
     exampleVi: item.note || `Gợi ý 2 chữ đầu: ${item.prefix}...`,
   }));
@@ -460,6 +471,56 @@ export async function seedPart1ReviewAssignmentForClass(
   return title;
 }
 
+function joinAcceptedAnswers(values: Array<string | undefined>): string {
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of values) {
+    const clean = (raw || '').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(clean);
+  }
+  let joined = '';
+  for (const v of unique) {
+    const next = joined ? `${joined} / ${v}` : v;
+    if (next.length > 295) break;
+    joined = next;
+  }
+  return joined || (unique[0] || '').slice(0, 295);
+}
+
+function pickBalancedByUnit<T extends { unit: UnitScope }>(
+  items: T[],
+  limit: number,
+  classLevel: ClassLevel
+): T[] {
+  const unitOrder: UnitScope[] = classLevel === 'A' ? [1, 2] : [1, 2, 4];
+  const buckets = new Map<UnitScope, T[]>();
+  unitOrder.forEach((u) => buckets.set(u, []));
+  for (const item of items) {
+    const bucket = buckets.get(item.unit);
+    if (bucket) bucket.push(item);
+  }
+  const result: T[] = [];
+  let round = 0;
+  while (result.length < limit) {
+    let addedInRound = false;
+    for (const u of unitOrder) {
+      const bucket = buckets.get(u) || [];
+      if (round < bucket.length) {
+        result.push(bucket[round]);
+        addedInRound = true;
+        if (result.length >= limit) break;
+      }
+    }
+    if (!addedInRound) break;
+    round += 1;
+  }
+  return result;
+}
+
 export async function seedPart2ReviewWorksheetForClass(
   teacherUser: User,
   classroom: Classroom,
@@ -469,63 +530,89 @@ export async function seedPart2ReviewWorksheetForClass(
   const part2 = getPart2DataForClass(classLevel);
   const questions: WorksheetQuestion[] = [];
 
-  part2.verbs.slice(0, 4).forEach((v, idx) => {
+  // A. Verbs V1 -> V2 (8 balanced items across units)
+  pickBalancedByUnit(part2.verbs, 8, classLevel).forEach((v, idx) => {
     questions.push({
       id: `p2-v-${idx + 1}`,
       type: 'fill',
-      prompt: `[A · Quá khứ V2] Chia động từ "${v.v1}" sang dạng quá khứ V2 (${v.vi}):`,
-      correctAnswer: v.v2,
+      prompt: `[A · Quá khứ V2] Chia động từ "${v.v1}" sang dạng quá khứ V2 (${v.vi}):`.slice(0, 500),
+      correctAnswer: v.v1 === 'travel' ? 'travelled / traveled' : v.v2,
       hint: `Bắt đầu bằng "${v.v2.slice(0, 2)}..."`,
       explanation: `${v.v1} -> ${v.v2} (${v.vi}) · ${v.boardSource}`,
       points: 5,
     });
   });
 
-  part2.pairs.slice(0, 4).forEach((p, idx) => {
+  // B. Synonyms / Antonyms with 2-letter prefix shown (8 balanced items across units)
+  pickBalancedByUnit(part2.pairs, 8, classLevel).forEach((p, idx) => {
+    const suffix = p.answer.toLowerCase().startsWith(p.prefix.toLowerCase())
+      ? p.answer.slice(p.prefix.length)
+      : '';
     questions.push({
       id: `p2-p-${idx + 1}`,
       type: 'fill',
-      prompt: `[B · Cặp từ] ${p.left} ${p.relation} ____ (${p.relationLabel} · ${p.vi})`,
-      correctAnswer: p.answer,
-      hint: `2 chữ cái đầu: ${p.prefix}...`,
+      prompt: `[B · Đồng/Trái nghĩa] ${p.left} ${p.relation} ${p.prefix}____ (${p.relationLabel} · ${p.vi})`.slice(0, 500),
+      correctAnswer: joinAcceptedAnswers([p.answer, suffix, ...(p.acceptAnswers ?? [])]),
+      hint: `2 chữ cái đầu: "${p.prefix}..." (gõ cả từ hoặc phần còn thiếu)`,
       explanation: `${p.left} ${p.relation} ${p.answer} (${p.vi}) · ${p.boardSource}`,
       points: 5,
     });
   });
 
-  part2.blanks
-    .filter((b) => !b.secondAnswer)
-    .slice(0, 4)
-    .forEach((b, idx) => {
-      questions.push({
-        id: `p2-b-${idx + 1}`,
-        type: 'fill',
-        prompt: `[C · Điền vào câu] ${b.before} ____ ${b.after} (${b.viHint})`,
-        correctAnswer: b.answer,
-        hint: `Gợi ý nghĩa: ${b.viHint}`,
-        explanation: `Đáp án đúng: ${b.answer} · ${b.boardSource}`,
-        points: 5,
-      });
-    });
+  // C. Word Bank Fill-in-the-Blanks (8 balanced items across units, single clean blank each)
+  pickBalancedByUnit(part2.blanks, 8, classLevel).forEach((b, idx) => {
+    let sentenceWithBlank = '';
+    if (b.secondAnswer) {
+      // Keep the first half filled so each worksheet item maps 1-to-1 with a single Word Bank choice
+      if (b.id === 'b-18') {
+        sentenceWithBlank = `${b.before}${b.answer}${b.after}${b.secondBefore || ''}____${b.secondAfter || ''}`;
+        questions.push({
+          id: `p2-b-${idx + 1}`,
+          type: 'fill',
+          prompt: `[C · Điền vào câu] ${sentenceWithBlank} (${b.viHint})`.slice(0, 500),
+          correctAnswer: joinAcceptedAnswers([b.secondAnswer]),
+          hint: `Dùng Word Bank phía trên · Nghĩa: ${b.viHint}`,
+          explanation: `Đáp án đúng: ${b.secondAnswer} · ${b.boardSource}`,
+          points: 5,
+        });
+        return;
+      }
+      sentenceWithBlank = `${b.before}____${b.after}${b.secondBefore || ''}${b.secondAnswer}${b.secondAfter || ''}`;
+    } else {
+      sentenceWithBlank = `${b.before}____${b.after}`;
+    }
 
-  part2.choices.slice(0, 5).forEach((c, idx) => {
     questions.push({
-      id: `p2-c-${idx + 1}`,
-      type: 'mcq',
-      prompt: `[D · Trắc nghiệm] ${c.question}`,
-      options: c.options,
-      correctAnswer: c.answer,
-      explanation: c.explanation,
-      points: 10,
+      id: `p2-b-${idx + 1}`,
+      type: 'fill',
+      prompt: `[C · Điền vào câu] ${sentenceWithBlank} (${b.viHint})`.slice(0, 500),
+      correctAnswer: joinAcceptedAnswers([b.answer, ...(b.acceptAnswers ?? [])]),
+      hint: `Dùng Word Bank phía trên · Nghĩa: ${b.viHint}`,
+      explanation: `Đáp án đúng: ${b.answer} · ${b.boardSource}`,
+      points: 5,
     });
   });
 
-  part2.translations.slice(0, 2).forEach((t, idx) => {
+  // D. Multiple Choice (10 balanced items across units)
+  pickBalancedByUnit(part2.choices, 10, classLevel).forEach((c, idx) => {
+    questions.push({
+      id: `p2-c-${idx + 1}`,
+      type: 'mcq',
+      prompt: `[D · Trắc nghiệm] ${c.question}`.slice(0, 500),
+      options: c.options,
+      correctAnswer: c.answer.slice(0, 300),
+      explanation: c.explanation,
+      points: 5,
+    });
+  });
+
+  // E. Vietnamese-to-English Translation with accepted variants (6 balanced items)
+  pickBalancedByUnit(part2.translations, 6, classLevel).forEach((t, idx) => {
     questions.push({
       id: `p2-t-${idx + 1}`,
       type: 'sentence',
-      prompt: `[E · Dịch sang tiếng Anh] ${t.vi}`,
-      correctAnswer: t.answer,
+      prompt: `[E · Dịch sang tiếng Anh] ${t.vi}`.slice(0, 500),
+      correctAnswer: joinAcceptedAnswers([t.answer, ...t.acceptAnswers]),
       hint: t.starter ? `Gợi ý mở đầu: ${t.starter}` : undefined,
       explanation: `Câu chuẩn: ${t.answer} · ${t.boardSource}`,
       points: 10,
@@ -534,7 +621,11 @@ export async function seedPart2ReviewWorksheetForClass(
 
   const scopeLabel = classLevel === 'A' ? 'Lớp A (Unit 1–2)' : 'Lớp B (Unit 1, 2 & 4)';
   const title = `Kiểm tra Part 2 · ${scopeLabel} (5 dạng A–E)`;
-  const worksheetId = `ws-part2-class-${classLevel.toLowerCase()}`;
+  const worksheetId = buildClassScopedId(
+    'ws-part2',
+    `class-${classLevel.toLowerCase()}`,
+    classroom.id
+  );
 
   await saveClassWorksheetToCloud(teacherUser, {
     id: worksheetId,
@@ -542,9 +633,9 @@ export async function seedPart2ReviewWorksheetForClass(
     lessonId,
     title,
     instructions:
-      'Làm đủ 5 phần A (V2), B (Cặp từ 2 chữ đầu), C (Điền câu), D (Trắc nghiệm) và E (Dịch câu). Nộp bài để nhận chấm điểm tự động và nhận xét của cô.',
+      'Làm đủ 5 phần: A (Quá khứ V2), B (Đồng/Trái nghĩa 2 chữ đầu), C (Điền câu với Word Bank), D (Trắc nghiệm) và E (Dịch câu).',
     dueDate: 'Tuần này',
-    questions,
+    questions: questions.slice(0, 50),
     status: 'published',
   });
 
@@ -573,6 +664,7 @@ export async function seedPart1FromLessonsForClass(
       combinedItems.push({
         id: item.id || `${les.id}-${combinedItems.length + 1}`,
         en: item.en.trim(),
+        acceptedEn: item.acceptedEn,
         vi: item.vi.trim(),
         pos: item.pos || (les.unitLabel ? les.unitLabel : undefined),
         ipa: item.ipa,
@@ -588,10 +680,11 @@ export async function seedPart1FromLessonsForClass(
   }
 
   const singleLesson = targetLessonId !== 'all' ? sourceLessons[0] : undefined;
-  const safeSuffix = singleLesson
-    ? singleLesson.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 36)
-    : `all-${classroom.id.slice(0, 20)}`;
-  const assignmentId = `asg-part1-les-${safeSuffix}`.slice(0, 60);
+  const assignmentId = buildClassScopedId(
+    'asg-part1',
+    singleLesson ? `les-${singleLesson.id}` : 'all',
+    classroom.id
+  );
 
   const title = singleLesson
     ? `Part 1 · Chính tả: ${singleLesson.unitLabel || singleLesson.title}`.slice(0, 120)
@@ -616,41 +709,6 @@ export async function seedPart1FromLessonsForClass(
   return title;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function maskWordInExample(example: string, word: string): string | null {
-  const cleanExample = example.trim();
-  const cleanWord = word.trim();
-  if (!cleanExample || !cleanWord) return null;
-  const wordRegex = new RegExp(`\\b${escapeRegExp(cleanWord)}\\b`, 'i');
-  if (wordRegex.test(cleanExample)) {
-    return cleanExample.replace(wordRegex, '____');
-  }
-  const lowerIdx = cleanExample.toLowerCase().indexOf(cleanWord.toLowerCase());
-  if (lowerIdx >= 0) {
-    return `${cleanExample.slice(0, lowerIdx)}____${cleanExample.slice(lowerIdx + cleanWord.length)}`;
-  }
-  return null;
-}
-
-function scrambleSentenceTokens(sentence: string): string {
-  const clean = sentence.trim().replace(/\s+/g, ' ');
-  const tokens = clean.split(' ').filter(Boolean);
-  if (tokens.length < 2) return clean;
-  const half = Math.floor(tokens.length / 2);
-  const rotated = [...tokens.slice(half), ...tokens.slice(0, half)];
-  if (rotated.join(' ') === tokens.join(' ')) {
-    const swapped = [...tokens];
-    const tmp = swapped[0];
-    swapped[0] = swapped[swapped.length - 1];
-    swapped[swapped.length - 1] = tmp;
-    return swapped.join(' / ');
-  }
-  return rotated.join(' / ');
-}
-
 export async function seedPart2FromLessonsForClass(
   teacherUser: User,
   classroom: Classroom,
@@ -663,9 +721,10 @@ export async function seedPart2FromLessonsForClass(
       : lessons.filter((l) => l.id === targetLessonId);
 
   const seenWords = new Set<string>();
-  const combinedItems: VocabItem[] = [];
+  const combinedItems: Array<VocabItem & { sourceLabel: string }> = [];
 
   for (const les of sourceLessons) {
+    const sourceLabel = les.unitLabel || les.title;
     for (const item of les.vocabItems) {
       const en = item.en.trim();
       const vi = item.vi.trim();
@@ -675,12 +734,14 @@ export async function seedPart2FromLessonsForClass(
       combinedItems.push({
         id: item.id || `${les.id}-${combinedItems.length + 1}`,
         en,
+        acceptedEn: item.acceptedEn,
         vi,
         pos: item.pos,
         ipa: item.ipa,
         example: item.example?.trim(),
         exampleVi: item.exampleVi?.trim(),
         image: item.image,
+        sourceLabel,
       });
     }
   }
@@ -689,101 +750,136 @@ export async function seedPart2FromLessonsForClass(
     throw new Error('Các Lesson đã chọn của lớp chưa có từ vựng nào.');
   }
 
+  const generated = buildClassPart2Exercises(combinedItems, sourceLessons);
   const questions: WorksheetQuestion[] = [];
+  const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+  let sectionIdx = 0;
 
-  // Section A: 2-letter prefix spelling from class vocabulary (up to 4)
-  combinedItems.slice(0, 4).forEach((item, idx) => {
-    const prefixLen = item.en.length >= 2 ? 2 : 1;
-    questions.push({
-      id: `p2-a-${idx + 1}`,
-      type: 'fill',
-      prompt: `[A · Chính tả 2 chữ đầu] Viết từ tiếng Anh có nghĩa "${item.vi}"${item.pos ? ` (${item.pos})` : ''}:`.slice(0, 500),
-      correctAnswer: item.en.slice(0, 300),
-      hint: `${prefixLen} chữ cái đầu: ${item.en.slice(0, prefixLen)}...`,
-      explanation: `${item.en} = ${item.vi}${item.ipa ? ` (${item.ipa})` : ''}`,
-      points: 5,
-    });
-  });
-
-  // Section B: Contextual fill-in-the-blank from class lesson examples (up to 4)
-  const orderedForBlanks =
-    combinedItems.length > 4
-      ? [...combinedItems.slice(4), ...combinedItems.slice(0, 4)]
-      : combinedItems;
-  let blankCount = 0;
-  for (const item of orderedForBlanks) {
-    if (blankCount >= 4) break;
-    if (!item.example) continue;
-    const masked = maskWordInExample(item.example, item.en);
-    if (!masked) continue;
-    blankCount += 1;
-    questions.push({
-      id: `p2-b-${blankCount}`,
-      type: 'fill',
-      prompt: `[B · Điền từ vào câu] ${masked}${item.exampleVi ? ` (${item.exampleVi})` : ` (${item.vi})`}`.slice(0, 500),
-      correctAnswer: item.en.slice(0, 300),
-      hint: `Nghĩa: ${item.vi} · Bắt đầu bằng "${item.en.slice(0, 2)}..."`,
-      explanation: `Câu đầy đủ: ${item.example}`,
-      points: 5,
-    });
-  }
-
-  // Section C: Multiple choice meaning/word check strictly from class vocabulary (up to 4)
-  if (combinedItems.length >= 4) {
-    const orderedForMcq =
-      combinedItems.length >= 8
-        ? [...combinedItems.slice(2, 6), ...combinedItems.slice(0, 2)]
-        : combinedItems;
-    orderedForMcq.slice(0, 4).forEach((item, idx) => {
-      const distractors = combinedItems
-        .filter((other) => other.en.toLowerCase() !== item.en.toLowerCase())
-        .slice(0, 3)
-        .map((other) => other.en);
-      if (distractors.length < 3) return;
-      const baseOptions = [item.en, ...distractors];
-      const shift = idx % baseOptions.length;
-      const rotatedOptions = [...baseOptions.slice(shift), ...baseOptions.slice(0, shift)];
+  // Past Simple V2 (extracted from lesson grammar notes)
+  if (generated.verbs.length > 0) {
+    const sec = letters[sectionIdx++];
+    generated.verbs.forEach((v, idx) => {
       questions.push({
-        id: `p2-c-${idx + 1}`,
-        type: 'mcq',
-        prompt: `[C · Trắc nghiệm] Chọn từ tiếng Anh đúng nghĩa với "${item.vi}":`.slice(0, 500),
-        options: rotatedOptions,
-        correctAnswer: item.en.slice(0, 300),
-        explanation: `"${item.en}" nghĩa là "${item.vi}".${item.example ? ` VD: ${item.example}` : ''}`,
+        id: `p2-v-${idx + 1}`,
+        type: 'fill',
+        prompt: `[${sec} · Quá khứ V2] Chia động từ "${v.v1}" sang dạng quá khứ V2 (${v.vi}):`.slice(0, 500),
+        correctAnswer: v.v1 === 'travel' ? 'travelled / traveled' : v.v2.slice(0, 300),
+        hint: `Bắt đầu bằng "${v.v2.slice(0, 2)}..."`,
+        explanation: `${v.v1} → ${v.v2} (${v.vi}) · ${v.sourceLabel}`,
         points: 5,
       });
     });
   }
 
-  // Section D: Sentence ordering from class lesson examples (up to 2)
-  let sentenceCount = 0;
-  for (const item of combinedItems) {
-    if (sentenceCount >= 2) break;
-    if (!item.example || item.example.length > 140) continue;
-    const tokens = item.example.trim().split(/\s+/).filter(Boolean);
-    if (tokens.length < 4 || tokens.length > 12) continue;
-    sentenceCount += 1;
-    const scrambled = scrambleSentenceTokens(item.example);
-    questions.push({
-      id: `p2-d-${sentenceCount}`,
-      type: 'sentence',
-      prompt: `[D · Sắp xếp câu] Sắp xếp các từ sau thành câu đúng${item.exampleVi ? ` (${item.exampleVi})` : ''}: ${scrambled}`.slice(0, 500),
-      correctAnswer: item.example.trim().slice(0, 300),
-      hint: `Mở đầu bằng: "${tokens.slice(0, 2).join(' ')}..."`,
-      explanation: `Câu chuẩn: ${item.example.trim()}`,
-      points: 10,
+  // Synonyms / Antonyms (extracted from lesson notes)
+  if (generated.pairs.length > 0) {
+    const sec = letters[sectionIdx++];
+    generated.pairs.forEach((p, idx) => {
+      const suffix = p.answer.toLowerCase().startsWith(p.prefix.toLowerCase())
+        ? p.answer.slice(p.prefix.length)
+        : '';
+      questions.push({
+        id: `p2-p-${idx + 1}`,
+        type: 'fill',
+        prompt: `[${sec} · Đồng/Trái nghĩa] ${p.left} ${p.relation} ${p.prefix}____ (${p.relationLabel} · ${p.vi})`.slice(0, 500),
+        correctAnswer: joinAcceptedAnswers([p.answer, suffix, ...(p.acceptAnswers ?? [])]),
+        hint: `2 chữ cái đầu: "${p.prefix}..."`,
+        explanation: `${p.left} ${p.relation} ${p.answer} (${p.vi}) · ${p.sourceLabel}`,
+        points: 5,
+      });
+    });
+  }
+
+  // Contextual Fill-in-the-Blank with Word Bank
+  if (generated.blanks.length > 0) {
+    const sec = letters[sectionIdx++];
+    generated.blanks.forEach((b, idx) => {
+      questions.push({
+        id: `p2-b-${idx + 1}`,
+        type: 'fill',
+        prompt: `[${sec} · Điền vào câu] ${b.before}____${b.after} (${b.viHint})`.slice(0, 500),
+        correctAnswer: joinAcceptedAnswers([b.answer, ...(b.acceptAnswers ?? [])]),
+        hint: `Chọn từ phù hợp trong Word Bank phía trên`,
+        explanation: `Câu đúng: ${b.before}${b.answer}${b.after}`,
+        points: 5,
+      });
+    });
+  }
+
+  // Grammar & Contextual Multiple Choice
+  if (generated.choices.length > 0) {
+    const sec = letters[sectionIdx++];
+    generated.choices.forEach((c, idx) => {
+      questions.push({
+        id: `p2-c-${idx + 1}`,
+        type: 'mcq',
+        prompt: `[${sec} · Trắc nghiệm] ${c.question}`.slice(0, 500),
+        options: c.options,
+        correctAnswer: c.answer.slice(0, 300),
+        explanation: c.explanation,
+        points: 5,
+      });
+    });
+  }
+
+  // Clean Sentence Ordering (without trailing punctuation glued to a word)
+  if (generated.sentences.length > 0) {
+    const sec = letters[sectionIdx++];
+    generated.sentences.forEach((s, idx) => {
+      questions.push({
+        id: `p2-s-${idx + 1}`,
+        type: 'sentence',
+        prompt: `[${sec} · Sắp xếp câu] ${s.scrambled}${s.endingMark ? ` (${s.endingMark})` : ''} (${s.viHint})`.slice(0, 500),
+        correctAnswer: s.answer.slice(0, 300),
+        hint: `Mở đầu bằng: "${s.answer.split(/\s+/).slice(0, 2).join(' ')}..."`,
+        explanation: `Câu chuẩn: ${s.answer}`,
+        points: 10,
+      });
+    });
+  }
+
+  // Vietnamese-to-English Translation (distinct from sentence ordering items)
+  if (generated.translations.length > 0) {
+    const sec = letters[sectionIdx++];
+    generated.translations.forEach((t, idx) => {
+      questions.push({
+        id: `p2-t-${idx + 1}`,
+        type: 'sentence',
+        prompt: `[${sec} · Dịch sang tiếng Anh] ${t.vi}`.slice(0, 500),
+        correctAnswer: joinAcceptedAnswers([t.answer, ...(t.acceptAnswers ?? [])]),
+        hint: t.starter ? `Gợi ý mở đầu: ${t.starter}` : undefined,
+        explanation: `Câu chuẩn: ${t.answer}`,
+        points: 10,
+      });
+    });
+  }
+
+  // Fallback guarantee if lessons have vocab without example sentences or grammar notes
+  if (questions.length === 0) {
+    combinedItems.slice(0, 6).forEach((item, idx) => {
+      const prefixLen = item.en.length >= 2 ? 2 : 1;
+      questions.push({
+        id: `p2-fb-${idx + 1}`,
+        type: 'fill',
+        prompt: `[A · Viết từ theo nghĩa] Viết từ tiếng Anh có nghĩa "${item.vi}"${item.pos ? ` (${item.pos})` : ''}:`.slice(0, 500),
+        correctAnswer: item.en.slice(0, 300),
+        hint: `Gợi ý ${prefixLen} chữ đầu: "${item.en.slice(0, prefixLen)}..."`,
+        explanation: `${item.en} = ${item.vi}${item.ipa ? ` (${item.ipa})` : ''}`,
+        points: 5,
+      });
     });
   }
 
   const singleLesson = targetLessonId !== 'all' ? sourceLessons[0] : undefined;
-  const safeSuffix = singleLesson
-    ? `les-${singleLesson.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 36)}`
-    : `all-${classroom.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 28)}`;
-  const worksheetId = `ws-part2-${safeSuffix}`.slice(0, 60);
+  const worksheetId = buildClassScopedId(
+    'ws-part2',
+    singleLesson ? `les-${singleLesson.id}` : 'all',
+    classroom.id
+  );
 
   const title = singleLesson
-    ? `Part 2 · Đề tổng hợp: ${singleLesson.unitLabel || singleLesson.title}`.slice(0, 120)
-    : `Part 2 · Đề tổng hợp lớp ${classroom.name}`.slice(0, 120);
+    ? `Part 2 · Bài tập vận dụng: ${singleLesson.unitLabel || singleLesson.title}`.slice(0, 120)
+    : `Part 2 · Bài tập vận dụng lớp ${classroom.name}`.slice(0, 120);
 
   await saveClassWorksheetToCloud(teacherUser, {
     id: worksheetId,
@@ -791,9 +887,9 @@ export async function seedPart2FromLessonsForClass(
     lessonId: singleLesson ? singleLesson.id : '',
     title,
     instructions:
-      `Bài kiểm tra tổng hợp được tạo từ giáo án của lớp ${classroom.name} (${combinedItems.length} từ vựng). Hoàn thành các phần rồi bấm Nộp bài để nhận chấm điểm tự động.`,
+      `Bài tập vận dụng Part 2 (Quá khứ V2, Word Bank, Trắc nghiệm ngữ pháp, Sắp xếp & Dịch câu) tạo từ giáo án lớp ${classroom.name}.`,
     dueDate: 'Tuần này',
-    questions,
+    questions: questions.slice(0, 50),
     status: 'published',
   });
 

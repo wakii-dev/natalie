@@ -1,152 +1,20 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle2, XCircle } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
+import { ClassLesson } from '../utils/firestoreSync';
 import { checkSimpleAnswer } from '../utils/answerMatch';
+import {
+  GeneratedClassPart2Data,
+  buildClassPart2Exercises,
+} from '../utils/part2Generator';
 
-export interface ClassPart2BlankItem {
-  id: string;
-  before: string;
-  after: string;
-  answer: string;
-  viHint: string;
-  sourceLabel: string;
-}
-
-export interface ClassPart2ChoiceItem {
-  id: string;
-  question: string;
-  options: string[];
-  answer: string;
-  explanation: string;
-  sourceLabel: string;
-}
-
-export interface ClassPart2SentenceItem {
-  id: string;
-  scrambled: string;
-  viHint: string;
-  answer: string;
-  sourceLabel: string;
-}
-
-export interface ClassPart2ExerciseData {
-  wordBank: string[];
-  blanks: ClassPart2BlankItem[];
-  choices: ClassPart2ChoiceItem[];
-  sentences: ClassPart2SentenceItem[];
-  totalQuestions: number;
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function splitExampleAroundWord(
-  example: string,
-  word: string
-): { before: string; after: string } | null {
-  const cleanWord = word.trim();
-  if (!example || !cleanWord) return null;
-  const regex = new RegExp(`\\b(${escapeRegExp(cleanWord)})\\b`, 'i');
-  const match = regex.exec(example);
-  if (!match || match.index === undefined) return null;
-  return {
-    before: example.slice(0, match.index),
-    after: example.slice(match.index + match[0].length),
-  };
-}
-
-function scrambleWordsDeterministic(sentence: string): string {
-  const words = sentence.trim().split(/\s+/).filter(Boolean);
-  if (words.length <= 2) return words.join(' / ');
-  const copy = [...words];
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = (i * 3 + 1) % (i + 1);
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  if (copy.join(' ') === words.join(' ')) {
-    copy.reverse();
-  }
-  return copy.join(' / ');
-}
+export type ClassPart2ExerciseData = GeneratedClassPart2Data;
 
 export function buildClassScopedPart2Data(
-  items: Array<VocabItem & { sourceLabel: string }>
+  items: Array<VocabItem & { sourceLabel: string }>,
+  lessons: ClassLesson[] = []
 ): ClassPart2ExerciseData {
-  const uniqueItems: Array<VocabItem & { sourceLabel: string }> = [];
-  const seen = new Set<string>();
-  for (const item of items) {
-    const key = item.en.trim().toLowerCase();
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    uniqueItems.push(item);
-  }
-
-  // Exercise A: Contextual Fill-in-the-Blank with Word Bank from class examples
-  const blanks: ClassPart2BlankItem[] = [];
-  for (const item of uniqueItems) {
-    if (blanks.length >= 6) break;
-    if (!item.example) continue;
-    const split = splitExampleAroundWord(item.example, item.en);
-    if (!split) continue;
-    blanks.push({
-      id: `cls-blank-${item.id}`,
-      before: split.before,
-      after: split.after,
-      answer: item.en.trim(),
-      viHint: item.vi,
-      sourceLabel: item.sourceLabel,
-    });
-  }
-
-  const wordBank = blanks.map((b) => b.answer);
-
-  // Exercise B: Multiple Choice from class vocabulary pool
-  const choices: ClassPart2ChoiceItem[] = [];
-  if (uniqueItems.length >= 4) {
-    uniqueItems.slice(0, 6).forEach((item, idx) => {
-      const distractors = uniqueItems
-        .filter((other) => other.en.trim().toLowerCase() !== item.en.trim().toLowerCase())
-        .slice(0, 3)
-        .map((other) => other.en);
-      if (distractors.length < 3) return;
-      const baseOptions = [item.en, ...distractors];
-      const shift = idx % baseOptions.length;
-      const rotatedOptions = [...baseOptions.slice(shift), ...baseOptions.slice(0, shift)];
-      choices.push({
-        id: `cls-choice-${item.id}`,
-        question: `Chọn từ tiếng Anh có nghĩa "${item.vi}"${item.pos ? ` (${item.pos})` : ''}:`,
-        options: rotatedOptions,
-        answer: item.en,
-        explanation: `"${item.en}" = "${item.vi}".${item.example ? ` VD: ${item.example}` : ''}`,
-        sourceLabel: item.sourceLabel,
-      });
-    });
-  }
-
-  // Exercise C: Sentence Ordering from class example sentences
-  const sentences: ClassPart2SentenceItem[] = [];
-  for (const item of uniqueItems) {
-    if (sentences.length >= 4) break;
-    if (!item.example || item.example.length > 140) continue;
-    const tokens = item.example.trim().split(/\s+/).filter(Boolean);
-    if (tokens.length < 4 || tokens.length > 14) continue;
-    sentences.push({
-      id: `cls-sent-${item.id}`,
-      scrambled: scrambleWordsDeterministic(item.example),
-      viHint: item.exampleVi || item.vi,
-      answer: item.example.trim(),
-      sourceLabel: item.sourceLabel,
-    });
-  }
-
-  return {
-    wordBank,
-    blanks,
-    choices,
-    sentences,
-    totalQuestions: blanks.length + choices.length + sentences.length,
-  };
+  return buildClassPart2Exercises(items, lessons);
 }
 
 export function gradeClassScopedPart2(
@@ -154,21 +22,53 @@ export function gradeClassScopedPart2(
   answers: Record<string, string>
 ): { correct: number; total: number } {
   let correct = 0;
-  for (const b of data.blanks) {
-    if (checkSimpleAnswer(answers[b.id] ?? '', b.answer)) {
+
+  for (const v of data.verbs) {
+    const extraAccept = v.v1 === 'travel' ? ['traveled'] : undefined;
+    if (checkSimpleAnswer(answers[v.id] ?? '', v.v2, extraAccept)) {
       correct += 1;
     }
   }
+
+  for (const p of data.pairs) {
+    const val = answers[p.id] ?? '';
+    const lowerAns = p.answer.toLowerCase();
+    const lowerPrefix = p.prefix.toLowerCase();
+    const suffix = lowerAns.startsWith(lowerPrefix)
+      ? p.answer.slice(p.prefix.length)
+      : p.answer;
+    if (
+      checkSimpleAnswer(val, suffix, [p.answer, ...(p.acceptAnswers ?? [])]) ||
+      checkSimpleAnswer(p.prefix + val, p.answer, p.acceptAnswers)
+    ) {
+      correct += 1;
+    }
+  }
+
+  for (const b of data.blanks) {
+    if (checkSimpleAnswer(answers[b.id] ?? '', b.answer, b.acceptAnswers)) {
+      correct += 1;
+    }
+  }
+
   for (const c of data.choices) {
     if ((answers[c.id] ?? '') === c.answer) {
       correct += 1;
     }
   }
+
   for (const s of data.sentences) {
     if (checkSimpleAnswer(answers[s.id] ?? '', s.answer)) {
       correct += 1;
     }
   }
+
+  for (const t of data.translations) {
+    if (checkSimpleAnswer(answers[t.id] ?? '', t.answer, t.acceptAnswers)) {
+      correct += 1;
+    }
+  }
+
   return {
     correct,
     total: data.totalQuestions,
@@ -199,6 +99,19 @@ export function ClassReviewPart2Practice({
   const [focusedBlankId, setFocusedBlankId] = useState<string | null>(null);
 
   const blankIds = useMemo(() => data.blanks.map((b) => b.id), [data.blanks]);
+
+  const sectionLetters = useMemo(() => {
+    const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+    let idx = 0;
+    return {
+      verbs: data.verbs.length > 0 ? letters[idx++] : '',
+      pairs: data.pairs.length > 0 ? letters[idx++] : '',
+      blanks: data.blanks.length > 0 ? letters[idx++] : '',
+      choices: data.choices.length > 0 ? letters[idx++] : '',
+      sentences: data.sentences.length > 0 ? letters[idx++] : '',
+      translations: data.translations.length > 0 ? letters[idx++] : '',
+    };
+  }, [data]);
 
   const handleWordBankClick = (word: string) => {
     if (printPreview || blankIds.length === 0) return;
@@ -251,19 +164,236 @@ export function ClassReviewPart2Practice({
             printPreview ? 'text-slate-600' : 'text-[#475569]'
           }`}
         >
-          Bài tập vận dụng tạo trực tiếp từ giáo án và từ vựng của lớp {classNameLabel}.
+          Bài tập vận dụng theo chuẩn Ms.Như tạo trực tiếp từ giáo án và từ vựng lớp {classNameLabel}.
         </p>
       </div>
 
-      {/* SECTION A: WORD BANK FILL IN THE BLANKS */}
+      {/* SECTION: PAST SIMPLE VERBS */}
+      {data.verbs.length > 0 && (
+        <div className="space-y-3 print-avoid-break">
+          <div>
+            <h3 className="font-worksheet text-[15px] font-bold text-[#182945]">
+              Exercise {sectionLetters.verbs}. Write the Past Simple (V2) form of each verb.
+            </h3>
+            <p className="font-worksheet italic text-[13px] text-[#475569]">
+              Viết dạng quá khứ (V2) của các động từ đã học trong giáo án lớp.
+            </p>
+          </div>
+
+          <div
+            className={`grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 border-t pt-2 ${
+              printPreview ? 'border-slate-200' : 'border-[#E6DEC8]'
+            }`}
+          >
+            {data.verbs.map((item, idx) => {
+              const val = answers[item.id] ?? '';
+              const num = String(idx + 1).padStart(2, '0');
+              const extraAccept = item.v1 === 'travel' ? ['traveled'] : undefined;
+              const isCorrect = checked ? checkSimpleAnswer(val, item.v2, extraAccept) : false;
+
+              return (
+                <div
+                  key={item.id}
+                  className={`flex flex-wrap items-baseline justify-between gap-2 py-1.5 border-b font-worksheet text-[15px] ${
+                    printPreview ? 'border-slate-100' : 'border-[#EAE2CF]'
+                  }`}
+                >
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    <span className="font-mono tabular-nums text-xs font-semibold text-[#64748B]">
+                      {num}.
+                    </span>
+                    <span className="font-semibold text-[#182945]">{item.v1}</span>
+                    <span className="text-[#94A3B8]">→</span>
+                    {printPreview ? (
+                      <span className="inline-block min-w-[100px] border-b border-slate-700 px-1.5 text-center font-medium">
+                        {showAnswerKey ? (
+                          <span className="text-blue-800 font-semibold">{item.v2}</span>
+                        ) : (
+                          '\u00A0'
+                        )}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-baseline gap-1">
+                        <input
+                          type="text"
+                          value={val}
+                          onChange={(e) => onChangeAnswer(item.id, e.target.value)}
+                          placeholder="..."
+                          autoComplete="off"
+                          spellCheck={false}
+                          className={`w-28 border-b bg-transparent px-1.5 py-0.5 text-[15px] font-medium focus:outline-none transition-colors ${
+                            checked
+                              ? isCorrect
+                                ? 'border-[#158D64] text-[#0F694A] bg-[#E7F7EF]/60'
+                                : 'border-[#D44D68] text-[#9F1D3B] bg-[#FDECF0]/60'
+                              : 'border-[#94A3B8] text-[#182945] focus:border-[#1769AA] focus:bg-[#EEF6FD]/50'
+                          }`}
+                        />
+                        {checked && (
+                          <span
+                            className={`inline-flex items-center gap-0.5 text-xs font-sans font-semibold ${
+                              isCorrect ? 'text-[#158D64]' : 'text-[#D44D68]'
+                            }`}
+                          >
+                            {isCorrect ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            ) : (
+                              <>
+                                <XCircle className="w-3.5 h-3.5 shrink-0" />
+                                <span>{item.v2}</span>
+                              </>
+                            )}
+                          </span>
+                        )}
+                        {!checked && showAnswerKey && (
+                          <span className="text-xs font-sans font-semibold text-[#1769AA]">
+                            ({item.v2})
+                          </span>
+                        )}
+                      </span>
+                    )}
+                    <span className="text-xs font-sans text-[#64748B]">({item.vi})</span>
+                  </div>
+                  {!printPreview && showSourceTags && (
+                    <span className="no-print text-[11px] font-sans text-[#94A3B8]">
+                      {item.sourceLabel}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* SECTION: SYNONYMS & ANTONYMS */}
+      {data.pairs.length > 0 && (
+        <div className="space-y-3 print-avoid-break">
+          <div>
+            <h3 className="font-worksheet text-[15px] font-bold text-[#182945]">
+              Exercise {sectionLetters.pairs}. Complete the Synonym (~ / =) or Antonym (&gt;&lt;) pairs.
+            </h3>
+            <p className="font-worksheet italic text-[13px] text-[#475569]">
+              Điền từ đồng nghĩa (~ / =) hoặc trái nghĩa (&gt;&lt;) dựa vào hai chữ cái gợi ý.
+            </p>
+          </div>
+
+          <div
+            className={`grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 border-t pt-2 ${
+              printPreview ? 'border-slate-200' : 'border-[#E6DEC8]'
+            }`}
+          >
+            {data.pairs.map((item, idx) => {
+              const val = answers[item.id] ?? '';
+              const num = String(idx + 1).padStart(2, '0');
+              const lowerAns = item.answer.toLowerCase();
+              const lowerPrefix = item.prefix.toLowerCase();
+              const suffix = lowerAns.startsWith(lowerPrefix)
+                ? item.answer.slice(item.prefix.length)
+                : item.answer;
+              const isCorrect = checked
+                ? checkSimpleAnswer(val, suffix, [item.answer, ...(item.acceptAnswers ?? [])]) ||
+                  checkSimpleAnswer(item.prefix + val, item.answer, item.acceptAnswers)
+                : false;
+
+              return (
+                <div
+                  key={item.id}
+                  className={`flex flex-wrap items-baseline justify-between gap-2 py-1.5 border-b font-worksheet text-[15px] ${
+                    printPreview ? 'border-slate-100' : 'border-[#EAE2CF]'
+                  }`}
+                >
+                  <div className="flex items-baseline gap-1.5 flex-wrap">
+                    <span className="font-mono tabular-nums text-xs font-semibold text-[#64748B]">
+                      {num}.
+                    </span>
+                    <span className="font-semibold text-[#182945]">{item.left}</span>
+                    <span
+                      className={`font-mono tabular-nums text-xs font-bold px-1 ${
+                        item.relation === '><' ? 'text-[#D44D68]' : 'text-[#1769AA]'
+                      }`}
+                      title={item.relationLabel}
+                    >
+                      {item.relation}
+                    </span>
+
+                    {printPreview ? (
+                      <span className="inline-flex items-baseline">
+                        <span className="font-semibold text-rose-700">{item.prefix}</span>
+                        <span className="inline-block min-w-[95px] border-b border-rose-700/80 px-1 font-medium">
+                          {showAnswerKey ? (
+                            <span className="text-blue-800 font-semibold">{suffix}</span>
+                          ) : (
+                            '\u00A0'
+                          )}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-baseline gap-1">
+                        <span className="inline-flex items-baseline">
+                          <span className="font-semibold text-[#D44D68] select-none">
+                            {item.prefix}
+                          </span>
+                          <input
+                            type="text"
+                            value={val}
+                            onChange={(e) => onChangeAnswer(item.id, e.target.value)}
+                            placeholder="..."
+                            autoComplete="off"
+                            spellCheck={false}
+                            className={`w-28 border-b bg-transparent px-1 py-0.5 text-[15px] font-medium focus:outline-none transition-colors ${
+                              checked
+                                ? isCorrect
+                                  ? 'border-[#158D64] text-[#0F694A] bg-[#E7F7EF]/60'
+                                  : 'border-[#D44D68] text-[#9F1D3B] bg-[#FDECF0]/60'
+                                : 'border-[#D44D68]/70 text-[#182945] focus:border-[#1769AA] focus:bg-[#EEF6FD]/50'
+                            }`}
+                          />
+                        </span>
+
+                        {checked && (
+                          <span
+                            className={`inline-flex items-center gap-0.5 text-xs font-sans font-semibold ${
+                              isCorrect ? 'text-[#158D64]' : 'text-[#D44D68]'
+                            }`}
+                          >
+                            {isCorrect ? (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            ) : (
+                              <>
+                                <XCircle className="w-3.5 h-3.5" />
+                                <span>{item.answer}</span>
+                              </>
+                            )}
+                          </span>
+                        )}
+
+                        {!checked && showAnswerKey && (
+                          <span className="text-xs font-sans font-semibold text-[#1769AA]">
+                            ({item.answer})
+                          </span>
+                        )}
+                      </span>
+                    )}
+
+                    <span className="text-xs font-sans text-[#64748B]">({item.vi})</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* SECTION: WORD BANK FILL IN THE BLANKS */}
       {data.blanks.length > 0 && (
         <div className="space-y-3">
           <div>
             <h3 className="font-worksheet text-[15px] font-bold text-[#182945]">
-              Exercise A. Fill in each blank with a suitable word from the Word Bank.
+              Exercise {sectionLetters.blanks}. Fill in each blank with a suitable word from the Word Bank.
             </h3>
             <p className="font-worksheet italic text-[13px] text-[#475569]">
-              Điền từ vựng của lớp vào chỗ trống (có thể bấm vào từ trong khung để điền nhanh).
+              Chọn từ thích hợp trong Word Bank để điền vào chỗ trống (bấm vào từ để điền nhanh).
             </p>
           </div>
 
@@ -310,7 +440,9 @@ export function ClassReviewPart2Practice({
             {data.blanks.map((item, idx) => {
               const num = String(idx + 1).padStart(2, '0');
               const val = answers[item.id] ?? '';
-              const isCorrect = checked ? checkSimpleAnswer(val, item.answer) : false;
+              const isCorrect = checked
+                ? checkSimpleAnswer(val, item.answer, item.acceptAnswers)
+                : false;
               return (
                 <div
                   key={item.id}
@@ -391,15 +523,15 @@ export function ClassReviewPart2Practice({
         </div>
       )}
 
-      {/* SECTION B: MULTIPLE CHOICE */}
+      {/* SECTION: MULTIPLE CHOICE (GRAMMAR & CONTEXT) */}
       {data.choices.length > 0 && (
         <div className="space-y-3">
           <div>
             <h3 className="font-worksheet text-[15px] font-bold text-[#182945]">
-              Exercise {data.blanks.length > 0 ? 'B' : 'A'}. Choose the best option (A, B, C, or D).
+              Exercise {sectionLetters.choices}. Choose the best option (A, B, C, or D).
             </h3>
             <p className="font-worksheet italic text-[13px] text-[#475569]">
-              Chọn từ tiếng Anh đúng nghĩa với gợi ý từ bài học của lớp.
+              Chọn đáp án đúng về ngữ pháp và ngữ cảnh sử dụng từ trong bài học.
             </p>
           </div>
 
@@ -502,18 +634,12 @@ export function ClassReviewPart2Practice({
         </div>
       )}
 
-      {/* SECTION C: SENTENCE ORDERING */}
+      {/* SECTION: SENTENCE ORDERING */}
       {data.sentences.length > 0 && (
         <div className="space-y-3 print-avoid-break">
           <div>
             <h3 className="font-worksheet text-[15px] font-bold text-[#182945]">
-              Exercise{' '}
-              {data.blanks.length > 0 && data.choices.length > 0
-                ? 'C'
-                : data.blanks.length > 0 || data.choices.length > 0
-                ? 'B'
-                : 'A'}
-              . Reorder the words to make a complete sentence.
+              Exercise {sectionLetters.sentences}. Reorder the words to make a complete sentence.
             </h3>
             <p className="font-worksheet italic text-[13px] text-[#475569]">
               Sắp xếp các từ gợi ý thành câu tiếng Anh hoàn chỉnh theo mẫu câu trong bài học.
@@ -539,6 +665,11 @@ export function ClassReviewPart2Practice({
                         {num}.
                       </span>
                       <span className="text-[#182945] font-medium">{item.scrambled}</span>
+                      {item.endingMark && (
+                        <span className="text-xs font-mono text-[#64748B] ml-1.5">
+                          ({item.endingMark})
+                        </span>
+                      )}
                       <span className="text-[#64748B] italic text-sm ml-2">({item.viHint})</span>
                     </div>
                     {!printPreview && showSourceTags && (
@@ -585,6 +716,107 @@ export function ClassReviewPart2Practice({
                             <>
                               <XCircle className="w-3.5 h-3.5 shrink-0" />
                               <span>Đáp án chuẩn: {item.answer}</span>
+                            </>
+                          )}
+                        </div>
+                      )}
+                      {!checked && showAnswerKey && (
+                        <div className="text-xs font-sans font-semibold text-[#1769AA]">
+                          Đáp án: {item.answer}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* SECTION: TRANSLATION */}
+      {data.translations.length > 0 && (
+        <div className="space-y-3 print-break-before">
+          <div>
+            <h3 className="font-worksheet text-[15px] font-bold text-[#182945]">
+              Exercise {sectionLetters.translations}. Translate these sentences into English.
+            </h3>
+            <p className="font-worksheet italic text-[13px] text-[#475569]">
+              Dịch các câu sau sang tiếng Anh dựa trên từ vựng và cấu trúc đã học.
+            </p>
+          </div>
+
+          <div className="space-y-3 pt-1">
+            {data.translations.map((item, idx) => {
+              const val = answers[item.id] ?? '';
+              const num = String(idx + 1).padStart(2, '0');
+              const isCorrect = checked
+                ? checkSimpleAnswer(val, item.answer, item.acceptAnswers)
+                : false;
+
+              return (
+                <div
+                  key={item.id}
+                  className={`print-avoid-break py-2 border-b space-y-1.5 font-worksheet text-[15px] ${
+                    printPreview ? 'border-slate-100' : 'border-[#EAE2CF]'
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div>
+                      <span className="font-mono tabular-nums text-xs font-semibold text-[#64748B] mr-1.5">
+                        {num}.
+                      </span>
+                      <span className="text-[#182945] font-medium">{item.vi}</span>
+                      {item.starter && (
+                        <span className="text-[#64748B] italic text-sm ml-2">({item.starter})</span>
+                      )}
+                    </div>
+                    {!printPreview && showSourceTags && (
+                      <span className="no-print text-[11px] font-sans text-[#94A3B8] shrink-0">
+                        {item.sourceLabel}
+                      </span>
+                    )}
+                  </div>
+
+                  {printPreview ? (
+                    <div className="pl-6">
+                      <div className="border-b border-slate-600 w-full min-h-[24px] text-blue-800 font-semibold">
+                        {showAnswerKey ? item.answer : '\u00A0'}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="pl-6 space-y-1">
+                      <input
+                        type="text"
+                        value={val}
+                        onChange={(e) => onChangeAnswer(item.id, e.target.value)}
+                        placeholder={
+                          item.starter ? `${item.starter} ...` : 'Viết câu tiếng Anh hoàn chỉnh...'
+                        }
+                        autoComplete="off"
+                        className={`w-full border-b bg-transparent px-1.5 py-1 text-[15px] focus:outline-none transition-colors ${
+                          checked
+                            ? isCorrect
+                              ? 'border-[#158D64] text-[#0F694A] bg-[#E7F7EF]/60'
+                              : 'border-[#D44D68] text-[#9F1D3B] bg-[#FDECF0]/60'
+                            : 'border-[#94A3B8] text-[#182945] focus:border-[#1769AA] focus:bg-[#EEF6FD]/50'
+                        }`}
+                      />
+                      {checked && (
+                        <div
+                          className={`flex items-center gap-1.5 text-xs font-sans font-semibold ${
+                            isCorrect ? 'text-[#158D64]' : 'text-[#D44D68]'
+                          }`}
+                        >
+                          {isCorrect ? (
+                            <>
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>Chính xác</span>
+                            </>
+                          ) : (
+                            <>
+                              <XCircle className="w-3.5 h-3.5 shrink-0" />
+                              <span>Gợi ý đáp án: {item.answer}</span>
                             </>
                           )}
                         </div>

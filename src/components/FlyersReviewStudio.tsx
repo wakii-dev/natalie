@@ -293,9 +293,17 @@ export function FlyersReviewStudio({
     activeClassName,
   ]);
 
+  const scopedTargetLessons = useMemo(
+    () =>
+      selectedLessonFilter === 'all'
+        ? lessonsWithVocab
+        : lessonsWithVocab.filter((l) => l.id === selectedLessonFilter),
+    [lessonsWithVocab, selectedLessonFilter]
+  );
+
   const classScopedPart2Data = useMemo(
-    () => buildClassScopedPart2Data(scopedVocabSources),
-    [scopedVocabSources]
+    () => buildClassScopedPart2Data(scopedVocabSources, scopedTargetLessons),
+    [scopedVocabSources, scopedTargetLessons]
   );
 
   const activePack = useClassScopedReview ? classScopedDictationPack : currentLegacyPack;

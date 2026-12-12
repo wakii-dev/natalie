@@ -31,6 +31,7 @@ import {
   googleSignIn,
   subscribeAccessToken,
 } from '../firebase';
+import { copyToClipboard } from '../utils/clipboard';
 import {
   buildAssignmentUrl,
   buildDeckUrl,
@@ -732,20 +733,15 @@ export function GoogleClassroomHub({
   };
 
   const copyText = async (text: string, key: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const el = document.createElement('textarea');
-      el.value = text;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 1800);
+    } else {
+      setErrorMessage(`Trình duyệt chặn chép tự động. Link cần sao chép: ${text}`);
     }
-    setCopiedKey(key);
-    window.setTimeout(() => {
-      setCopiedKey((prev) => (prev === key ? null : prev));
-    }, 1800);
   };
 
   const flashStatus = (msg: string) => {

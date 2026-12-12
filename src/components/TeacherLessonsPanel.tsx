@@ -3,6 +3,7 @@ import { User } from 'firebase/auth';
 import { BookOpen, Check, Copy, ExternalLink, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
 import { STARTER_LESSONS, StarterLessonTemplate } from '../data/flyersStarterCurriculum';
+import { copyToClipboard } from '../utils/clipboard';
 import { buildLessonUrl } from '../utils/deckCodec';
 import {
   ClassLesson,
@@ -165,18 +166,11 @@ export function TeacherLessonsPanel({
   }, [initialAction, activeClass?.id, loading, lessons]);
 
   const copyLink = async (text: string, id: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const el = document.createElement('textarea');
-      el.value = text;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((p) => (p === id ? null : p)), 1800);
     }
-    setCopiedId(id);
-    window.setTimeout(() => setCopiedId((p) => (p === id ? null : p)), 1800);
   };
 
   const applyStarterTemplate = (tpl: StarterLessonTemplate) => {

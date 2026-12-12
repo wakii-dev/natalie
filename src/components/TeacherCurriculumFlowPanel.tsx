@@ -17,9 +17,13 @@ import {
   createDemoClassWithUnit,
   seedDemoUnitForClass,
   seedPart1FromLessonsForClass,
+  seedPart1ReviewAssignmentForClass,
   seedPart2FromLessonsForClass,
+  seedPart2ReviewWorksheetForClass,
   seedStarterCurriculumForClass,
 } from '../data/flyersStarterCurriculum';
+import { DICTATION_PACKS } from '../data/flyersReviewData';
+import { copyToClipboard } from '../utils/clipboard';
 import { buildAssignmentUrl, buildJoinClassUrl, buildLessonUrl } from '../utils/deckCodec';
 import {
   AssignmentSubmission,
@@ -297,8 +301,8 @@ export function TeacherCurriculumFlowPanel({
       setSelectedPart1Source('lesson:all');
       setSelectedPart2Source('lesson:all');
     } else {
-      setSelectedPart1Source('custom');
-      setSelectedPart2Source('custom');
+      setSelectedPart1Source('pack:dec6-both');
+      setSelectedPart2Source('review:B');
     }
   }, [activeClass?.id, lessonsWithVocab.length]);
 
@@ -315,18 +319,13 @@ export function TeacherCurriculumFlowPanel({
   );
 
   const copyText = async (text: string, key: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const el = document.createElement('textarea');
-      el.value = text;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
+    } else {
+      setNotice(`Trình duyệt chặn chép tự động — bạn hãy chép thủ công link này: ${text}`);
     }
-    setCopiedKey(key);
-    window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
   };
 
   const handleSeedCurriculum = async () => {
@@ -383,15 +382,21 @@ export function TeacherCurriculumFlowPanel({
     setDeployingExam('part1');
     setNotice(null);
     try {
-      const lessonTarget = selectedPart1Source.startsWith('lesson:')
-        ? selectedPart1Source.slice('lesson:'.length)
-        : 'all';
-      const title = await seedPart1FromLessonsForClass(
-        user,
-        activeClass,
-        lessonsWithVocab,
-        lessonTarget
-      );
+      let title = '';
+      if (selectedPart1Source.startsWith('pack:')) {
+        const packId = selectedPart1Source.slice('pack:'.length);
+        title = await seedPart1ReviewAssignmentForClass(user, activeClass, packId);
+      } else {
+        const lessonTarget = selectedPart1Source.startsWith('lesson:')
+          ? selectedPart1Source.slice('lesson:'.length)
+          : 'all';
+        title = await seedPart1FromLessonsForClass(
+          user,
+          activeClass,
+          lessonsWithVocab,
+          lessonTarget
+        );
+      }
       await onRefreshTeacherData();
       await loadFlowData(activeClass.id, classAssignments);
       setNotice(`Đã giao "${title}" (nghe chính tả gợi ý 2 chữ đầu) vào lớp ${activeClass.name}.`);
@@ -416,15 +421,21 @@ export function TeacherCurriculumFlowPanel({
     setDeployingExam('part2');
     setNotice(null);
     try {
-      const lessonTarget = selectedPart2Source.startsWith('lesson:')
-        ? selectedPart2Source.slice('lesson:'.length)
-        : 'all';
-      const title = await seedPart2FromLessonsForClass(
-        user,
-        activeClass,
-        lessonsWithVocab,
-        lessonTarget
-      );
+      let title = '';
+      if (selectedPart2Source.startsWith('review:')) {
+        const level = selectedPart2Source.slice('review:'.length) === 'A' ? 'A' : 'B';
+        title = await seedPart2ReviewWorksheetForClass(user, activeClass, level);
+      } else {
+        const lessonTarget = selectedPart2Source.startsWith('lesson:')
+          ? selectedPart2Source.slice('lesson:'.length)
+          : 'all';
+        title = await seedPart2FromLessonsForClass(
+          user,
+          activeClass,
+          lessonsWithVocab,
+          lessonTarget
+        );
+      }
       await loadFlowData(activeClass.id, classAssignments);
       await onRefreshTeacherData();
       setNotice(`Đã tạo và giao phiếu "${title}" cho lớp ${activeClass.name}.`);
@@ -663,103 +674,116 @@ export function TeacherCurriculumFlowPanel({
         </div>
       </section>
 
-      {/* Quick Exam Deployment — Strictly scoped to the active class's own Lessons */}
-      {lessons.length > 0 && (
-        <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                Tạo Kiểm tra Part 1 &amp; Part 2 cho lớp {activeClass.name}
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-600">
-                Lấy trực tiếp từ vựng và câu ví dụ từ các Lesson của lớp {activeClass.name} để tạo bài nghe chính tả (Part 1) hoặc đề tổng hợp (Part 2).
+      {/* Quick Exam Deployment — Class Lessons or Standard Prepare 3 Packs */}
+      <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+              Tạo Kiểm tra Part 1 &amp; Part 2 cho lớp {activeClass.name}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Giao ngay bài nghe chính tả 2 chữ đầu (Part 1) và đề tổng hợp (Part 2) từ giáo án của lớp hoặc từ bộ đề chuẩn Prepare 3.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-slate-900">Part 1 · Nghe chính tả 2 chữ đầu</p>
+              <select
+                aria-label="Chọn nguồn từ vựng cho Part 1"
+                value={selectedPart1Source}
+                onChange={(e) => setSelectedPart1Source(e.target.value)}
+                className="mt-1.5 w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:border-[#1769AA] outline-none"
+              >
+                {lessonsWithVocab.length > 0 && (
+                  <optgroup label={`Giáo án của lớp ${activeClass.name}`}>
+                    <option value="lesson:all">
+                      Tổng hợp tất cả Lesson của lớp ({uniqueLessonVocabCount} từ)
+                    </option>
+                    {lessonsWithVocab.map((les) => (
+                      <option key={les.id} value={`lesson:${les.id}`}>
+                        {les.unitLabel ? `${les.unitLabel} — ` : ''}
+                        {les.title} ({les.vocabItems.length} từ)
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Bộ đề ôn tập chuẩn Prepare 3 (Có sẵn)">
+                  {DICTATION_PACKS.map((pack) => (
+                    <option key={pack.id} value={`pack:${pack.id}`}>
+                      {pack.title} ({pack.items.length} từ)
+                    </option>
+                  ))}
+                </optgroup>
+                <option value="custom">Tự nhập danh sách từ mới (Soạn tay)...</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleDeployPart1Exam()}
+              disabled={deployingExam !== null}
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+            >
+              {selectedPart1Source === 'custom'
+                ? 'Mở trình soạn từ'
+                : deployingExam === 'part1'
+                ? 'Đang giao...'
+                : 'Giao Part 1 vào lớp'}
+            </button>
+          </div>
+
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-slate-900">
+                Part 2 · Bài tập vận dụng (V2, Word Bank, Trắc nghiệm &amp; Câu)
               </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-slate-900">Part 1 · Nghe chính tả 2 chữ đầu</p>
-                <select
-                  aria-label="Chọn nguồn từ vựng của lớp cho Part 1"
-                  value={selectedPart1Source}
-                  onChange={(e) => setSelectedPart1Source(e.target.value)}
-                  className="mt-1.5 w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:border-[#1769AA] outline-none"
-                >
-                  {lessonsWithVocab.length > 0 && (
-                    <optgroup label={`Giáo án của lớp ${activeClass.name}`}>
-                      <option value="lesson:all">
-                        Tổng hợp tất cả Lesson của lớp ({uniqueLessonVocabCount} từ)
-                      </option>
-                      {lessonsWithVocab.map((les) => (
-                        <option key={les.id} value={`lesson:${les.id}`}>
-                          {les.unitLabel ? `${les.unitLabel} — ` : ''}
-                          {les.title} ({les.vocabItems.length} từ)
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  <option value="custom">Tự nhập danh sách từ mới (Soạn tay)...</option>
-                </select>
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleDeployPart1Exam()}
-                disabled={deployingExam !== null}
-                className="px-3.5 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+              <select
+                aria-label="Chọn nguồn đề cho Part 2"
+                value={selectedPart2Source}
+                onChange={(e) => setSelectedPart2Source(e.target.value)}
+                className="mt-1.5 w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:border-[#1769AA] outline-none"
               >
-                {selectedPart1Source === 'custom'
-                  ? 'Mở trình soạn từ'
-                  : deployingExam === 'part1'
-                  ? 'Đang giao...'
-                  : 'Giao Part 1 vào lớp'}
-              </button>
-            </div>
-
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-slate-900">
-                  Part 2 · Đề tổng hợp từ giáo án lớp {activeClass.name}
-                </p>
-                <select
-                  aria-label="Chọn nguồn Lesson của lớp cho Part 2"
-                  value={selectedPart2Source}
-                  onChange={(e) => setSelectedPart2Source(e.target.value)}
-                  className="mt-1.5 w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:border-[#1769AA] outline-none"
-                >
-                  {lessonsWithVocab.length > 0 && (
-                    <optgroup label={`Giáo án của lớp ${activeClass.name}`}>
-                      <option value="lesson:all">
-                        Tổng hợp tất cả Lesson của lớp ({uniqueLessonVocabCount} từ)
+                {lessonsWithVocab.length > 0 && (
+                  <optgroup label={`Giáo án của lớp ${activeClass.name}`}>
+                    <option value="lesson:all">
+                      Tổng hợp tất cả Lesson của lớp ({uniqueLessonVocabCount} từ)
+                    </option>
+                    {lessonsWithVocab.map((les) => (
+                      <option key={les.id} value={`lesson:${les.id}`}>
+                        {les.unitLabel ? `${les.unitLabel} — ` : ''}
+                        {les.title} ({les.vocabItems.length} từ)
                       </option>
-                      {lessonsWithVocab.map((les) => (
-                        <option key={les.id} value={`lesson:${les.id}`}>
-                          {les.unitLabel ? `${les.unitLabel} — ` : ''}
-                          {les.title} ({les.vocabItems.length} từ)
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  <option value="custom">Tự soạn phiếu Worksheet mới...</option>
-                </select>
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleDeployPart2Exam()}
-                disabled={deployingExam !== null}
-                className="px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-              >
-                {selectedPart2Source === 'custom'
-                  ? 'Mở trình soạn phiếu'
-                  : deployingExam === 'part2'
-                  ? 'Đang tạo...'
-                  : 'Giao Part 2 vào lớp'}
-              </button>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Phiếu Part 2 chuẩn 5 dạng (A–E)">
+                  <option value="review:B">
+                    Đề chuẩn Lớp B · Unit 1, 2 &amp; 4 (5 dạng A–E)
+                  </option>
+                  <option value="review:A">
+                    Đề chuẩn Lớp A · Unit 1–2 (5 dạng A–E)
+                  </option>
+                </optgroup>
+                <option value="custom">Tự soạn phiếu Worksheet mới...</option>
+              </select>
             </div>
+            <button
+              type="button"
+              onClick={() => void handleDeployPart2Exam()}
+              disabled={deployingExam !== null}
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+            >
+              {selectedPart2Source === 'custom'
+                ? 'Mở trình soạn phiếu'
+                : deployingExam === 'part2'
+                ? 'Đang tạo...'
+                : 'Giao Part 2 vào lớp'}
+            </button>
           </div>
-        </section>
-      )}
+        </div>
+      </section>
 
       {/* Class Student Control Board */}
       <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">

@@ -11,6 +11,7 @@
     font-family: var(--font-sans);
     background-color: #fbf8f1;
     color: #182945;
+    scroll-padding-top: 5rem;
   }
 
   button:not(:disabled),

@@ -689,6 +689,17 @@ export function normalizeVietnameseMatchKey(text: string): string {
     .trim();
 }
 
+function isEquivalentAppHost(hostA: string, hostB: string): boolean {
+  if (hostA === hostB) return true;
+  const stripPreviewPrefix = (h: string) =>
+    h.startsWith('ais-dev-')
+      ? h.slice('ais-dev-'.length)
+      : h.startsWith('ais-pre-')
+      ? h.slice('ais-pre-'.length)
+      : h;
+  return stripPreviewPrefix(hostA) === stripPreviewPrefix(hostB);
+}
+
 export function parseInternalAppLink(rawUrl: string): {
   relativeUrl: string;
   assignmentId?: string;
@@ -701,7 +712,10 @@ export function parseInternalAppLink(rawUrl: string): {
   try {
     const base = typeof window !== 'undefined' ? window.location.origin : 'https://localhost';
     const parsed = new URL(rawUrl, base);
-    if (typeof window !== 'undefined' && parsed.origin !== window.location.origin) {
+    if (
+      typeof window !== 'undefined' &&
+      !isEquivalentAppHost(parsed.host, window.location.host)
+    ) {
       return null;
     }
     const params = parsed.searchParams;

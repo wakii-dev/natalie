@@ -75,15 +75,33 @@ export function decodeDeckPayload(encoded: string, deckId: string): VocabDeck | 
 
 export function getBasePath(): string {
   if (typeof window === 'undefined') return '/';
-  const path = window.location.pathname;
-  if (path.endsWith('/admin')) {
-    return path.slice(0, -'admin'.length) || '/';
+  let path = window.location.pathname || '/';
+  if (path.endsWith('/index.html')) {
+    path = path.slice(0, -'index.html'.length) || '/';
+  }
+  const trimmed = path.replace(/\/+$/, '');
+  if (trimmed.endsWith('/admin')) {
+    return trimmed.slice(0, -'admin'.length) || '/';
   }
   const deckSegIndex = path.indexOf('/deck/');
   if (deckSegIndex !== -1) {
     return path.slice(0, deckSegIndex + 1) || '/';
   }
-  return path || '/';
+  return path.endsWith('/') ? path : `${path}/`;
+}
+
+export function getShareOrigin(): string {
+  if (typeof window === 'undefined') return '';
+  const { origin, hostname, protocol, port } = window.location;
+  if (hostname.startsWith('ais-dev-')) {
+    return `${protocol}//ais-pre-${hostname.slice('ais-dev-'.length)}${port ? `:${port}` : ''}`;
+  }
+  return origin;
+}
+
+export function isPreviewDevHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.hostname.startsWith('ais-dev-');
 }
 
 export function buildDeckUrl(deck: VocabDeck, absolute = true): string {
@@ -96,7 +114,7 @@ export function buildDeckUrl(deck: VocabDeck, absolute = true): string {
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
-  return `${window.location.origin}${relative}`;
+  return `${getShareOrigin()}${relative}`;
 }
 
 export function buildAssignmentUrl(
@@ -113,7 +131,7 @@ export function buildAssignmentUrl(
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
-  return `${window.location.origin}${relative}`;
+  return `${getShareOrigin()}${relative}`;
 }
 
 export function buildLessonUrl(classId: string, lessonId: string, absolute = true): string {
@@ -124,7 +142,7 @@ export function buildLessonUrl(classId: string, lessonId: string, absolute = tru
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
-  return `${window.location.origin}${relative}`;
+  return `${getShareOrigin()}${relative}`;
 }
 
 export function buildWorksheetUrl(
@@ -139,7 +157,7 @@ export function buildWorksheetUrl(
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
-  return `${window.location.origin}${relative}`;
+  return `${getShareOrigin()}${relative}`;
 }
 
 export function buildJoinClassUrl(joinCode: string, absolute = true): string {
@@ -149,7 +167,7 @@ export function buildJoinClassUrl(joinCode: string, absolute = true): string {
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
-  return `${window.location.origin}${relative}`;
+  return `${getShareOrigin()}${relative}`;
 }
 
 export function buildHomeUrl(absolute = false): string {
@@ -157,7 +175,7 @@ export function buildHomeUrl(absolute = false): string {
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
-  return `${window.location.origin}${relative}`;
+  return `${getShareOrigin()}${relative}`;
 }
 
 export function buildAdminUrl(absolute = false): string {
@@ -165,7 +183,7 @@ export function buildAdminUrl(absolute = false): string {
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
-  return `${window.location.origin}${relative}`;
+  return `${getShareOrigin()}${relative}`;
 }
 
 export function buildReviewUrl(
@@ -189,7 +207,7 @@ export function buildReviewUrl(
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
-  return `${window.location.origin}${relative}`;
+  return `${getShareOrigin()}${relative}`;
 }
 
 export interface AppRoute {
@@ -220,7 +238,14 @@ export function readAppRoute(): AppRoute {
   }
   const params = new URLSearchParams(window.location.search);
   const path = window.location.pathname.replace(/\/+$/, '');
-  const isAdmin = params.get('page') === 'admin' || path.endsWith('/admin');
+  const hasContentQuery = Boolean(
+    params.get('deck') ||
+      params.get('assignment') ||
+      params.get('join') ||
+      (params.get('class') && (params.get('lesson') || params.get('worksheet'))) ||
+      params.get('page') === 'review'
+  );
+  const isAdmin = params.get('page') === 'admin' || (!hasContentQuery && path.endsWith('/admin'));
 
   if (isAdmin) {
     return {

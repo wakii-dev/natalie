@@ -250,7 +250,7 @@ export function Header({
 
       <nav
         aria-label="Điều hướng học từ vựng trên di động"
-        className="lg:hidden border-t border-[#E6DEC8] bg-[#F6EFE0]/80 px-3 sm:px-6 py-2 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2"
+        className="lg:hidden border-t border-[#E6DEC8] bg-[#F6EFE0]/90 px-3 sm:px-6 py-1.5 flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto"
       >
         {NAV_ITEMS.map((item) => {
           const active = mode === item.id;
@@ -266,7 +266,7 @@ export function Header({
               className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 border rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none ${
                 active
                   ? 'bg-[#FFFDF8] border-[#1769AA]/40 text-[#1769AA] shadow-xs'
-                  : 'bg-[#FFFDF8]/70 border-[#E6DEC8] text-[#5A6577] hover:text-[#182945]'
+                  : 'bg-[#FFFDF8]/75 border-[#E6DEC8] text-[#5A6577] hover:text-[#182945]'
               }`}
             >
               {item.icon}

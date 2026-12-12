@@ -554,8 +554,8 @@ export function CompanionHabitatSection({
         </div>
 
         {/* Visual Shield Shelf + 3 Daily Quest Slots */}
-        <div className="pt-4 border-t border-[#EAE2CF] grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="bg-[#FBF8F1] border border-[#E6DEC8] rounded-2xl p-3.5">
+        <div className="pt-4 border-t border-[#EAE2CF] grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="bg-[#F6EFE0]/65 rounded-2xl p-3.5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-bold text-[#182945]">Khiên bảo vệ</p>
               <span className="text-xs font-bold text-[#1769AA] tabular-nums">
@@ -582,7 +582,7 @@ export function CompanionHabitatSection({
             <p className="mt-2 text-[11px] text-[#64748B]">Tự cứu nếu lỡ nghỉ 1 ngày</p>
           </div>
 
-          <div className="bg-[#FBF8F1] border border-[#E6DEC8] rounded-2xl p-3.5">
+          <div className="bg-[#F6EFE0]/65 rounded-2xl p-3.5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-bold text-[#182945]">Mục tiêu hôm nay</p>
               <span className="text-xs font-bold text-[#158D64] tabular-nums">

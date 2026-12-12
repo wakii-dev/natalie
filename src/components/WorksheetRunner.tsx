@@ -39,6 +39,58 @@ function isQuestionCorrect(question: WorksheetQuestion, studentAnswer: string): 
   return acceptedVariants.includes(cleanStudent);
 }
 
+function parsePromptSection(prompt: string): { sectionTag: string; cleanPrompt: string } {
+  const match = prompt.trim().match(/^\[([A-F]\s*·\s*[^\]]+)\]\s*(.*)$/i);
+  if (!match) {
+    return { sectionTag: '', cleanPrompt: prompt };
+  }
+  return {
+    sectionTag: match[1].replace(/\s+/g, ' ').trim(),
+    cleanPrompt: match[2].trim() || prompt,
+  };
+}
+
+function isWordBankSection(sectionTag: string): boolean {
+  const lower = sectionTag.toLowerCase();
+  return lower.includes('điền vào câu') || lower.includes('điền từ vào câu');
+}
+
+function shuffleWordsDeterministic(words: string[]): string[] {
+  const copy = [...words];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = (i * 5 + 3) % (i + 1);
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function formatDisplayAnswer(question: WorksheetQuestion): string {
+  const variants = question.correctAnswer
+    .split('/')
+    .map((v) => v.trim())
+    .filter(Boolean);
+  if (variants.length === 0) return question.correctAnswer;
+  const primary = variants[0];
+  const primaryNorm = normalizeAnswer(primary);
+  const hasPrefixBlank = /\b[a-z]{1,4}____/i.test(question.prompt);
+
+  const distinctExtras: string[] = [];
+  for (const v of variants.slice(1)) {
+    const norm = normalizeAnswer(v);
+    if (!norm || norm === primaryNorm) continue;
+    // Skip suffix-only variants (e.g. "eap" for "cheap") when prompt already displays prefix "ch____"
+    if (hasPrefixBlank && primaryNorm.endsWith(norm) && norm.length < primaryNorm.length) {
+      continue;
+    }
+    if (!distinctExtras.some((e) => normalizeAnswer(e) === norm)) {
+      distinctExtras.push(v);
+    }
+  }
+
+  if (distinctExtras.length === 0) return primary;
+  return `${primary} (hoặc ${distinctExtras.slice(0, 2).join(', ')})`;
+}
+
 export function WorksheetRunner({
   worksheet,
   classNameLabel,
@@ -54,6 +106,41 @@ export function WorksheetRunner({
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [editingAgain, setEditingAgain] = useState(false);
+  const [focusedQuestionId, setFocusedQuestionId] = useState<string | null>(null);
+
+  const parsedQuestions = useMemo(
+    () =>
+      worksheet.questions.map((q) => ({
+        question: q,
+        ...parsePromptSection(q.prompt),
+      })),
+    [worksheet.questions]
+  );
+
+  const sectionWordBanks = useMemo(() => {
+    const map = new Map<string, { words: string[]; questionIds: string[] }>();
+    for (const { question, sectionTag } of parsedQuestions) {
+      if (!sectionTag || question.type !== 'fill' || !isWordBankSection(sectionTag)) continue;
+      const primaryWord = question.correctAnswer.split('/')[0]?.trim() || '';
+      if (!primaryWord) continue;
+      const existing = map.get(sectionTag) || { words: [], questionIds: [] };
+      if (!existing.words.some((w) => w.toLowerCase() === primaryWord.toLowerCase())) {
+        existing.words.push(primaryWord);
+      }
+      existing.questionIds.push(question.id);
+      map.set(sectionTag, existing);
+    }
+    const shuffled = new Map<string, { words: string[]; questionIds: string[] }>();
+    for (const [tag, entry] of map.entries()) {
+      if (entry.words.length >= 2) {
+        shuffled.set(tag, {
+          words: shuffleWordsDeterministic(entry.words),
+          questionIds: entry.questionIds,
+        });
+      }
+    }
+    return shuffled;
+  }, [parsedQuestions]);
 
   useEffect(() => {
     let cancelled = false;
@@ -163,7 +250,7 @@ export function WorksheetRunner({
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
-      <header className="bg-[#FFFDF8]/95 backdrop-blur-xs border-b border-[#E6DEC8]">
+      <header className="sticky top-0 z-30 bg-[#FFFDF8]/95 backdrop-blur-xs border-b border-[#E6DEC8]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
           <button
             type="button"
@@ -378,124 +465,180 @@ export function WorksheetRunner({
                 </div>
               )}
 
-              {worksheet.questions.map((q, idx) => {
+              {parsedQuestions.map(({ question: q, sectionTag, cleanPrompt }, idx) => {
+                const prevSectionTag = idx > 0 ? parsedQuestions[idx - 1].sectionTag : '';
+                const isNewSection = Boolean(sectionTag && sectionTag !== prevSectionTag);
+                const wordBankEntry = isNewSection ? sectionWordBanks.get(sectionTag) : undefined;
                 const currentVal = answers[q.id] || '';
                 const correct = showGradedResult ? isQuestionCorrect(q, currentVal) : false;
 
                 return (
-                  <article
-                    key={q.id}
-                    id={`ws-question-${idx}`}
-                    className={`bg-[#FFFDF8] border rounded-2xl p-5 sm:p-6 space-y-3 shadow-xs ${
-                      showGradedResult
-                        ? correct
-                          ? 'border-emerald-300'
-                          : 'border-rose-300'
-                        : 'border-[#E6DEC8]'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <h2 className="font-display text-base sm:text-lg font-bold text-[#182945] leading-snug">
-                        <span className="inline-block px-2 py-0.5 mr-2 rounded-lg bg-[#E8F3FC] text-[#1769AA] font-mono text-xs tabular-nums align-middle">
-                          Câu {idx + 1}
-                        </span>
-                        <span>{q.prompt}</span>
-                      </h2>
-                      <span className="text-xs font-semibold text-[#64748B] tabular-nums shrink-0 pt-1">
-                        {q.points} điểm
-                      </span>
-                    </div>
-
-                    {q.hint && !showGradedResult && (
-                      <p className="text-xs text-[#64748B]">Gợi ý: {q.hint}</p>
-                    )}
-
-                    {q.type === 'mcq' && Array.isArray(q.options) ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                        {q.options.map((opt, optIdx) => {
-                          const isChosen = currentVal === opt;
-                          const isCorrectOpt =
-                            showGradedResult &&
-                            normalizeAnswer(opt) === normalizeAnswer(q.correctAnswer);
-
-                          return (
-                            <label
-                              key={`${q.id}-opt-${optIdx}`}
-                              className={`flex items-center gap-3 p-3.5 min-h-[44px] rounded-xl border text-sm transition-colors ${
-                                showGradedResult ? 'cursor-default' : 'cursor-pointer'
-                              } ${
-                                showGradedResult && isCorrectOpt
-                                  ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-semibold'
-                                  : showGradedResult && isChosen && !correct
-                                  ? 'bg-rose-50 border-rose-300 text-rose-900'
-                                  : isChosen
-                                  ? 'bg-[#E8F3FC] border-[#1769AA] text-[#182945] font-semibold'
-                                  : 'bg-[#FBF8F1] border-[#E6DEC8] text-[#334155] hover:bg-[#F3EDE0]'
-                              }`}
-                            >
-                              <input
-                                type="radio"
-                                name={`ws-q-${q.id}`}
-                                value={opt}
-                                checked={isChosen}
-                                disabled={showGradedResult}
-                                onChange={() =>
-                                  setAnswers((prev) => ({ ...prev, [q.id]: opt }))
-                                }
-                                className="accent-[#1769AA]"
-                              />
-                              <span className="font-mono text-xs text-[#64748B]">
-                                {String.fromCharCode(65 + optIdx)}.
-                              </span>
-                              <span>{opt}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="pt-1">
-                        <input
-                          type="text"
-                          value={currentVal}
-                          disabled={showGradedResult}
-                          onChange={(e) =>
-                            setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                          }
-                          placeholder={
-                            q.type === 'fill'
-                              ? 'Nhập từ còn thiếu vào đây...'
-                              : 'Viết câu trả lời hoàn chỉnh của bạn...'
-                          }
-                          className="w-full px-4 py-3 text-sm bg-[#FBF8F1] border border-[#D8CEB8] rounded-xl focus:bg-white focus:border-[#1769AA] outline-none disabled:bg-[#F3EDE0]"
-                        />
-                      </div>
-                    )}
-
-                    {showGradedResult && (
-                      <div className="pt-3 border-t border-[#EAE2CF] text-xs sm:text-sm space-y-1">
-                        <p
-                          className={`font-semibold inline-flex items-center gap-1.5 ${
-                            correct ? 'text-[#158D64]' : 'text-rose-700'
-                          }`}
-                        >
-                          {correct ? (
-                            <>
-                              <CheckCircle2 className="w-4 h-4 shrink-0" />
-                              Chính xác (+{q.points} điểm)
-                            </>
-                          ) : (
-                            <>
-                              <XCircle className="w-4 h-4 shrink-0" />
-                              Chưa chính xác · Đáp án đúng: {q.correctAnswer}
-                            </>
+                  <div key={q.id} className="space-y-3">
+                    {isNewSection && (
+                      <div className="pt-2 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                          <h2 className="font-display text-sm sm:text-base font-extrabold uppercase tracking-wide text-[#1769AA]">
+                            Phần {sectionTag}
+                          </h2>
+                          {wordBankEntry && !showGradedResult && (
+                            <span className="text-xs text-[#64748B]">
+                              Bấm vào từ trong Word Bank để điền nhanh
+                            </span>
                           )}
-                        </p>
-                        {q.explanation && (
-                          <p className="text-[#475569]">{q.explanation}</p>
+                        </div>
+
+                        {wordBankEntry && (
+                          <div className="bg-[#FFFDF8] border border-[#D8CEB8] rounded-2xl p-4 space-y-2 shadow-xs">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                              Word Bank · Chọn từ điền vào chỗ trống
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {wordBankEntry.words.map((word) => (
+                                <button
+                                  key={`${sectionTag}-${word}`}
+                                  type="button"
+                                  disabled={showGradedResult}
+                                  onClick={() => {
+                                    if (showGradedResult) return;
+                                    const targetId =
+                                      focusedQuestionId &&
+                                      wordBankEntry.questionIds.includes(focusedQuestionId)
+                                        ? focusedQuestionId
+                                        : wordBankEntry.questionIds.find(
+                                            (qid) => !(answers[qid] || '').trim()
+                                          ) || wordBankEntry.questionIds[0];
+                                    if (!targetId) return;
+                                    setAnswers((prev) => ({ ...prev, [targetId]: word }));
+                                    const nextEmpty = wordBankEntry.questionIds.find(
+                                      (qid) => qid !== targetId && !(answers[qid] || '').trim()
+                                    );
+                                    setFocusedQuestionId(nextEmpty || targetId);
+                                  }}
+                                  className="px-3 py-1.5 text-xs sm:text-sm font-semibold text-[#182945] bg-[#FBF8F1] border border-[#D8CEB8] hover:border-[#1769AA] hover:text-[#1769AA] hover:bg-[#EEF6FD] rounded-xl transition-colors disabled:opacity-60"
+                                >
+                                  {word}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
                         )}
                       </div>
                     )}
-                  </article>
+
+                    <article
+                      id={`ws-question-${idx}`}
+                      className={`bg-[#FFFDF8] border rounded-2xl p-5 sm:p-6 space-y-3 shadow-xs ${
+                        showGradedResult
+                          ? correct
+                            ? 'border-emerald-300'
+                            : 'border-rose-300'
+                          : 'border-[#E6DEC8]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <h3 className="font-display text-base sm:text-lg font-bold text-[#182945] leading-snug">
+                          <span className="inline-block px-2 py-0.5 mr-2 rounded-lg bg-[#E8F3FC] text-[#1769AA] font-mono text-xs tabular-nums align-middle">
+                            Câu {idx + 1}
+                          </span>
+                          <span>{cleanPrompt}</span>
+                        </h3>
+                        <span className="text-xs font-semibold text-[#64748B] tabular-nums shrink-0 pt-1">
+                          {q.points} điểm
+                        </span>
+                      </div>
+
+                      {q.hint && !showGradedResult && (
+                        <p className="text-xs text-[#64748B]">Gợi ý: {q.hint}</p>
+                      )}
+
+                      {q.type === 'mcq' && Array.isArray(q.options) ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                          {q.options.map((opt, optIdx) => {
+                            const isChosen = currentVal === opt;
+                            const isCorrectOpt =
+                              showGradedResult &&
+                              normalizeAnswer(opt) === normalizeAnswer(q.correctAnswer);
+
+                            return (
+                              <label
+                                key={`${q.id}-opt-${optIdx}`}
+                                className={`flex items-center gap-3 p-3.5 min-h-[44px] rounded-xl border text-sm transition-colors ${
+                                  showGradedResult ? 'cursor-default' : 'cursor-pointer'
+                                } ${
+                                  showGradedResult && isCorrectOpt
+                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-semibold'
+                                    : showGradedResult && isChosen && !correct
+                                    ? 'bg-rose-50 border-rose-300 text-rose-900'
+                                    : isChosen
+                                    ? 'bg-[#E8F3FC] border-[#1769AA] text-[#182945] font-semibold'
+                                    : 'bg-[#FBF8F1] border-[#E6DEC8] text-[#334155] hover:bg-[#F3EDE0]'
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name={`ws-q-${q.id}`}
+                                  value={opt}
+                                  checked={isChosen}
+                                  disabled={showGradedResult}
+                                  onChange={() =>
+                                    setAnswers((prev) => ({ ...prev, [q.id]: opt }))
+                                  }
+                                  className="accent-[#1769AA]"
+                                />
+                                <span className="font-mono text-xs text-[#64748B]">
+                                  {String.fromCharCode(65 + optIdx)}.
+                                </span>
+                                <span>{opt}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="pt-1">
+                          <input
+                            type="text"
+                            value={currentVal}
+                            disabled={showGradedResult}
+                            onFocus={() => setFocusedQuestionId(q.id)}
+                            onChange={(e) =>
+                              setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                            }
+                            placeholder={
+                              q.type === 'fill'
+                                ? 'Nhập từ còn thiếu vào đây...'
+                                : 'Viết câu trả lời hoàn chỉnh của bạn...'
+                            }
+                            className="w-full px-4 py-3 text-sm bg-[#FBF8F1] border border-[#D8CEB8] rounded-xl focus:bg-white focus:border-[#1769AA] outline-none disabled:bg-[#F3EDE0]"
+                          />
+                        </div>
+                      )}
+
+                      {showGradedResult && (
+                        <div className="pt-3 border-t border-[#EAE2CF] text-xs sm:text-sm space-y-1">
+                          <p
+                            className={`font-semibold inline-flex items-center gap-1.5 ${
+                              correct ? 'text-[#158D64]' : 'text-rose-700'
+                            }`}
+                          >
+                            {correct ? (
+                              <>
+                                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                Chính xác (+{q.points} điểm)
+                              </>
+                            ) : (
+                              <>
+                                <XCircle className="w-4 h-4 shrink-0" />
+                                Chưa chính xác · Đáp án đúng: {formatDisplayAnswer(q)}
+                              </>
+                            )}
+                          </p>
+                          {q.explanation && (
+                            <p className="text-[#475569]">{q.explanation}</p>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  </div>
                 );
               })}
 

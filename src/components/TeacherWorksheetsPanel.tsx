@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { STARTER_WORKSHEETS } from '../data/flyersStarterCurriculum';
+import { copyToClipboard } from '../utils/clipboard';
 import { buildWorksheetUrl } from '../utils/deckCodec';
 import {
   ClassLesson,
@@ -231,18 +232,11 @@ export function TeacherWorksheetsPanel({
   };
 
   const copyLink = async (text: string, id: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const el = document.createElement('textarea');
-      el.value = text;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((p) => (p === id ? null : p)), 1800);
     }
-    setCopiedId(id);
-    window.setTimeout(() => setCopiedId((p) => (p === id ? null : p)), 1800);
   };
 
   const startNewWorksheet = (presetLessonId = '', presetTitle = '') => {

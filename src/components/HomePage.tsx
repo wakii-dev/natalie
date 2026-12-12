@@ -392,7 +392,7 @@ export function HomePage({
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
-      <header className="bg-[#FFFDF8]/95 backdrop-blur-xs border-b border-[#E6DEC8]">
+      <header className="sticky top-0 z-30 bg-[#FFFDF8]/95 backdrop-blur-xs border-b border-[#E6DEC8]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
           <a
             href="#top"
@@ -402,7 +402,7 @@ export function HomePage({
             }}
             className="whitespace-nowrap shrink-0"
           >
-            <BrandLogo showSubtitle />
+            <BrandLogo size="sm" />
           </a>
 
           <nav
@@ -623,7 +623,7 @@ export function HomePage({
                 {role === 'teacher' ? 'Không gian lớp học đang dạy' : 'Lộ trình lớp học của em'}
               </h2>
               <p className="text-xs sm:text-sm text-[#475569] mt-1">
-                Kết hợp học trên lớp và tự luyện ở nhà: 01. Ôn bài trên lớp (Offline) → 02. Luyện từ &amp; phát âm (Online) → 03. Làm Worksheet &amp; Kiểm tra chấm tự động.
+                Hoàn thành trọn vẹn bài giảng trên lớp, luyện từ vựng mỗi ngày và bài kiểm tra chấm tự động.
               </p>
             </div>
 
@@ -689,21 +689,26 @@ export function HomePage({
           )}
 
           {!user ? (
-            <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <p className="font-display text-lg font-bold text-[#182945]">
-                  Đăng nhập Google để mở lộ trình lớp học và tích lũy XP
-                </p>
-                <p className="mt-1 text-xs sm:text-sm text-[#475569]">
-                  Sau khi đăng nhập, em nhập mã lớp cô giáo gửi để làm bài và nhận sao cho{' '}
-                  {companion.companionName}.
-                </p>
+            <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl px-5 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start sm:items-center gap-3">
+                <span className="w-9 h-9 rounded-xl bg-[#E8F3FC] text-[#1769AA] flex items-center justify-center shrink-0">
+                  <GraduationCap className="w-5 h-5" />
+                </span>
+                <div>
+                  <p className="font-display text-base font-bold text-[#182945]">
+                    Chưa đăng nhập tài khoản học viên
+                  </p>
+                  <p className="mt-0.5 text-xs sm:text-sm text-[#475569]">
+                    Dùng nút đăng nhập ở góc trên hoặc khung bạn đồng hành để nhập mã lớp và tích lũy XP cho {companion.companionName}.
+                  </p>
+                </div>
               </div>
-              <GoogleSignInButton
-                onClick={onSignIn}
-                disabled={authLoading}
-                label={authLoading ? 'Đang kết nối...' : 'Sign in with Google'}
-              />
+              <a
+                href="#quick-warmup"
+                className="inline-flex items-center justify-center px-3.5 py-2 text-xs font-semibold text-[#1769AA] bg-[#E8F3FC] hover:bg-[#D7ECFB] rounded-xl transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+              >
+                Luyện từ tự do ngay
+              </a>
             </div>
           ) : classroomTabs.length === 0 ? (
             <div className="space-y-4">
@@ -1021,17 +1026,18 @@ export function HomePage({
                     className="atelier-flip-scene w-full text-left focus-visible:outline-none rounded-2xl"
                   >
                     <div
-                      className={`atelier-flip-card w-full min-h-[164px] ${
+                      className={`atelier-flip-card grid w-full min-h-[164px] ${
                         spotlightFlipped ? 'is-flipped' : ''
                       }`}
                     >
                       {/* Front Face: English + IPA */}
-                      <div className="atelier-flip-face rounded-2xl p-4 sm:p-5 border bg-[#FBF8F1] border-[#E6DEC8] hover:border-[#D97706]/55 transition-colors flex flex-col justify-between min-h-[164px]">
+                      <div className="atelier-flip-face col-start-1 row-start-1 rounded-2xl p-4 sm:p-5 border bg-[#FBF8F1] border-[#E6DEC8] hover:border-[#D97706]/55 transition-colors flex flex-col justify-between min-h-[164px]">
                         <div className="flex items-center gap-4">
                           {spotlightWord.image ? (
                             <img
                               src={spotlightWord.image}
                               alt={spotlightWord.en}
+                              referrerPolicy="no-referrer"
                               className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border border-[#E6DEC8] bg-white shrink-0"
                             />
                           ) : (
@@ -1058,12 +1064,13 @@ export function HomePage({
                       </div>
 
                       {/* Back Face: Vietnamese Meaning + Example */}
-                      <div className="atelier-flip-face atelier-flip-back absolute inset-0 rounded-2xl p-4 sm:p-5 border bg-[#EEF6FD] border-[#1769AA]/40 flex flex-col justify-between">
+                      <div className="atelier-flip-face atelier-flip-back col-start-1 row-start-1 rounded-2xl p-4 sm:p-5 border bg-[#EEF6FD] border-[#1769AA]/40 flex flex-col justify-between min-h-[164px]">
                         <div className="flex items-center gap-4">
                           {spotlightWord.image ? (
                             <img
                               src={spotlightWord.image}
                               alt={spotlightWord.en}
+                              referrerPolicy="no-referrer"
                               className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border border-[#1769AA]/25 bg-white shrink-0"
                             />
                           ) : (
@@ -1103,6 +1110,7 @@ export function HomePage({
                   <img
                     src={vocabExplorerImg}
                     alt="Khám phá từ vựng Flyers"
+                    referrerPolicy="no-referrer"
                     className="w-16 h-16 rounded-2xl object-cover border border-[#E6DEC8] shrink-0"
                   />
                   <div className="min-w-0 flex-1">
@@ -1367,6 +1375,7 @@ export function HomePage({
                               src={src}
                               alt=""
                               aria-hidden="true"
+                              referrerPolicy="no-referrer"
                               className="w-11 h-11 rounded-xl object-cover border border-[#E6DEC8] bg-white shrink-0"
                             />
                           ))}
@@ -1384,15 +1393,13 @@ export function HomePage({
                     <div className="mt-5">
                       <div className="flex items-center justify-between gap-2 text-xs text-[#64748B] tabular-nums">
                         <span className="truncate">
-                          Đã thuộc {mastered}/{total} · Cao nhất {best}
+                          Đã thuộc {mastered}/{total} · Kỷ lục {best}
                         </span>
-                        <span
-                          className={`shrink-0 font-semibold ${
-                            isCompleted ? 'text-[#158D64]' : 'text-[#182945]'
-                          }`}
-                        >
-                          {isCompleted ? 'Hoàn thành' : `${pct}%`}
-                        </span>
+                        {isCompleted && (
+                          <span className="shrink-0 font-semibold text-[#158D64]">
+                            Hoàn thành
+                          </span>
+                        )}
                       </div>
 
                       <div className="mt-4 pt-3.5 border-t border-[#EAE2CF] flex items-center justify-between gap-2.5">
@@ -1421,6 +1428,21 @@ export function HomePage({
           )}
         </section>
       </main>
+
+      <footer className="border-t border-[#E6DEC8] bg-[#FFFDF8]">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5A6577]">
+          <span>Luyện từ vựng Cambridge A2 Flyers · Prepare 3</span>
+          {(!user || role === 'teacher') && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="text-[#5A6577] hover:text-[#1769AA] transition-colors font-medium"
+            >
+              {role === 'teacher' ? 'Giao bài & Quản trị lớp học' : 'Góc Cô giáo (Quản trị)'}
+            </button>
+          )}
+        </div>
+      </footer>
     </div>
   );
 }

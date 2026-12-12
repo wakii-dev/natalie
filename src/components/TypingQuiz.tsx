@@ -112,10 +112,12 @@ export function TypingQuiz({
   const isLocked =
     feedback?.status === 'correct' || feedback?.status === 'skipped';
 
+  const isPart1Deck = deckTitle.toLowerCase().includes('part 1');
+
   useEffect(() => {
     setAnswer('');
     setHintLevel(0);
-    setShowMeaning(false);
+    setShowMeaning(isPart1Deck);
     setFeedback(null);
 
     if (currentItem && (dictationMode || (direction === 'en-to-vi' && autoSpeak))) {
@@ -127,7 +129,7 @@ export function TypingQuiz({
     }, 30);
 
     return () => window.clearTimeout(focusTimer);
-  }, [currentIndex, items, direction, autoSpeak, dictationMode]);
+  }, [currentIndex, items, direction, autoSpeak, dictationMode, isPart1Deck]);
 
   useEffect(() => {
     const onWindowKeyDown = (e: KeyboardEvent) => {
@@ -451,6 +453,7 @@ export function TypingQuiz({
                 <img
                   src={currentItem.image}
                   alt={currentItem.vi}
+                  referrerPolicy="no-referrer"
                   className="w-24 h-24 sm:w-28 sm:h-28 object-contain rounded-xl border border-slate-200 bg-white p-1.5"
                 />
               )}

@@ -144,7 +144,7 @@ export function LessonViewer({
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF8F1] text-[#182945] atelier-paper-dots">
-      <header className="no-print bg-[#FFFDF8]/95 backdrop-blur-xs border-b border-[#E6DEC8]">
+      <header className="no-print sticky top-0 z-30 bg-[#FFFDF8]/95 backdrop-blur-xs border-b border-[#E6DEC8]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 sm:gap-8">
           <button
             type="button"

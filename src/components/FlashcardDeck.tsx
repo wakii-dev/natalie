@@ -143,6 +143,7 @@ export function FlashcardDeck({
           <img
             src={currentItem.image}
             alt={currentItem.vi}
+            referrerPolicy="no-referrer"
             className="mt-3.5 w-28 h-28 sm:w-36 sm:h-36 object-contain rounded-2xl border border-[#E6DEC8] bg-[#FFFDF8] p-1.5"
           />
         )}

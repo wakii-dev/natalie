@@ -62,7 +62,7 @@ export function ControlSidebar({
   })();
 
   return (
-    <aside className="space-y-4 sm:space-y-5">
+    <aside className="space-y-4 sm:space-y-5 lg:max-h-[calc(100vh-5.75rem)] lg:overflow-y-auto lg:pr-1">
       {companion && stageInfo && streakInfo && (
         <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-2xl p-4 sm:p-5">
           <div className="flex items-center gap-3">

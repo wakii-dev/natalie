@@ -35,7 +35,7 @@
 - Produces: `AppShell` client component at `app/app-shell.tsx`, used by every route file in Tasks 1 and 4 via `import { AppShell } from '<relative>/app-shell'`.
 - Produces: Firebase config sourced from `process.env.NEXT_PUBLIC_*` with existing `firebase-applet-config.json` fallback (same exports as before: `db`, `auth`, `SCOPES`, auth helpers — signatures unchanged).
 
-- [ ] **Step 1: Swap dependencies**
+- [x] **Step 1: Swap dependencies**
 
 ```bash
 npm uninstall vite @vitejs/plugin-react @tailwindcss/vite express tsx esbuild dotenv @types/express
@@ -53,7 +53,7 @@ npm install -D @tailwindcss/postcss postcss vitest
 "clean": "rm -rf .next dist"
 ```
 
-- [ ] **Step 2: Config files**
+- [x] **Step 2: Config files**
 
 `next.config.ts`:
 ```ts
@@ -76,7 +76,7 @@ export default config;
 
 `.gitignore`: add `.next` line next to `dist`.
 
-- [ ] **Step 3: Delete legacy entry files, move global css**
+- [x] **Step 3: Delete legacy entry files, move global css**
 
 ```bash
 git rm vite.config.ts server.ts index.html src/main.tsx
@@ -84,7 +84,7 @@ git mv src/index.css app/globals.css
 mkdir -p app/api
 ```
 
-- [ ] **Step 4: firebase.ts env rename** — in `src/firebase.ts`, apply the mechanical rename ONLY (6 occurrences in the `firebaseConfig` object, lines 10–25). Every fallback expression (`rawAppletConfig.*`) stays byte-identical:
+- [x] **Step 4: firebase.ts env rename** — in `src/firebase.ts`, apply the mechanical rename ONLY (6 occurrences in the `firebaseConfig` object, lines 10–25). Every fallback expression (`rawAppletConfig.*`) stays byte-identical:
 
 | Old (`import.meta.env.` prefix) | New (`process.env.` prefix) |
 |---|---|
@@ -100,7 +100,7 @@ Verify with: `grep -n "import.meta" src/firebase.ts` → no matches; `grep -c "N
 
 `.env.example` — same mechanical rename applied to every `VITE_` line; `GEMINI_API_KEY=` unchanged.
 
-- [ ] **Step 5: Layout, shell, home page**
+- [x] **Step 5: Layout, shell, home page**
 
 `app/layout.tsx` (metadata + fonts carried over from `index.html` verbatim):
 ```tsx
@@ -171,17 +171,17 @@ export default function HomePage() {
 }
 ```
 
-- [ ] **Step 6: Verify build + type check**
+- [x] **Step 6: Verify build + type check**
 
 Run: `npm run lint && npm run build`
 Expected: both pass. First `next build` auto-patches `tsconfig.json` (Next-required settings: `moduleResolution: 'bundler'`, `jsx: 'preserve'`, `.next/types` include, next plugin) — the `git add -A` in Step 8 commits the patch; do not hand-edit. If `import.meta.env` errors appear, grep confirms no remaining Vite-isms: `grep -rn "import.meta.env" src/` → no matches.
 
-- [ ] **Step 7: Smoke test dev server**
+- [x] **Step 7: Smoke test dev server**
 
 Run: `npm run dev` → open `http://localhost:3000`
 Expected: home screen renders and is interactive (this alone proves App mounts client-only under Next).
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add -A
@@ -232,22 +232,32 @@ git commit -m "feat(api): port assistant chat and health endpoints to Next.js ro
 
 ### Task 3: Move bundled assets out of src
 
-**Files:**
-- Move: `src/assets/images/` → `public/assets/images/` (via `git mv`, preserves history)
+> **SUPERSEDED during execution (2026-12-13):** src/ has 36 static `.jpg` imports
+> (`from '../assets/images/...'` in HomePage, GameHub, LessonViewer, WorksheetRunner,
+> CompanionHabitatSection, look1Images, flyersDecks, flyersStarterCurriculum). The
+> spec-time grep only searched the literal string "src/assets" and missed relative
+> imports. Moving the files would break every import; rewriting 36 imports would
+> violate the "src/ unchanged except firebase.ts + deckCodec.ts" constraint. Instead:
+> Next bundles static imports itself (no copy plugin needed), and Task 1 added
+> `images.disableStaticImages: true` + `images.d.ts` to keep string-URL typing
+> (Vite parity). Task 3 collapses to: verify build still passes; no move, no commit.
 
-- [ ] **Step 1: Move**
+**Files:**
+- ~~Move: `src/assets/images/` → `public/assets/images/`~~ (superseded — keep in place)
+
+- [x] **Step 1: Move** — superseded (see note above): no move, imports bundle from src/assets
 
 ```bash
 git mv src/assets/images public/assets/images
 rmdir src/assets 2>/dev/null || true
 ```
 
-- [ ] **Step 2: Verify no broken references**
+- [x] **Step 2: Verify no broken references** — superseded: references exist and stay valid via bundler
 
 Run: `grep -rn "src/assets" src/ app/ index.html 2>/dev/null`
 Expected: no matches (verified absent at spec time; this re-checks after moves).
 
-- [ ] **Step 3: Build + commit**
+- [x] **Step 3: Build + commit** — superseded: build verified in Task 1 Step 6; nothing to commit
 
 ```bash
 npm run build

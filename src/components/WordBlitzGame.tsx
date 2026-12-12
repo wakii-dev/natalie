@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
+import { emitLiveActivityEvent } from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
 import {
   playBlitzCorrectFx,
@@ -166,6 +167,57 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
     [pullNextItem, uniquePool]
   );
 
+  useEffect(() => {
+    if (gameState !== 'TITLE_MENU') return;
+    emitLiveActivityEvent({
+      activityKind: 'blitz',
+      title: 'Đua Tốc Độ 60s',
+      phase: 'menu',
+      outcome: 'info',
+      emote: 'wave',
+      progressLabel: deckTitle,
+      message: 'Chọn chiều thử thách & thời gian rồi cùng Đua Tốc Độ nha!',
+    });
+  }, [gameState, deckTitle]);
+
+  useEffect(() => {
+    if (gameState !== 'GAME_OVER') return;
+    const isStrongRun = correctCount >= 5;
+    const accuracy = totalAnswered > 0 ? Math.round((correctCount / totalAnswered) * 100) : 0;
+    emitLiveActivityEvent({
+      activityKind: 'blitz',
+      title: 'Đua Tốc Độ 60s',
+      phase: isStrongRun ? 'win' : 'lose',
+      outcome: isStrongRun ? 'great' : 'info',
+      emote: isStrongRun ? 'dance' : 'nod',
+      jumpSpin: isStrongRun,
+      score,
+      combo: maxStreak,
+      progressLabel: `${correctCount}/${totalAnswered} đúng (${accuracy}%)`,
+      moodDelta: isStrongRun ? 12 : 4,
+      satietyDelta: isStrongRun ? 5 : 0,
+      xpReward: isStrongRun
+        ? {
+            amount: 15,
+            taskId: `game-blitz-${new Date().toISOString().slice(0, 10)}`,
+          }
+        : undefined,
+      careReward: isStrongRun
+        ? {
+            treats: 1,
+            pats: 1,
+            dances: correctCount >= 10 ? 1 : 0,
+            caption: `Xong Đua Tốc Độ (${correctCount} từ)! +1 Cho ăn, +1 Xoa đầu${
+              correctCount >= 10 ? ', +1 Nhảy' : ''
+            }!`,
+          }
+        : undefined,
+      message: isStrongRun
+        ? `Hết giờ! Cậu đúng ${correctCount}/${totalAnswered} câu với ${score} điểm siêu đỉnh!`
+        : `Hết giờ rồi! Cậu đúng ${correctCount}/${totalAnswered} câu, chơi thêm ván nữa nha!`,
+    });
+  }, [gameState, correctCount, totalAnswered, score, maxStreak]);
+
   const startGame = (chosenDir: BlitzDirection = blitzDir, chosenDur: BlitzDuration = durationSec) => {
     clearNextTimer();
     queueRef.current = shuffleList(uniquePool);
@@ -182,6 +234,18 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
     setFeedbackBanner('Chọn nhanh đáp án đúng hoặc nhấn phím 1 - 4!');
     setGameState('PLAYING');
     loadQuestion(chosenDir);
+    emitLiveActivityEvent({
+      activityKind: 'blitz',
+      title: 'Đua Tốc Độ 60s',
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'wave',
+      jumpSpin: true,
+      score: 0,
+      combo: 0,
+      progressLabel: `${chosenDur}s · 0 đ`,
+      message: 'Đua Tốc Độ bắt đầu! Bấm nhanh đáp án đúng hoặc phím 1-4 nhé!',
+    });
   };
 
   useEffect(() => {
@@ -199,6 +263,25 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
     }, 1000);
     return () => window.clearInterval(interval);
   }, [gameState]);
+
+  useEffect(() => {
+    if (gameState === 'PLAYING' && timeLeft === 10) {
+      emitLiveActivityEvent({
+        activityKind: 'blitz',
+        title: 'Đua Tốc Độ 60s',
+        phase: 'playing',
+        outcome: 'danger',
+        emote: 'think',
+        word: question
+          ? { en: question.item.en, vi: question.item.vi, example: question.item.example }
+          : null,
+        score,
+        combo: streak,
+        progressLabel: `Còn 10s · ${score} đ`,
+        message: 'Chỉ còn 10 giây cuối thôi! Tăng tốc lên cậu ơi!',
+      });
+    }
+  }, [gameState, timeLeft, question, score, streak]);
 
   const handleSelectOption = (optionId: string) => {
     if (gameState !== 'PLAYING' || !question || selectedOptionId !== null) return;
@@ -243,6 +326,29 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
           : `Chính xác! +${gained} điểm`
       );
 
+      const isFever = multiplier > 1 || timeBonus > 0;
+      emitLiveActivityEvent({
+        activityKind: 'blitz',
+        title: 'Đua Tốc Độ 60s',
+        phase: 'playing',
+        outcome: isFever ? 'combo' : 'great',
+        emote: isFever ? 'dance' : 'celebrate',
+        jumpSpin: true,
+        word: { en: question.item.en, vi: question.item.vi, example: question.item.example },
+        score: score + gained,
+        combo: nextStreak,
+        progressLabel: `${timeLeft + timeBonus}s · ${score + gained}đ${
+          multiplier > 1 ? ` · FEVER x${multiplier}` : ''
+        }`,
+        moodDelta: isFever ? 5 : 2,
+        message:
+          timeBonus > 0
+            ? `Chuỗi ${nextStreak}! Thưởng +${timeBonus}s quá xịn!`
+            : multiplier > 1
+            ? `FEVER x${multiplier}! "${question.item.en}" siêu nhanh!`
+            : `Chuẩn! "${question.item.en}" = "${question.item.vi}" (+${gained}đ)`,
+      });
+
       clearNextTimer();
       nextTimerRef.current = window.setTimeout(() => {
         loadQuestion(blitzDir, question.item.id);
@@ -255,6 +361,20 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
         prev.some((m) => m.id === question.item.id) ? prev : [...prev, question.item]
       );
       setFeedbackBanner(`Chưa đúng! Đáp án: ${question.askEn ? question.item.vi : question.item.en}`);
+
+      emitLiveActivityEvent({
+        activityKind: 'blitz',
+        title: 'Đua Tốc Độ 60s',
+        phase: 'playing',
+        outcome: 'miss',
+        emote: 'shake_head',
+        word: { en: question.item.en, vi: question.item.vi, example: question.item.example },
+        score,
+        combo: 0,
+        progressLabel: `${timeLeft}s · ${score}đ`,
+        moodDelta: -2,
+        message: `Nhầm rồi! "${question.item.en}" nghĩa là "${question.item.vi}".`,
+      });
 
       clearNextTimer();
       nextTimerRef.current = window.setTimeout(() => {
@@ -276,6 +396,18 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
     setEliminatedIds((prev) => [...prev, ...toRemove]);
     setFiftyFiftyLeft((prev) => prev - 1);
     setFeedbackBanner('Đã loại bỏ 2 đáp án sai (50/50)!');
+    emitLiveActivityEvent({
+      activityKind: 'blitz',
+      title: 'Đua Tốc Độ 60s',
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'nod',
+      word: { en: question.item.en, vi: question.item.vi, example: question.item.example },
+      score,
+      combo: streak,
+      progressLabel: `${timeLeft}s · ${score}đ`,
+      message: 'Đã bật 50/50 gạch 2 đáp án sai cho cậu rồi nè!',
+    });
   };
 
   useEffect(() => {

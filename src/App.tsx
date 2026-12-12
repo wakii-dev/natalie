@@ -82,9 +82,14 @@ import {
 import {
   DEFAULT_COMPANION_STATE,
   applyStudyReward,
+  computeLearningPathGuidance,
   getLocalDateKey,
   mergeCompanionStates,
 } from './utils/companion';
+import { Assistant3DEmote } from './three/companionBuilder';
+import { AssistantPulseEvent, VirtualAssistant3D } from './components/VirtualAssistant3D';
+import { speakEnglish } from './utils/speech';
+import { grantPetCareRewards } from './utils/petBridge';
 import {
   AppRoute,
   buildAdminUrl,
@@ -218,6 +223,21 @@ export default function App() {
   const [score, setScore] = useState<number>(0);
   const [streak, setStreak] = useState<number>(0);
   const [answeredIds, setAnsweredIds] = useState<Record<string, 'correct' | 'wrong'>>({});
+  const [assistantPulse, setAssistantPulse] = useState<AssistantPulseEvent | null>(null);
+  const pulseCounterRef = useRef<number>(0);
+
+  const emitAssistantPulse = useCallback(
+    (emote: Assistant3DEmote, message?: string, moodDelta?: number) => {
+      pulseCounterRef.current += 1;
+      setAssistantPulse({
+        nonce: pulseCounterRef.current,
+        emote,
+        message,
+        moodDelta,
+      });
+    },
+    []
+  );
 
   const latestStateRef = useRef({
     customDecks,
@@ -1121,14 +1141,31 @@ export default function App() {
     try {
       await signInWithGoogle();
     } catch (error: unknown) {
+      console.error('Google sign-in failed:', error);
       const code =
         typeof error === 'object' && error !== null && 'code' in error
           ? String((error as { code?: unknown }).code)
           : '';
       if (code === 'auth/popup-blocked') {
         setAuthError('Trình duyệt đã chặn cửa sổ đăng nhập. Vui lòng cho phép popup rồi thử lại.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          'Tên miền hiện tại chưa được cấp phép đăng nhập trong Firebase Auth (auth/unauthorized-domain).'
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        setAuthError(
+          'Phương thức Google Sign-In chưa được bật trong Firebase Authentication (auth/operation-not-allowed).'
+        );
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError(
+          'Không kết nối được tới máy chủ đăng nhập Google. Vui lòng kiểm tra mạng hoặc trình chặn nội dung.'
+        );
       } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        setAuthError('Đăng nhập Google không thành công. Vui lòng thử lại.');
+        setAuthError(
+          code
+            ? `Đăng nhập Google không thành công (${code}). Vui lòng thử lại.`
+            : 'Đăng nhập Google không thành công. Vui lòng thử lại.'
+        );
       }
     } finally {
       setAuthLoading(false);
@@ -1261,7 +1298,20 @@ export default function App() {
       countAsDailyTask?: boolean;
     }) => {
       setCompanion((prev) => {
-        const { nextState } = applyStudyReward(prev, options);
+        const { nextState, xpEarned, leveledUpTo } = applyStudyReward(prev, options);
+        if (leveledUpTo) {
+          emitAssistantPulse(
+            'dance',
+            `Tuyệt vời! Bạn vừa thăng lên Cấp ${leveledUpTo}!`,
+            25
+          );
+        } else if (xpEarned > 0) {
+          emitAssistantPulse(
+            'celebrate',
+            `+${xpEarned} XP cho ${nextState.companionName}! Giỏi lắm!`,
+            12
+          );
+        }
         if (user && user.emailVerified) {
           void syncCompanionStateToCloud(user.uid, nextState).catch((err) =>
             console.error(err)
@@ -1270,7 +1320,7 @@ export default function App() {
         return nextState;
       });
     },
-    [user]
+    [user, emitAssistantPulse]
   );
 
   const rewardVocabMastery = useCallback(
@@ -1291,6 +1341,12 @@ export default function App() {
           });
           working = resWord.nextState;
           changed = true;
+          grantPetCareRewards({
+            treats: 1,
+            happinessDelta: 6,
+            caption: 'Thuộc từ mới! +1 Bánh sao cho ăn',
+            source: 'study',
+          });
         }
 
         const deckDayTaskId = `deck-day-${deck.id}-${todayKey}`;
@@ -1314,6 +1370,15 @@ export default function App() {
             });
             working = resComplete.nextState;
             changed = true;
+            grantPetCareRewards({
+              treats: 2,
+              pats: 2,
+              dances: 1,
+              happinessDelta: 15,
+              satietyDelta: 10,
+              caption: 'Xong bộ từ! +2 Cho ăn, +2 Xoa đầu, +1 Nhảy!',
+              source: 'study',
+            });
           }
         }
 
@@ -1377,11 +1442,25 @@ export default function App() {
           taskId: `gram-${topicId}`,
           countAsDailyTask: true,
         });
+        grantPetCareRewards({
+          treats: 2,
+          pats: 2,
+          dances: 1,
+          happinessDelta: 15,
+          caption: 'Xong Ngữ pháp! +2 Cho ăn, +2 Xoa đầu, +1 Nhảy!',
+          source: 'study',
+        });
       } else if (correctCount > 0) {
         rewardCompanion({
           xpAmount: 10,
           taskId: `gram-try-${getLocalDateKey()}`,
           countAsDailyTask: true,
+        });
+        grantPetCareRewards({
+          pats: 1,
+          happinessDelta: 8,
+          caption: 'Luyện ngữ pháp tốt lắm! +1 Xoa đầu!',
+          source: 'study',
         });
       }
     },
@@ -1398,8 +1477,9 @@ export default function App() {
     if (isCorrect) {
       const wasMastered = Boolean(masteryMap[itemId]);
       const nextScore = score + 1;
+      const nextStreak = streak + 1;
       setScore(nextScore);
-      setStreak((prev) => prev + 1);
+      setStreak(nextStreak);
       const nextMastery = { ...masteryMap, [itemId]: true };
       setMasteryMap(nextMastery);
       const currentBest = bestScores[activeDeck.id] || 0;
@@ -1409,8 +1489,29 @@ export default function App() {
       }
       pushDeckProgressIfSignedIn(activeDeck, nextMastery, nextBest);
       rewardVocabMastery(activeDeck, wasMastered ? null : itemId, nextMastery);
+      if (nextStreak >= 3 && nextStreak % 3 === 0) {
+        grantPetCareRewards({
+          pats: 1,
+          dances: 1,
+          happinessDelta: 12,
+          caption: `Chuỗi ${nextStreak} câu đúng! +1 Xoa đầu, +1 Nhảy!`,
+          source: 'study',
+        });
+        emitAssistantPulse(
+          'dance',
+          `Chuỗi ${nextStreak} câu đúng liên tiếp! Thưởng +1 Xoa đầu & +1 Nhảy!`,
+          14
+        );
+      } else {
+        emitAssistantPulse('celebrate', 'Chính xác rồi! Giỏi quá đi!', 8);
+      }
     } else {
       setStreak(0);
+      emitAssistantPulse(
+        'think',
+        'Suýt nữa đúng rồi! Bấm Gợi ý nếu cần mình giúp nha.',
+        -6
+      );
     }
   };
 
@@ -1458,6 +1559,20 @@ export default function App() {
         taskId: `part1-submit-${activeDeck.id}`,
         countAsDailyTask: true,
       });
+      grantPetCareRewards({
+        treats: 2,
+        pats: 2,
+        dances: 1,
+        happinessDelta: 15,
+        caption: 'Hoàn thành Part 1! +2 Cho ăn, +2 Xoa đầu, +1 Nhảy!',
+        source: 'study',
+      });
+    } else {
+      emitAssistantPulse(
+        'think',
+        `Đạt ${scorePercent}% rồi — luyện thêm vài từ chưa đúng nhé!`,
+        -5
+      );
     }
   };
 
@@ -1620,6 +1735,188 @@ export default function App() {
     return mergeClassGrammarTopics(FLYERS_GRAMMAR_TOPICS, classGrammarTopics, role === 'teacher');
   }, [selectedClassId, classGrammarTopics, role]);
 
+  const assistantGuidance = useMemo(() => {
+    const activeCls =
+      role === 'teacher'
+        ? teacherClasses.find((c) => c.id === selectedClassId)
+        : studentMemberships.find(
+            (m) => m.classId === selectedClassId && m.status === 'active'
+          );
+    const scopedAsgs = selectedClassId
+      ? assignments.filter(
+          (a) => a.classId === selectedClassId && (role === 'teacher' || a.status === 'open')
+        )
+      : [];
+    const generalAsgs = assignments.filter(
+      (a) => a.classId === 'all' && (role === 'teacher' || a.status === 'open')
+    );
+    return computeLearningPathGuidance({
+      user,
+      hasActiveClass: Boolean(activeCls),
+      className: activeCls
+        ? 'name' in activeCls
+          ? activeCls.name
+          : activeCls.className
+        : undefined,
+      lessons: visibleReviewLessons,
+      worksheets:
+        role === 'teacher'
+          ? classWorksheets
+          : classWorksheets.filter((w) => w.status === 'published'),
+      classAssignments: scopedAsgs,
+      generalAssignments: generalAsgs,
+      worksheetSubmissions,
+      masteryMap,
+      companion,
+      grammarTopics: effectiveGrammarTopics,
+      grammarProgress,
+      continueDeck:
+        [...customDecks, ...DEFAULT_DECKS].find((d) => d.id === lastDeckId) ||
+        DEFAULT_DECKS[0],
+    });
+  }, [
+    role,
+    teacherClasses,
+    studentMemberships,
+    selectedClassId,
+    assignments,
+    user,
+    visibleReviewLessons,
+    classWorksheets,
+    worksheetSubmissions,
+    masteryMap,
+    companion,
+    effectiveGrammarTopics,
+    grammarProgress,
+    customDecks,
+    lastDeckId,
+  ]);
+
+  const assistantVocabPool = useMemo<VocabItem[]>(() => {
+    if (activeDeck && activeDeck.items.length >= 3) return activeDeck.items;
+    const lessonItems = visibleReviewLessons.flatMap((l) => l.vocabItems);
+    if (lessonItems.length >= 3) return lessonItems;
+    return DEFAULT_DECKS[0]?.items || [];
+  }, [activeDeck, visibleReviewLessons]);
+
+  const handleAssistantGuidanceAction = useCallback(() => {
+    switch (assistantGuidance.actionKind) {
+      case 'signin':
+        void handleSignIn();
+        break;
+      case 'focus-join':
+        void import('./utils/petBridge').then(({ setActiveHomeTab }) => {
+          setActiveHomeTab('classroom');
+          window.setTimeout(() => {
+            document.getElementById('my-classroom')?.scrollIntoView({ behavior: 'smooth' });
+          }, 120);
+        });
+        break;
+      case 'lesson':
+        if (assistantGuidance.targetLesson) openLesson(assistantGuidance.targetLesson);
+        break;
+      case 'grammar':
+        navigateTo(
+          buildGrammarUrl(
+            assistantGuidance.targetGrammarTopicId,
+            false,
+            selectedClassId || undefined
+          )
+        );
+        break;
+      case 'worksheet':
+        if (assistantGuidance.targetWorksheet) {
+          openWorksheet(assistantGuidance.targetWorksheet);
+        }
+        break;
+      case 'assignment':
+        if (assistantGuidance.targetAssignment) {
+          openAssignment(assistantGuidance.targetAssignment);
+        }
+        break;
+      case 'review-part1':
+        navigateTo(buildReviewUrl('part1', undefined, false, selectedClassId || undefined));
+        break;
+      case 'review-part2':
+        navigateTo(buildReviewUrl('part2', undefined, false, selectedClassId || undefined));
+        break;
+      case 'minigame':
+        if (assistantGuidance.targetDeck) openDeck(assistantGuidance.targetDeck, 'game');
+        break;
+      case 'warmup-deck':
+        if (assistantGuidance.targetDeck) openDeck(assistantGuidance.targetDeck, 'typing');
+        break;
+    }
+  }, [assistantGuidance, selectedClassId]);
+
+  const handleAssistantNavAction = useCallback(
+    (target: import('./utils/petBridge').AssistantNavTarget) => {
+      const targetDeck =
+        assistantGuidance.targetDeck ||
+        [...customDecks, ...DEFAULT_DECKS].find((d) => d.id === lastDeckId) ||
+        DEFAULT_DECKS[0];
+
+      switch (target) {
+        case 'next-quest':
+          handleAssistantGuidanceAction();
+          break;
+        case 'classroom':
+          void import('./utils/petBridge').then(({ setActiveHomeTab }) => {
+            if (route.view !== 'home') {
+              navigateTo(returnHomeUrl);
+            }
+            setActiveHomeTab('classroom');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+          break;
+        case 'games':
+          void import('./utils/petBridge').then(({ setActiveHomeTab }) => {
+            if (route.view !== 'home') {
+              navigateTo(returnHomeUrl);
+            }
+            setActiveHomeTab('games');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+          break;
+        case 'grammar':
+          navigateTo(
+            buildGrammarUrl(
+              assistantGuidance.targetGrammarTopicId,
+              false,
+              selectedClassId || undefined
+            )
+          );
+          break;
+        case 'part1':
+          navigateTo(buildReviewUrl('part1', undefined, false, selectedClassId || undefined));
+          break;
+        case 'part2':
+          navigateTo(buildReviewUrl('part2', undefined, false, selectedClassId || undefined));
+          break;
+        case 'minigame':
+          if (targetDeck) openDeck(targetDeck, 'game');
+          break;
+        case 'flashcards':
+          if (targetDeck) openDeck(targetDeck, 'flashcards');
+          break;
+        case 'dictation':
+          if (targetDeck) openDeck(targetDeck, 'dictation');
+          break;
+      }
+    },
+    [
+      assistantGuidance.targetDeck,
+      assistantGuidance.targetGrammarTopicId,
+      customDecks,
+      handleAssistantGuidanceAction,
+      lastDeckId,
+      returnHomeUrl,
+      route.view,
+      selectedClassId,
+    ]
+  );
+
+  const routeContent = (() => {
   if (route.view === 'home' && isTeacherAccount) {
     return (
       <AdminPage
@@ -1629,6 +1926,7 @@ export default function App() {
         role={role}
         authReady={authReady}
         authLoading={authLoading}
+        authError={authError}
         onSignIn={handleSignIn}
         onSignOut={handleSignOut}
         onSaveAssignment={handleSaveAssignment}
@@ -1686,6 +1984,9 @@ export default function App() {
             taskId: `warmup-${getLocalDateKey()}`,
             countAsDailyTask: true,
           })
+        }
+        onAwardChallengeXp={(xpAmount, taskId) =>
+          rewardCompanion({ xpAmount, taskId, countAsDailyTask: false })
         }
         user={user}
         role={role}
@@ -1747,13 +2048,21 @@ export default function App() {
         loading={classContentLoading}
         companion={companion}
         defaultStudentName={user?.displayName || ''}
-        onAwardStudyXp={(xpAmount, taskId) =>
+        onAwardStudyXp={(xpAmount, taskId) => {
           rewardCompanion({
             xpAmount,
             taskId,
             countAsDailyTask: true,
-          })
-        }
+          });
+          grantPetCareRewards({
+            treats: 1,
+            pats: 1,
+            dances: 1,
+            happinessDelta: 12,
+            caption: 'Xong bài ôn tập! +1 Cho ăn, +1 Xoa đầu, +1 Nhảy!',
+            source: 'study',
+          });
+        }}
         onGoHome={() => navigateTo(returnHomeUrl)}
       />
     );
@@ -1768,6 +2077,7 @@ export default function App() {
         role={role}
         authReady={authReady}
         authLoading={authLoading}
+        authError={authError}
         onSignIn={handleSignIn}
         onSignOut={handleSignOut}
         onSaveAssignment={handleSaveAssignment}
@@ -1917,14 +2227,22 @@ export default function App() {
         linkedAssignments={linkedLessonAssignments}
         isTeacherPreview={isTeacherAccount}
         isLessonCompleted={companion.readLessonIds.includes(linkedLesson.id)}
-        onMarkLessonCompleted={(lesson) =>
+        onMarkLessonCompleted={(lesson) => {
           rewardCompanion({
             xpAmount: 20,
             taskId: `lesson-${lesson.id}`,
             markLessonReadId: lesson.id,
             countAsDailyTask: true,
-          })
-        }
+          });
+          grantPetCareRewards({
+            treats: 1,
+            pats: 1,
+            dances: 1,
+            happinessDelta: 12,
+            caption: 'Hoàn thành bài học! +1 Cho ăn, +1 Xoa đầu, +1 Nhảy!',
+            source: 'study',
+          });
+        }}
         onPracticeVocab={(deck) => openDeck(deck, 'typing')}
         onOpenWorksheet={openWorksheet}
         onOpenAssignment={openAssignment}
@@ -2081,6 +2399,14 @@ export default function App() {
               );
             }
             return nextState;
+          });
+          grantPetCareRewards({
+            treats: 2,
+            pats: 2,
+            dances: 1,
+            happinessDelta: 16,
+            caption: 'Nộp Worksheet xong! +2 Cho ăn, +2 Xoa đầu, +1 Nhảy!',
+            source: 'study',
           });
         }}
         onGoHome={() => navigateTo(returnHomeUrl)}
@@ -2459,5 +2785,39 @@ export default function App() {
         </div>
       </footer>
     </div>
+  );
+  })();
+
+  const activeCurrentWord =
+    activeDeck && orderedItems.length > 0
+      ? orderedItems[Math.min(currentIndex, orderedItems.length - 1)] || null
+      : null;
+
+  return (
+    <>
+      {routeContent}
+      <VirtualAssistant3D
+        routeView={route.view}
+        mode={mode}
+        user={user}
+        role={role}
+        companion={companion}
+        guidance={assistantGuidance}
+        activeDeck={activeDeck}
+        currentItem={activeCurrentWord}
+        vocabPool={assistantVocabPool}
+        score={score}
+        streak={streak}
+        pulse={assistantPulse}
+        onTriggerGuidanceAction={handleAssistantGuidanceAction}
+        onNavigateAction={handleAssistantNavAction}
+        onSpeakWord={(text) => speakEnglish(text)}
+        onUpdateCompanionProfile={handleUpdateCompanionProfile}
+        onAwardMiniXp={(xpAmount, taskId) =>
+          rewardCompanion({ xpAmount, taskId, countAsDailyTask: false })
+        }
+        onGoHome={() => navigateTo(returnHomeUrl)}
+      />
+    </>
   );
 }

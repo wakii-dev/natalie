@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -27,6 +27,7 @@ import {
 import { BOARD_PHOTOS, BoardPhoto } from '../data/flyersReviewData';
 import { ClassLesson, ClassWorksheet, TeacherAssignment } from '../utils/firestoreSync';
 import { speakEnglish } from '../utils/speech';
+import { emitLiveActivityEvent } from '../utils/petBridge';
 import { ArtisticImageFrame } from './ArtisticImageFrame';
 import { BrandLogo } from './BrandLogo';
 import lessonCoverImg from '../assets/images/lesson_storybook_cover_1797048596344.jpg';
@@ -161,9 +162,41 @@ export function LessonViewer({
     return matched.slice(0, 3);
   }, [lesson.unitLabel, lesson.title]);
 
+  useEffect(() => {
+    emitLiveActivityEvent({
+      activityKind: 'lesson',
+      title: `${lesson.unitLabel ? `${lesson.unitLabel} · ` : ''}${lesson.title}`,
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'nod',
+      silentSpeech: true,
+      progressLabel: isLessonCompleted ? 'Đã đọc xong' : 'Đang đọc bài giảng',
+    });
+    return () => {
+      emitLiveActivityEvent({
+        activityKind: 'lesson',
+        title: lesson.title,
+        phase: 'exit',
+      });
+    };
+  }, [lesson.id, lesson.title, lesson.unitLabel, isLessonCompleted]);
+
   const handleSpeakWord = (id: string, word: string) => {
     setSpeakingWordId(id);
     speakEnglish(word);
+    const matched = lesson.vocabItems.find((item) => item.id === id);
+    if (matched) {
+      emitLiveActivityEvent({
+        activityKind: 'lesson',
+        title: `${lesson.unitLabel ? `${lesson.unitLabel} · ` : ''}${lesson.title}`,
+        phase: 'playing',
+        outcome: 'good',
+        emote: 'talk',
+        word: { en: matched.en, vi: matched.vi, example: matched.example },
+        progressLabel: `${lesson.vocabItems.length} từ trọng tâm`,
+        message: `Nghe từ "${matched.en}" (${matched.vi}) cùng mình nào!`,
+      });
+    }
   };
 
   const handleLaunchVocabPractice = () => {

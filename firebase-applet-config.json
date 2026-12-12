@@ -1,12 +1,12 @@
 {
-  "projectId": "fleet-rush-1c43l",
-  "appId": "1:792664412227:web:8444b2484965c4b44dc4f6",
-  "apiKey": "AIzaSyC4yBEaEHySS0FdbMRj-p4b3LqBYoN0A3c",
-  "authDomain": "fleet-rush-1c43l.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-natalie-491381df-5f2f-490d-830d-d25c50b70c67",
-  "storageBucket": "fleet-rush-1c43l.firebasestorage.app",
-  "messagingSenderId": "792664412227",
+  "projectId": "evabox-1569230421342",
+  "appId": "1:151404195415:web:5b277769fcf95cf0407d12",
+  "apiKey": "AIzaSyCyB5AeYRHpipvmlmWPIGeikLKBSLHfUGI",
+  "authDomain": "evabox-1569230421342.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-natalie-d4ff926e-4c93-49af-8004-2ecc8b85c76f",
+  "storageBucket": "evabox-1569230421342.firebasestorage.app",
+  "messagingSenderId": "151404195415",
   "measurementId": "",
-  "oAuthClientId": "792664412227-n6l5nkvg1098ua7g6icmrr09ds3o13cr.apps.googleusercontent.com",
+  "oAuthClientId": "151404195415-j6uhgf053qrrt893hhv2ss0hoq5jsn1g.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

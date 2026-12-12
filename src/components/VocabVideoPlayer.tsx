@@ -11,6 +11,7 @@ import {
 import { VocabItem } from '../data/flyersDecks';
 import { splitExampleHighlights } from '../utils/highlightExample';
 import { speakEnglishPromise, stopSpeaking } from '../utils/speech';
+import { emitLiveActivityEvent } from '../utils/petBridge';
 
 interface VocabVideoPlayerProps {
   items: VocabItem[];
@@ -62,6 +63,16 @@ export function VocabVideoPlayer({
 
     const runSlide = async () => {
       setStagePhase('word');
+      emitLiveActivityEvent({
+        activityKind: 'video',
+        title: `Video · ${deckTitle}`,
+        phase: 'playing',
+        outcome: 'info',
+        emote: 'talk',
+        word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+        progressLabel: `${safeIndex + 1}/${items.length}`,
+        message: `Đang nghe từ "${currentItem.en}" (${currentItem.vi})!`,
+      });
       await speakEnglishPromise(currentItem.en, rate, signal);
       if (signal.aborted) return;
 
@@ -70,6 +81,16 @@ export function VocabVideoPlayer({
 
       if (readExample && currentItem.example) {
         setStagePhase('example');
+        emitLiveActivityEvent({
+          activityKind: 'video',
+          title: `Video · ${deckTitle}`,
+          phase: 'playing',
+          outcome: 'good',
+          emote: 'happy',
+          silentSpeech: true,
+          word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+          progressLabel: `${safeIndex + 1}/${items.length} · Ví dụ`,
+        });
         await speakEnglishPromise(currentItem.example, rate, signal);
         if (signal.aborted) return;
 
@@ -85,6 +106,22 @@ export function VocabVideoPlayer({
       } else {
         setIsPlaying(false);
         setStagePhase('ended');
+        emitLiveActivityEvent({
+          activityKind: 'video',
+          title: `Video · ${deckTitle}`,
+          phase: 'win',
+          outcome: 'great',
+          emote: 'celebrate',
+          jumpSpin: true,
+          moodDelta: 12,
+          satietyDelta: 4,
+          progressLabel: `${items.length}/${items.length} · Hoàn thành`,
+          message: `Xem xong video "${deckTitle}" rồi! Thưởng +1 Xoa đầu cho mình nhé!`,
+          careReward: {
+            pats: 1,
+            caption: `Xem xong Video "${deckTitle}"! +1 Xoa đầu!`,
+          },
+        });
       }
     };
 
@@ -94,13 +131,32 @@ export function VocabVideoPlayer({
       controller.abort();
       stopSpeaking();
     };
-  }, [isPlaying, safeIndex, currentItem?.id, rate, readExample, items.length, onIndexChange]);
+  }, [isPlaying, safeIndex, currentItem, deckTitle, rate, readExample, items.length, onIndexChange]);
+
+  useEffect(() => {
+    if (!currentItem) return;
+    emitLiveActivityEvent({
+      activityKind: 'video',
+      title: `Video · ${deckTitle}`,
+      phase: isPlaying ? 'playing' : 'paused',
+      outcome: 'info',
+      emote: isPlaying ? 'talk' : 'idle',
+      silentSpeech: true,
+      word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+      progressLabel: `${safeIndex + 1}/${items.length}`,
+    });
+  }, [deckTitle, safeIndex, items.length, currentItem, isPlaying]);
 
   useEffect(() => {
     return () => {
       stopSpeaking();
+      emitLiveActivityEvent({
+        activityKind: 'video',
+        title: `Video · ${deckTitle}`,
+        phase: 'exit',
+      });
     };
-  }, []);
+  }, [deckTitle]);
 
   if (!currentItem) {
     return (

@@ -24,6 +24,7 @@ import { ClassLesson, CloudCompanionState } from '../utils/firestoreSync';
 import { COMPANION_CATALOG, getCompanionStage, getEffectiveStreakInfo } from '../utils/companion';
 import { checkSimpleAnswer } from '../utils/answerMatch';
 import { speakEnglish } from '../utils/speech';
+import { emitLiveActivityEvent } from '../utils/petBridge';
 import { BrandLogo } from './BrandLogo';
 import { CompanionMascot } from './CompanionMascot';
 
@@ -200,6 +201,31 @@ export function GrammarStudio({
     ).length;
   }, [availableTopics, grammarProgress, companion.rewardedTaskIds]);
 
+  useEffect(() => {
+    emitLiveActivityEvent({
+      activityKind: 'grammar',
+      title: `Ngữ pháp · ${activeTopic.title}`,
+      phase: quizFinished ? 'round_end' : 'playing',
+      outcome: 'info',
+      emote: activeTab === 'practice' ? 'think' : 'nod',
+      silentSpeech: true,
+      progressLabel:
+        activeTab === 'learn'
+          ? 'Công thức & Thử nghiệm'
+          : `Câu ${exerciseIdx + 1}/${activeTopic.exercises.length}`,
+    });
+  }, [activeTopic.title, activeTopic.exercises.length, activeTab, exerciseIdx, quizFinished]);
+
+  useEffect(() => {
+    return () => {
+      emitLiveActivityEvent({
+        activityKind: 'grammar',
+        title: 'Phòng Ngữ pháp',
+        phase: 'exit',
+      });
+    };
+  }, []);
+
   const resetQuizState = () => {
     setExerciseIdx(0);
     setSelectedOption('');
@@ -269,6 +295,20 @@ export function GrammarStudio({
 
     setCheckedResult({ isCorrect, submittedText: submitted });
     setAnswersMap((prev) => ({ ...prev, [currentExercise.id]: isCorrect }));
+    emitLiveActivityEvent({
+      activityKind: 'grammar',
+      title: `Ngữ pháp · ${activeTopic.title}`,
+      phase: 'playing',
+      outcome: isCorrect ? 'good' : 'miss',
+      emote: isCorrect ? 'celebrate' : 'shake_head',
+      jumpSpin: isCorrect,
+      moodDelta: isCorrect ? 8 : -4,
+      satietyDelta: isCorrect ? 2 : 0,
+      progressLabel: `Câu ${exerciseIdx + 1}/${activeTopic.exercises.length}`,
+      message: isCorrect
+        ? `Chuẩn ngữ pháp rồi! "${submitted}" chính xác!`
+        : `Chưa đúng rồi! Đáp án chuẩn là "${currentExercise.correctAnswer}".`,
+    });
   };
 
   const handleNextExercise = () => {
@@ -289,6 +329,30 @@ export function GrammarStudio({
     setJustAwardedXp(passed && !alreadyRewarded ? activeTopic.xpReward : 0);
     setQuizFinished(true);
     onRecordGrammarProgress(activeTopic.id, correctCount, total, passed, activeTopic.xpReward);
+    emitLiveActivityEvent({
+      activityKind: 'grammar',
+      title: `Ngữ pháp · ${activeTopic.title}`,
+      phase: passed ? 'win' : 'lose',
+      outcome: passed ? 'great' : 'danger',
+      emote: passed ? 'dance' : 'sad',
+      jumpSpin: passed,
+      score: correctCount,
+      moodDelta: passed ? 16 : -6,
+      satietyDelta: passed ? 6 : 0,
+      progressLabel: `${correctCount}/${total} câu đúng`,
+      message: passed
+        ? `Hoàn thành ngữ pháp "${activeTopic.title}" (${correctCount}/${total} câu đúng)!`
+        : `Đúng ${correctCount}/${total} câu — luyện lại thêm chút với mình nha!`,
+      careReward:
+        passed && !alreadyRewarded
+          ? {
+              treats: 1,
+              pats: 1,
+              dances: correctCount === total ? 1 : 0,
+              caption: `Hoàn thành Ngữ pháp "${activeTopic.title}"! Thưởng chăm sóc thú cưng!`,
+            }
+          : undefined,
+    });
   };
 
   const activeTransformerRow =

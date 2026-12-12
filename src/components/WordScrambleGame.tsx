@@ -15,6 +15,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
+import { emitLiveActivityEvent } from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
 import { ExampleSentence } from './ExampleSentence';
 import {
@@ -127,6 +128,19 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
     [currentItem]
   );
 
+  useEffect(() => {
+    if (gameState !== 'TITLE_MENU') return;
+    emitLiveActivityEvent({
+      activityKind: 'scramble',
+      title: 'Xếp Chữ Thần Tốc',
+      phase: 'menu',
+      outcome: 'info',
+      emote: 'wave',
+      progressLabel: deckTitle,
+      message: 'Chọn số câu rồi cùng mình xếp chữ thần tốc nhé!',
+    });
+  }, [gameState, deckTitle]);
+
   const setupRound = (list: VocabItem[], idx: number) => {
     const item = list[idx];
     if (!item) return;
@@ -144,6 +158,20 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
         ? 'Chạm hoặc gõ các chữ cái theo đúng thứ tự.'
         : 'Sắp xếp các từ theo đúng thứ tự câu/cụm từ.'
     );
+    emitLiveActivityEvent({
+      activityKind: 'scramble',
+      title: 'Xếp Chữ Thần Tốc',
+      phase: 'playing',
+      outcome: 'info',
+      emote: idx === 0 ? 'wave' : 'think',
+      jumpSpin: idx === 0,
+      word: { en: item.en, vi: item.vi, example: item.example },
+      progressLabel: `Câu ${idx + 1}/${list.length}`,
+      message:
+        idx === 0
+          ? `Bắt đầu! Xếp tiếng Anh cho nghĩa "${item.vi}" nào!`
+          : `Câu ${idx + 1}: Ghép từ cho nghĩa "${item.vi}" nhé!`,
+    });
   };
 
   const startGame = (count: RoundCountOption = roundOption) => {
@@ -186,10 +214,11 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
       const nextStreak = streak + 1;
       const bonus = mistakeFlag ? 0 : 40;
       const gained = 100 + (nextStreak - 1) * 20 + bonus;
+      const nextScore = score + gained;
 
       setStreak(nextStreak);
       setMaxStreak((prev) => Math.max(prev, nextStreak));
-      setScore((prev) => prev + gained);
+      setScore(nextScore);
       setSolvedTotal((prev) => prev + 1);
       if (!mistakeFlag) setCleanSolves((prev) => prev + 1);
 
@@ -203,12 +232,41 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
         speakEnglish(item.en);
       }
       setGameState('ROUND_SOLVED');
+      emitLiveActivityEvent({
+        activityKind: 'scramble',
+        title: 'Xếp Chữ Thần Tốc',
+        phase: 'round_end',
+        outcome: nextStreak >= 3 ? 'combo' : 'great',
+        emote: nextStreak >= 3 ? 'dance' : 'celebrate',
+        jumpSpin: true,
+        word: { en: item.en, vi: item.vi, example: item.example },
+        score: nextScore,
+        combo: nextStreak,
+        progressLabel: `Câu ${roundIndex + 1}/${roundItems.length} · ${nextScore}đ`,
+        moodDelta: nextStreak >= 3 ? 6 : 4,
+        message: mistakeFlag
+          ? `Đúng rồi! "${item.en}" (+${gained}đ)`
+          : `Siêu đỉnh! Giải "${item.en}" chuẩn ngay lần đầu!`,
+      });
     } else {
       setHadMistakeThisRound(true);
       setStreak(0);
       setWrongShake(true);
       setStatusBanner('Thứ tự chưa đúng! Hãy bấm vào ô chữ để đổi lại vị trí.');
       if (soundEnabled) playMissLetterFx();
+      emitLiveActivityEvent({
+        activityKind: 'scramble',
+        title: 'Xếp Chữ Thần Tốc',
+        phase: 'playing',
+        outcome: 'miss',
+        emote: 'shake_head',
+        word: { en: item.en, vi: item.vi, example: item.example },
+        score,
+        combo: 0,
+        progressLabel: `Câu ${roundIndex + 1}/${roundItems.length}`,
+        moodDelta: -2,
+        message: 'Thứ tự chưa đúng rồi, bấm vào ô để sắp lại vị trí chữ nhé!',
+      });
       window.setTimeout(() => setWrongShake(false), 360);
     }
   };
@@ -224,6 +282,20 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
     const nextPlaced = [...placedTileUids];
     nextPlaced[nextEmptyIdx] = tile.uid;
     setPlacedTileUids(nextPlaced);
+    if (nextPlaced.some((uid) => uid === null)) {
+      emitLiveActivityEvent({
+        activityKind: 'scramble',
+        title: 'Xếp Chữ Thần Tốc',
+        phase: 'playing',
+        outcome: 'info',
+        emote: 'nod',
+        silentSpeech: true,
+        word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+        score,
+        combo: streak,
+        progressLabel: `Câu ${roundIndex + 1}/${roundItems.length}`,
+      });
+    }
     evaluatePlacement(nextPlaced, trayTiles, challenge, currentItem, hadMistakeThisRound);
   };
 
@@ -301,12 +373,48 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
     setStatusBanner(`Đáp án đúng là: ${challenge.answerDisplay}`);
     if (soundEnabled) speakEnglish(currentItem.en);
     setGameState('ROUND_SOLVED');
+    emitLiveActivityEvent({
+      activityKind: 'scramble',
+      title: 'Xếp Chữ Thần Tốc',
+      phase: 'round_end',
+      outcome: 'miss',
+      emote: 'think',
+      word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+      score,
+      combo: 0,
+      progressLabel: `Đã xem đáp án · Câu ${roundIndex + 1}/${roundItems.length}`,
+      message: `Đáp án là "${challenge.answerDisplay}". Sang câu sau nhé!`,
+    });
   };
 
   const handleNextRound = () => {
     if (roundIndex + 1 >= roundItems.length) {
       if (soundEnabled) playVictoryFx();
       setGameState('VICTORY');
+      emitLiveActivityEvent({
+        activityKind: 'scramble',
+        title: 'Xếp Chữ Thần Tốc',
+        phase: 'win',
+        outcome: 'great',
+        emote: 'dance',
+        jumpSpin: true,
+        score,
+        combo: maxStreak,
+        progressLabel: `${roundItems.length}/${roundItems.length} từ · ${score}đ`,
+        moodDelta: 14,
+        satietyDelta: 6,
+        xpReward: {
+          amount: 15,
+          taskId: `game-scramble-${new Date().toISOString().slice(0, 10)}`,
+        },
+        careReward: {
+          treats: 1,
+          pats: 1,
+          dances: 1,
+          caption: 'Hoàn thành Xếp Chữ Thần Tốc! +1 Cho ăn, +1 Xoa đầu, +1 Nhảy!',
+        },
+        message: `Hoàn thành Xếp Chữ! Cậu giải xong ${roundItems.length} từ với ${score} điểm!`,
+      });
       return;
     }
     setGameState('PLAYING');

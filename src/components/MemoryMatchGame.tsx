@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
+import { emitLiveActivityEvent } from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
 import {
   playFlipCardFx,
@@ -102,6 +103,19 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
   }, []);
 
   useEffect(() => {
+    if (gameState !== 'TITLE_MENU') return;
+    emitLiveActivityEvent({
+      activityKind: 'memory',
+      title: 'Lật Thẻ Ghép Cặp',
+      phase: 'menu',
+      outcome: 'info',
+      emote: 'wave',
+      progressLabel: deckTitle,
+      message: 'Chọn Lật thẻ hoặc Nối cặp siêu tốc rồi mình cùng ghép từ nha!',
+    });
+  }, [gameState, deckTitle]);
+
+  useEffect(() => {
     if (gameState !== 'PLAYING') return;
     const timer = window.setInterval(() => {
       setElapsedSec((prev) => prev + 1);
@@ -150,6 +164,21 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
         : 'Chạm liên tiếp 1 thẻ Tiếng Anh và 1 thẻ Tiếng Việt khớp nhau càng nhanh càng tốt!'
     );
     setGameState('PLAYING');
+    emitLiveActivityEvent({
+      activityKind: 'memory',
+      title: 'Lật Thẻ Ghép Cặp',
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'wave',
+      jumpSpin: true,
+      score: 0,
+      combo: 0,
+      progressLabel: `0/${targetPairs} cặp`,
+      message:
+        chosenMode === 'flip'
+          ? 'Bắt đầu Lật Thẻ! Cậu lật thẻ đầu tiên đi nào!'
+          : 'Nối Cặp Siêu Tốc bắt đầu! Ghép thật nhanh nhé!',
+    });
   };
 
   const handleCardClick = (card: MemoryCard) => {
@@ -172,6 +201,21 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
 
     if (selectedUids.length === 0) {
       setSelectedUids([card.uid]);
+      emitLiveActivityEvent({
+        activityKind: 'memory',
+        title: 'Lật Thẻ Ghép Cặp',
+        phase: 'playing',
+        outcome: 'info',
+        emote: 'think',
+        word: { en: card.item.en, vi: card.item.vi, example: card.item.example },
+        score,
+        combo,
+        progressLabel: `${matchedPairIds.length}/${roundItems.length} cặp`,
+        message:
+          card.kind === 'en'
+            ? `Đang tìm nghĩa của "${card.item.en}"!`
+            : `Đang tìm từ tiếng Anh cho "${card.item.vi}"!`,
+      });
       return;
     }
 
@@ -181,18 +225,21 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
 
       const pairSelection = [firstCard.uid, card.uid];
       setSelectedUids(pairSelection);
-      setMoves((prev) => prev + 1);
+      const nextMoves = moves + 1;
+      setMoves(nextMoves);
 
       if (firstCard.pairId === card.pairId && firstCard.kind !== card.kind) {
         const nextCombo = combo + 1;
         const gained = 100 + (nextCombo - 1) * 30;
+        const nextScore = score + gained;
+        const nextMaxCombo = Math.max(maxCombo, nextCombo);
         const nextMatched = [...matchedPairIds, card.pairId];
 
         setMatchedPairIds(nextMatched);
         setSelectedUids([]);
         setCombo(nextCombo);
-        setMaxCombo((prev) => Math.max(prev, nextCombo));
-        setScore((prev) => prev + gained);
+        setMaxCombo(nextMaxCombo);
+        setScore(nextScore);
         setLastMatchedItem(card.item);
         setStatusMessage(
           `Ghép đúng "${card.item.en}" = "${card.item.vi}" (+${gained}đ)`
@@ -207,19 +254,79 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
 
         if (nextMatched.length >= roundItems.length) {
           const speedBonus = Math.max(0, roundItems.length * 25 - elapsedSec * 2);
-          setScore((prev) => prev + speedBonus);
+          const finalScore = nextScore + speedBonus;
+          const accuracy =
+            nextMoves > 0 ? Math.min(100, Math.round((roundItems.length / nextMoves) * 100)) : 100;
+          setScore(finalScore);
           if (soundEnabled) playVictoryFx();
           clearPendingTimeout();
           lockTimeoutRef.current = window.setTimeout(() => {
             setGameState('VICTORY');
+            emitLiveActivityEvent({
+              activityKind: 'memory',
+              title: 'Lật Thẻ Ghép Cặp',
+              phase: 'win',
+              outcome: 'great',
+              emote: 'dance',
+              jumpSpin: true,
+              word: { en: card.item.en, vi: card.item.vi, example: card.item.example },
+              score: finalScore,
+              combo: nextMaxCombo,
+              progressLabel: `${roundItems.length}/${roundItems.length} cặp · ${accuracy}%`,
+              moodDelta: 14,
+              satietyDelta: 6,
+              xpReward: {
+                amount: 15,
+                taskId: `game-memory-${new Date().toISOString().slice(0, 10)}`,
+              },
+              careReward: {
+                treats: 1,
+                pats: 1,
+                dances: 1,
+                caption: 'Thắng Lật Thẻ Ghép Cặp! +1 Cho ăn, +1 Xoa đầu, +1 Nhảy!',
+              },
+              message: `Tuyệt đỉnh! Cậu ghép xong hết ${roundItems.length} cặp với ${finalScore} điểm!`,
+            });
             lockTimeoutRef.current = null;
           }, 420);
+        } else {
+          emitLiveActivityEvent({
+            activityKind: 'memory',
+            title: 'Lật Thẻ Ghép Cặp',
+            phase: 'playing',
+            outcome: nextCombo >= 3 ? 'combo' : 'great',
+            emote: nextCombo >= 3 ? 'dance' : 'celebrate',
+            jumpSpin: true,
+            word: { en: card.item.en, vi: card.item.vi, example: card.item.example },
+            score: nextScore,
+            combo: nextCombo,
+            progressLabel: `${nextMatched.length}/${roundItems.length} cặp`,
+            moodDelta: nextCombo >= 3 ? 6 : 3,
+            message:
+              nextCombo >= 3
+                ? `Combo x${nextCombo}! Khớp "${card.item.en}" quá đỉnh!`
+                : `Chuẩn luôn! "${card.item.en}" = "${card.item.vi}"`,
+          });
         }
       } else {
         setCombo(0);
         setMismatchUids(pairSelection);
         setStatusMessage('Chưa khớp! Hãy ghi nhớ vị trí thẻ và thử lại.');
         if (soundEnabled) playMissLetterFx();
+
+        emitLiveActivityEvent({
+          activityKind: 'memory',
+          title: 'Lật Thẻ Ghép Cặp',
+          phase: 'playing',
+          outcome: 'miss',
+          emote: 'shake_head',
+          word: { en: firstCard.item.en, vi: firstCard.item.vi, example: firstCard.item.example },
+          score,
+          combo: 0,
+          progressLabel: `${matchedPairIds.length}/${roundItems.length} cặp`,
+          moodDelta: -2,
+          message: 'Ối, chưa khớp rồi! Nhớ kỹ vị trí thẻ vừa lật nhé!',
+        });
 
         clearPendingTimeout();
         lockTimeoutRef.current = window.setTimeout(

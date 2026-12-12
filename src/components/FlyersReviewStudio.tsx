@@ -24,6 +24,7 @@ import {
 } from '../utils/firestoreSync';
 import { getCompanionStage } from '../utils/companion';
 import { checkDictationAnswer, checkSimpleAnswer } from '../utils/answerMatch';
+import { emitLiveActivityEvent } from '../utils/petBridge';
 import { CompanionMascot } from './CompanionMascot';
 import { BrandLogo } from './BrandLogo';
 import { ReviewPart1Dictation } from './ReviewPart1Dictation';
@@ -308,6 +309,36 @@ export function FlyersReviewStudio({
 
   const activePack = useClassScopedReview ? classScopedDictationPack : currentLegacyPack;
 
+  useEffect(() => {
+    const viewLabel =
+      activeView === 'part1'
+        ? 'Part 1: Chính tả'
+        : activeView === 'part2'
+        ? 'Part 2: Bài tập'
+        : activeView === 'boards'
+        ? 'Ảnh bảng lớp'
+        : 'Phiếu đầy đủ (Part 1 & 2)';
+    emitLiveActivityEvent({
+      activityKind: 'review',
+      title: activePack.title,
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'think',
+      silentSpeech: true,
+      progressLabel: viewLabel,
+    });
+  }, [activeView, activePack.title]);
+
+  useEffect(() => {
+    return () => {
+      emitLiveActivityEvent({
+        activityKind: 'review',
+        title: 'Phiếu ôn tập',
+        phase: 'exit',
+      });
+    };
+  }, []);
+
   const handleClassChange = (nextClass: ClassLevel) => {
     setClassLevel(nextClass);
     setChecked(false);
@@ -447,6 +478,46 @@ export function FlyersReviewStudio({
           `Đã chấm bài! Làm đúng từ 50% mỗi phần trở lên để nhận thêm XP cho ${companion.companionName} nhé.`
         );
       }
+
+      const shownCorrect =
+        activeView === 'part1'
+          ? scoreSummary.p1Correct
+          : activeView === 'part2'
+          ? scoreSummary.p2Correct
+          : scoreSummary.totalCorrect;
+      const shownTotal =
+        activeView === 'part1'
+          ? scoreSummary.p1Total
+          : activeView === 'part2'
+          ? scoreSummary.p2Total
+          : scoreSummary.totalItems;
+      const pct = shownTotal > 0 ? shownCorrect / shownTotal : 0;
+
+      emitLiveActivityEvent({
+        activityKind: 'review',
+        title: activePack.title,
+        phase: earnedParts.length > 0 ? 'win' : 'round_end',
+        outcome: pct >= 0.8 ? 'great' : pct >= 0.5 ? 'good' : 'miss',
+        emote: pct >= 0.8 ? 'dance' : pct >= 0.5 ? 'celebrate' : 'think',
+        jumpSpin: pct >= 0.5,
+        score: shownCorrect,
+        moodDelta: pct >= 0.5 ? 12 : -4,
+        satietyDelta: pct >= 0.5 ? 5 : 0,
+        progressLabel: `${shownCorrect}/${shownTotal} câu đúng`,
+        message:
+          earnedParts.length > 0
+            ? `Chấm phiếu ôn tập đạt ${shownCorrect}/${shownTotal}! ${earnedParts.join(' · ')}!`
+            : `Đạt ${shownCorrect}/${shownTotal} câu, cố gắng 50% trở lên để nhận thêm thưởng nha!`,
+        careReward:
+          pct >= 0.5
+            ? {
+                treats: 1,
+                pats: 1,
+                dances: pct >= 0.8 ? 1 : 0,
+                caption: 'Hoàn thành Phiếu ôn tập! Thưởng chăm sóc thú cưng!',
+              }
+            : undefined,
+      });
     }
   };
 

@@ -10,6 +10,7 @@ import {
 } from '../utils/firestoreSync';
 import { ArtisticImageFrame } from './ArtisticImageFrame';
 import { BrandLogo } from './BrandLogo';
+import { emitLiveActivityEvent } from '../utils/petBridge';
 import worksheetQuestImg from '../assets/images/worksheet_quest_art_1797048598652.jpg';
 
 interface WorksheetRunnerProps {
@@ -185,6 +186,28 @@ export function WorksheetRunner({
     return Math.round((answeredCount / worksheet.questions.length) * 100);
   }, [answeredCount, worksheet.questions.length]);
 
+  useEffect(() => {
+    emitLiveActivityEvent({
+      activityKind: 'worksheet',
+      title: worksheet.title,
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'nod',
+      silentSpeech: true,
+      progressLabel: `Đã làm ${answeredCount}/${worksheet.questions.length} câu`,
+    });
+  }, [worksheet.title, answeredCount, worksheet.questions.length]);
+
+  useEffect(() => {
+    return () => {
+      emitLiveActivityEvent({
+        activityKind: 'worksheet',
+        title: worksheet.title,
+        phase: 'exit',
+      });
+    };
+  }, [worksheet.title]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isTeacherPreview) {
@@ -235,6 +258,36 @@ export function WorksheetRunner({
       setSubmitMessage(
         `Đã nộp Worksheet thành công! Điểm tự động: ${saved.score}/${saved.maxScore}.`
       );
+      const ratio = saved.maxScore > 0 ? saved.score / saved.maxScore : 0;
+      emitLiveActivityEvent({
+        activityKind: 'worksheet',
+        title: worksheet.title,
+        phase: ratio >= 0.5 ? 'win' : 'round_end',
+        outcome: ratio >= 0.8 ? 'great' : ratio >= 0.5 ? 'good' : 'miss',
+        emote: ratio >= 0.8 ? 'dance' : ratio >= 0.5 ? 'celebrate' : 'think',
+        jumpSpin: ratio >= 0.5,
+        score: saved.score,
+        moodDelta: ratio >= 0.5 ? 14 : 4,
+        satietyDelta: ratio >= 0.8 ? 6 : 2,
+        progressLabel: `${saved.score}/${saved.maxScore} điểm`,
+        message:
+          ratio >= 0.8
+            ? `Xuất sắc! Phiếu "${worksheet.title}" đạt ${saved.score}/${saved.maxScore} điểm!`
+            : `Đã nộp phiếu "${worksheet.title}" (${saved.score}/${saved.maxScore} điểm)!`,
+        careReward:
+          ratio >= 0.8
+            ? {
+                treats: 1,
+                pats: 1,
+                caption: `Đạt ${saved.score}/${saved.maxScore} điểm Worksheet! +1 Bánh sao & +1 Xoa đầu!`,
+              }
+            : ratio >= 0.5
+            ? {
+                pats: 1,
+                caption: `Hoàn thành Worksheet! +1 Xoa đầu!`,
+              }
+            : undefined,
+      });
     } catch (err) {
       setErrorMsg(
         err instanceof Error

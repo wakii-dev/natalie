@@ -15,6 +15,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
+import { emitLiveActivityEvent } from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
 import { ExampleSentence } from './ExampleSentence';
 import {
@@ -140,6 +141,19 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
     return set;
   }, [targetWord]);
 
+  useEffect(() => {
+    if (gameState !== 'TITLE_MENU') return;
+    emitLiveActivityEvent({
+      activityKind: 'boss',
+      title: 'Đấu Boss Đoán Chữ',
+      phase: 'menu',
+      outcome: 'info',
+      emote: 'wave',
+      progressLabel: deckTitle,
+      message: 'Chọn độ khó rồi cùng mình giải mã từ vựng hạ gục Boss nha!',
+    });
+  }, [gameState, deckTitle]);
+
   const startGame = (selectedDifficulty: Difficulty = difficulty) => {
     const cfg = DIFFICULTY_CONFIG[selectedDifficulty];
     const guessablePool = items.filter((item) => /[a-z]/i.test(getPuzzleTarget(item.en)));
@@ -173,6 +187,22 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
     setBattleBanner(`${cfg.bossName} xuất hiện! Đoán từ để tấn công.`);
     setRoundOutcome(null);
     setGameState('PLAYING');
+    const firstItem = chosen[0];
+    emitLiveActivityEvent({
+      activityKind: 'boss',
+      title: 'Đấu Boss Đoán Chữ',
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'wave',
+      jumpSpin: true,
+      word: firstItem ? { en: firstItem.en, vi: firstItem.vi, example: firstItem.example } : null,
+      score: 0,
+      combo: 0,
+      progressLabel: `Boss ${totalHp}/${totalHp} HP · ${MAX_PLAYER_HEARTS} tim`,
+      message: firstItem
+        ? `${cfg.bossName} xuất hiện! Nghĩa là "${firstItem.vi}", đoán chữ đi cậu!`
+        : `${cfg.bossName} xuất hiện rồi! Cố lên cậu ơi!`,
+    });
   };
 
   const handleGuessLetter = (rawLetter: string) => {
@@ -221,13 +251,67 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
         if (nextBossHp <= 0) {
           if (soundEnabled) playVictoryFx();
           setGameState('VICTORY');
+          emitLiveActivityEvent({
+            activityKind: 'boss',
+            title: 'Đấu Boss Đoán Chữ',
+            phase: 'win',
+            outcome: 'great',
+            emote: 'dance',
+            jumpSpin: true,
+            word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+            score: score + earned,
+            combo: nextCombo,
+            progressLabel: `Hạ ${config.bossName} · ${score + earned}đ`,
+            moodDelta: 15,
+            satietyDelta: 6,
+            xpReward: {
+              amount: 20,
+              taskId: `game-boss-${new Date().toISOString().slice(0, 10)}`,
+            },
+            careReward: {
+              treats: 1,
+              pats: 2,
+              dances: 1,
+              caption: `Hạ gục ${config.bossName}! +1 Cho ăn, +2 Xoa đầu, +1 Nhảy!`,
+            },
+            message: `Chiến thắng! Cậu đã hạ gục ${config.bossName} với ${score + earned} điểm!`,
+          });
         } else {
           if (soundEnabled) playAttackBossFx(isCrit);
           setGameState('ROUND_RESULT');
+          emitLiveActivityEvent({
+            activityKind: 'boss',
+            title: 'Đấu Boss Đoán Chữ',
+            phase: 'round_end',
+            outcome: isCrit ? 'combo' : 'great',
+            emote: isCrit ? 'dance' : 'celebrate',
+            jumpSpin: true,
+            word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+            score: score + earned,
+            combo: nextCombo,
+            progressLabel: `Boss ${nextBossHp}/${bossMaxHp} HP`,
+            moodDelta: isCrit ? 7 : 4,
+            message: isCrit
+              ? `Đòn CHÍ MẠNG -2 HP! Giải "${currentItem.en}" quá xuất sắc!`
+              : `Chuẩn! Tung đòn -${damage} HP lên Boss với từ "${currentItem.en}"!`,
+          });
         }
       } else {
-        setScore((prev) => prev + 15);
+        const nextScore = score + 15;
+        setScore(nextScore);
         setBattleBanner(`Mở khóa chữ "${letter}"! Tiếp tục nào.`);
+        emitLiveActivityEvent({
+          activityKind: 'boss',
+          title: 'Đấu Boss Đoán Chữ',
+          phase: 'playing',
+          outcome: 'good',
+          emote: 'happy',
+          word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+          score: nextScore,
+          combo,
+          progressLabel: `Boss ${bossHp}/${bossMaxHp} HP · ${shields} khiên`,
+          message: `Đúng chữ "${letter}" cho từ "${currentItem.vi}" rồi! Tiếp nào!`,
+        });
       }
     } else {
       const nextShields = shields - 1;
@@ -250,12 +334,51 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
 
         if (nextHearts <= 0) {
           setGameState('GAME_OVER');
+          emitLiveActivityEvent({
+            activityKind: 'boss',
+            title: 'Đấu Boss Đoán Chữ',
+            phase: 'lose',
+            outcome: 'danger',
+            emote: 'sad',
+            word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+            score,
+            combo: 0,
+            progressLabel: `Hết Tim · Boss còn ${bossHp}/${bossMaxHp} HP`,
+            moodDelta: -6,
+            message: `Hết tim mất rồi! Đáp án là "${currentItem.en}" — chơi lại phục thù Boss nhé!`,
+          });
         } else {
           setGameState('ROUND_RESULT');
+          emitLiveActivityEvent({
+            activityKind: 'boss',
+            title: 'Đấu Boss Đoán Chữ',
+            phase: 'round_end',
+            outcome: 'danger',
+            emote: 'sulky',
+            word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+            score,
+            combo: 0,
+            progressLabel: `Còn ${nextHearts} Tim · Boss ${bossHp}/${bossMaxHp} HP`,
+            moodDelta: -5,
+            message: `Hết khiên mất 1 tim rồi! Từ đúng là "${currentItem.en}".`,
+          });
         }
       } else {
         if (soundEnabled) playMissLetterFx();
         setBattleBanner(`Chữ "${letter}" không có trong từ! Còn ${nextShields} khiên.`);
+        emitLiveActivityEvent({
+          activityKind: 'boss',
+          title: 'Đấu Boss Đoán Chữ',
+          phase: 'playing',
+          outcome: 'miss',
+          emote: 'shake_head',
+          word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+          score,
+          combo,
+          progressLabel: `Còn ${nextShields} khiên · Boss ${bossHp}/${bossMaxHp} HP`,
+          moodDelta: -2,
+          message: `Chữ "${letter}" chưa có! Cẩn thận còn ${nextShields} khiên nhé!`,
+        });
       }
     }
   };
@@ -278,6 +401,28 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
       if (bossHp <= 0) {
         if (soundEnabled) playVictoryFx();
         setGameState('VICTORY');
+        emitLiveActivityEvent({
+          activityKind: 'boss',
+          title: 'Đấu Boss Đoán Chữ',
+          phase: 'win',
+          outcome: 'great',
+          emote: 'dance',
+          jumpSpin: true,
+          score,
+          combo,
+          progressLabel: `Hạ ${config.bossName}`,
+          xpReward: {
+            amount: 20,
+            taskId: `game-boss-${new Date().toISOString().slice(0, 10)}`,
+          },
+          careReward: {
+            treats: 1,
+            pats: 2,
+            dances: 1,
+            caption: `Hạ gục ${config.bossName}! +1 Cho ăn, +2 Xoa đầu, +1 Nhảy!`,
+          },
+          message: `Chiến thắng! Hạ gục ${config.bossName} với ${score} điểm!`,
+        });
       } else {
         // Sudden death: keep cycling remaining pool until Boss HP hits 0 or Hearts hit 0
         const extra = shuffleList(roundItems)[0];
@@ -291,6 +436,18 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
           setRoundOutcome(null);
           setBattleBanner(`Hiệp phụ! Boss chỉ còn ${bossHp} HP!`);
           setGameState('PLAYING');
+          emitLiveActivityEvent({
+            activityKind: 'boss',
+            title: 'Đấu Boss Đoán Chữ',
+            phase: 'playing',
+            outcome: 'info',
+            emote: 'think',
+            word: { en: extra.en, vi: extra.vi, example: extra.example },
+            score,
+            combo,
+            progressLabel: `Hiệp phụ · Boss ${bossHp}/${bossMaxHp} HP`,
+            message: `Hiệp phụ kịch tính! Boss chỉ còn ${bossHp} HP — nghĩa "${extra.vi}"!`,
+          });
         } else {
           setGameState('GAME_OVER');
         }
@@ -298,7 +455,9 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
       return;
     }
 
-    setRoundIndex((prev) => prev + 1);
+    const nextIdx = roundIndex + 1;
+    const nextItem = roundItems[nextIdx];
+    setRoundIndex(nextIdx);
     setShields(config.maxShields);
     setGuessedLetters([]);
     setShowExampleHint(false);
@@ -306,6 +465,20 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
     setRoundOutcome(null);
     setBattleBanner('Lượt mới! Đoán chữ bí ẩn để tấn công Boss.');
     setGameState('PLAYING');
+    emitLiveActivityEvent({
+      activityKind: 'boss',
+      title: 'Đấu Boss Đoán Chữ',
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'think',
+      word: nextItem ? { en: nextItem.en, vi: nextItem.vi, example: nextItem.example } : null,
+      score,
+      combo,
+      progressLabel: `Lượt ${nextIdx + 1}/${roundItems.length} · Boss ${bossHp}/${bossMaxHp} HP`,
+      message: nextItem
+        ? `Lượt mới! Boss còn ${bossHp} HP · Nghĩa: "${nextItem.vi}"`
+        : 'Lượt mới! Tấn công Boss tiếp nào!',
+    });
   };
 
   useEffect(() => {

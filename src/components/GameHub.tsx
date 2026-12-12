@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Gamepad2,
@@ -10,6 +10,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
+import { emitLiveActivityEvent } from '../utils/petBridge';
 import { MemoryMatchGame } from './MemoryMatchGame';
 import { WordBlitzGame } from './WordBlitzGame';
 import { WordBossGame } from './WordBossGame';
@@ -93,6 +94,30 @@ const GAME_OPTIONS = [
 
 export function GameHub({ items, deckTitle }: GameHubProps) {
   const [selectedGame, setSelectedGame] = useState<SelectedGame>(null);
+
+  useEffect(() => {
+    if (selectedGame === null) {
+      emitLiveActivityEvent({
+        activityKind: 'game-hub',
+        title: 'Khu vực trò chơi',
+        phase: 'menu',
+        outcome: 'info',
+        emote: 'wave',
+        progressLabel: `${items.length} từ · ${deckTitle}`,
+        message: 'Chọn 1 trong 5 Mini Game để mình vào chơi cùng cậu nhé!',
+      });
+    }
+  }, [selectedGame, items.length, deckTitle]);
+
+  useEffect(() => {
+    return () => {
+      emitLiveActivityEvent({
+        activityKind: 'game-hub',
+        title: 'Khu vực trò chơi',
+        phase: 'exit',
+      });
+    };
+  }, []);
 
   if (selectedGame === null) {
     return (

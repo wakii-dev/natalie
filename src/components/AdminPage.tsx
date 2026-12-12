@@ -71,6 +71,7 @@ interface AdminPageProps {
   role: UserRole;
   authReady: boolean;
   authLoading: boolean;
+  authError?: string | null;
   onSignIn: () => void;
   onSignOut: () => void;
   onSaveAssignment: (payload: {
@@ -239,6 +240,7 @@ export function AdminPage({
   role,
   authReady,
   authLoading,
+  authError,
   onSignIn,
   onSignOut,
   onSaveAssignment,
@@ -672,6 +674,11 @@ export function AdminPage({
                 Về Cổng Học viên
               </button>
             </div>
+            {authError && (
+              <p className="mt-4 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                {authError}
+              </p>
+            )}
           </div>
         </main>
       </div>

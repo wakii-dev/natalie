@@ -153,6 +153,7 @@ export function ClassroomQuestMap({
   onOpenAppUrl,
 }: ClassroomQuestMapProps) {
   const [viewMode, setViewMode] = useState<HybridViewMode>('flow');
+  const [selectedUnitIndex, setSelectedUnitIndex] = useState<number | null>(null);
   const [speakingWordId, setSpeakingWordId] = useState<string | null>(null);
 
   const inferredClassLevel = useMemo<'A' | 'B'>(() => {
@@ -746,6 +747,22 @@ export function ClassroomQuestMap({
     showFallbackReviewPart2 ||
     unmatchedClassroomTasks.length > 0;
 
+  const defaultUnitIdx = useMemo(() => {
+    const firstIncomplete = unitTracks.findIndex(
+      (t) => t.unitDoneCount < t.unitTotalSteps
+    );
+    return firstIncomplete >= 0 ? firstIncomplete : 0;
+  }, [unitTracks]);
+
+  const activeUnitIndex =
+    unitTracks.length === 0
+      ? 0
+      : Math.min(
+          unitTracks.length - 1,
+          Math.max(0, selectedUnitIndex !== null ? selectedUnitIndex : defaultUnitIdx)
+        );
+  const activeTrack = unitTracks[activeUnitIndex] || null;
+
   return (
     <div className="bg-[#FFFDF8] border border-[#E6DEC8] rounded-3xl p-5 sm:p-6 space-y-6 shadow-xs">
       {/* Top Class Header */}
@@ -883,10 +900,53 @@ export function ClassroomQuestMap({
             </div>
           </div>
 
-          {/* Unit-by-Unit Tracks: Offline Class -> Online Vocab Practice -> Online Worksheet/Test */}
-          {unitTracks.length > 0 && (
-            <div className="space-y-5">
-              {unitTracks.map((track, unitIdx) => {
+          {/* Unit-by-Unit Selector + Active Unit Board */}
+          {unitTracks.length > 0 && activeTrack && (
+            <div className="space-y-4">
+              {unitTracks.length > 1 && (
+                <div
+                  role="tablist"
+                  aria-label="Chọn chủ đề bài học"
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  {unitTracks.map((t, idx) => {
+                    const isSelected = idx === activeUnitIndex;
+                    const isComplete =
+                      t.unitTotalSteps > 0 && t.unitDoneCount >= t.unitTotalSteps;
+                    return (
+                      <button
+                        key={t.lesson.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        onClick={() => setSelectedUnitIndex(idx)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
+                          isSelected
+                            ? 'bg-[#1769AA] border-[#1769AA] text-white'
+                            : isComplete
+                            ? 'bg-[#E7F7EF] border-[#158D64]/30 text-[#0F694A] hover:border-[#158D64]'
+                            : 'bg-[#FBF8F1] border-[#E6DEC8] text-[#182945] hover:border-[#1769AA]/45'
+                        }`}
+                      >
+                        {isComplete && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                        <span>
+                          {t.lesson.unitLabel || `Chủ đề ${idx + 1}`}
+                        </span>
+                        <span
+                          className={`tabular-nums text-[11px] ${
+                            isSelected ? 'text-white/85' : 'text-[#64748B]'
+                          }`}
+                        >
+                          {t.unitDoneCount}/{t.unitTotalSteps}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {(() => {
+                const track = activeTrack;
                 const { lesson } = track;
                 const unitPercent =
                   track.unitTotalSteps > 0
@@ -903,8 +963,8 @@ export function ClassroomQuestMap({
                     <div className="px-4 sm:px-5 py-3.5 bg-[#F6EFE0]/85 border-b border-[#E6DEC8] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-[11px] font-bold text-[#1769AA]">
-                          Chủ đề {unitIdx + 1} · {lesson.unitLabel || 'Buổi học trên lớp'}
-                          {lesson.status === 'draft' ? ' · Bản nháp' : ''}
+                          Chủ đề {activeUnitIndex + 1} · {lesson.unitLabel || 'Buổi học trên lớp'}
+                          {lesson.status === 'draft' ? ' · Nháp' : ''}
                         </p>
                         <h4 className="mt-0.5 font-display text-base sm:text-lg font-bold text-[#182945] leading-snug">
                           {lesson.title}
@@ -916,7 +976,7 @@ export function ClassroomQuestMap({
                           <p className="text-xs font-bold text-[#182945]">
                             {track.unitDoneCount}/{track.unitTotalSteps} bước
                           </p>
-                          <p className="text-[11px] text-[#64748B]">Tiến độ {unitPercent}%</p>
+                          <p className="text-[11px] text-[#64748B]">{unitPercent}%</p>
                         </div>
                         <div className="w-20 h-2 bg-[#E6DEC8] rounded-full overflow-hidden">
                           <div
@@ -937,57 +997,47 @@ export function ClassroomQuestMap({
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1769AA]">
                               <BookOpen className="w-4 h-4 shrink-0" />
-                              <span>1. Bài trên lớp (Offline)</span>
+                              <span>1. Bài trên lớp</span>
                             </span>
                             {track.lessonDone ? (
                               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#158D64]">
                                 <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>Đã ôn (+20 XP)</span>
+                                <span>Đã xem</span>
                               </span>
                             ) : (
                               <span className="text-[11px] font-semibold text-[#64748B]">
-                                Chưa đọc
+                                {lesson.vocabItems.length} từ
                               </span>
                             )}
                           </div>
 
-                          <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
-                            {lesson.summary ||
-                              'Đọc lại tóm tắt kiến thức ngữ pháp và nghe phát âm từ mới cô đã dạy trên lớp.'}
-                          </p>
-
                           {lesson.vocabItems.length > 0 && (
-                            <div className="pt-1 space-y-1.5">
-                              <p className="text-[11px] font-semibold text-[#64748B]">
-                                Nghe nhanh từ vựng ({lesson.vocabItems.length} từ):
-                              </p>
-                              <div className="grid grid-cols-2 gap-1.5">
-                                {lesson.vocabItems.slice(0, 4).map((word) => {
-                                  const isSpeaking = speakingWordId === word.id;
-                                  return (
-                                    <button
-                                      key={word.id}
-                                      type="button"
-                                      onClick={() => handleSpeakPreviewWord(word.id, word.en)}
-                                      className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-left transition-colors ${
-                                        isSpeaking
-                                          ? 'bg-[#E8F3FC] text-[#1769AA]'
-                                          : 'bg-[#F6EFE0]/80 hover:bg-[#EDE4D2] text-[#182945]'
-                                      }`}
-                                    >
-                                      <span className="min-w-0">
-                                        <span className="block text-xs font-bold truncate">
-                                          {word.en}
-                                        </span>
-                                        <span className="block text-[10px] text-[#64748B] truncate">
-                                          {word.vi}
-                                        </span>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              {lesson.vocabItems.slice(0, 4).map((word) => {
+                                const isSpeaking = speakingWordId === word.id;
+                                return (
+                                  <button
+                                    key={word.id}
+                                    type="button"
+                                    onClick={() => handleSpeakPreviewWord(word.id, word.en)}
+                                    className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-left transition-colors ${
+                                      isSpeaking
+                                        ? 'bg-[#E8F3FC] text-[#1769AA]'
+                                        : 'bg-[#F6EFE0]/80 hover:bg-[#EDE4D2] text-[#182945]'
+                                    }`}
+                                  >
+                                    <span className="min-w-0">
+                                      <span className="block text-xs font-bold truncate">
+                                        {word.en}
                                       </span>
-                                      <Volume2 className="w-3.5 h-3.5 shrink-0 text-[#1769AA]" />
-                                    </button>
-                                  );
-                                })}
-                              </div>
+                                      <span className="block text-[10px] text-[#64748B] truncate">
+                                        {word.vi}
+                                      </span>
+                                    </span>
+                                    <Volume2 className="w-3.5 h-3.5 shrink-0 text-[#1769AA]" />
+                                  </button>
+                                );
+                              })}
                             </div>
                           )}
                         </div>
@@ -1002,7 +1052,7 @@ export function ClassroomQuestMap({
                           }`}
                         >
                           <span>
-                            {track.lessonDone ? 'Đọc lại bài học' : 'Mở bài học (+20 XP)'}
+                            {track.lessonDone ? 'Xem lại bài học' : 'Mở bài học (+20 XP)'}
                           </span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
@@ -1014,7 +1064,7 @@ export function ClassroomQuestMap({
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#158D64]">
                               <Keyboard className="w-4 h-4 shrink-0" />
-                              <span>2. Ôn luyện ở nhà (Online)</span>
+                              <span>2. Tự luyện ở nhà</span>
                             </span>
                             {track.vocabTotal > 0 && (
                               <span className="text-[11px] font-bold text-[#158D64] tabular-nums">
@@ -1044,14 +1094,9 @@ export function ClassroomQuestMap({
                                     <p className="text-xs sm:text-sm font-bold text-[#182945] leading-snug">
                                       {asg.title}
                                     </p>
-                                    {asg.subtitle && (
-                                      <p className="text-xs text-[#475569] leading-relaxed">
-                                        {asg.subtitle}
-                                      </p>
-                                    )}
                                     <p className="text-xs text-[#64748B] tabular-nums">
-                                      {MODE_LABELS[asg.recommendedMode]} · Thuộc {mastered}/{total} ·
-                                      Cao nhất {best}
+                                      {MODE_LABELS[asg.recommendedMode]} · {mastered}/{total} · Cao
+                                      nhất {best}
                                     </p>
                                     <div className="h-1.5 w-full bg-[#EFE8D8] rounded-full overflow-hidden">
                                       <div
@@ -1069,7 +1114,7 @@ export function ClassroomQuestMap({
                                       }`}
                                     >
                                       <span>
-                                        {done ? 'Ôn lại bài từ vựng' : 'Luyện từ ngay (+30 XP)'}
+                                        {done ? 'Ôn lại từ vựng' : 'Luyện từ ngay (+30 XP)'}
                                       </span>
                                       <ArrowRight className="w-3.5 h-3.5" />
                                     </button>
@@ -1078,10 +1123,9 @@ export function ClassroomQuestMap({
                               })}
                             </div>
                           ) : lesson.vocabItems.length > 0 && onPracticeLessonVocab ? (
-                            <div className="space-y-3">
-                              <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
-                                Luyện thuộc mặt chữ và nghe chính tả {lesson.vocabItems.length} từ
-                                vựng của bài học này trước khi làm bài kiểm tra.
+                            <div className="space-y-2">
+                              <p className="text-xs text-[#64748B] tabular-nums">
+                                {track.vocabMastered}/{lesson.vocabItems.length} từ đã thuộc
                               </p>
                               <div className="h-1.5 w-full bg-[#EFE8D8] rounded-full overflow-hidden">
                                 <div
@@ -1097,9 +1141,7 @@ export function ClassroomQuestMap({
                               </div>
                             </div>
                           ) : (
-                            <p className="text-xs text-[#64748B] leading-relaxed">
-                              Mở bài giảng để xem chi tiết nội dung ghi chú buổi học trên lớp.
-                            </p>
+                            <p className="text-xs text-[#64748B]">Chưa có bài luyện từ.</p>
                           )}
                         </div>
 
@@ -1165,9 +1207,8 @@ export function ClassroomQuestMap({
                           </div>
 
                           {track.unitWorksheets.length === 0 && track.testAssignments.length === 0 ? (
-                            <p className="text-xs text-[#64748B] leading-relaxed">
-                              Chưa có Worksheet riêng gắn vào bài này. Xem mục Kiểm tra tổng hợp bên
-                              dưới nếu cô đã giao bài.
+                            <p className="text-xs text-[#64748B]">
+                              Chưa có bài kiểm tra riêng.
                             </p>
                           ) : (
                             <div className="space-y-3.5">
@@ -1183,23 +1224,16 @@ export function ClassroomQuestMap({
                                       {ws.title}
                                     </p>
                                     <p className="text-xs text-[#64748B] tabular-nums">
-                                      {ws.questions.length} câu · {ws.totalPoints} điểm
+                                      {ws.questions.length} câu · {ws.totalPoints}đ
                                       {ws.dueDate ? ` · Hạn ${ws.dueDate}` : ''}
                                     </p>
 
                                     {sub && (
-                                      <div className="rounded-xl bg-[#E7F7EF] px-3 py-2 space-y-0.5">
-                                        <p className="text-xs font-bold text-[#0F694A] tabular-nums">
-                                          {sub.status === 'reviewed'
-                                            ? `Cô đã chấm: ${sub.score}/${sub.maxScore} điểm`
-                                            : `Đã nộp: ${sub.score}/${sub.maxScore} điểm`}
-                                        </p>
-                                        {sub.teacherFeedback && (
-                                          <p className="text-[11px] text-[#182945] leading-snug">
-                                            Nhận xét: {sub.teacherFeedback}
-                                          </p>
-                                        )}
-                                      </div>
+                                      <p className="text-xs font-bold text-[#0F694A] tabular-nums">
+                                        {sub.status === 'reviewed'
+                                          ? `Cô chấm: ${sub.score}/${sub.maxScore}đ`
+                                          : `Đã nộp: ${sub.score}/${sub.maxScore}đ`}
+                                      </p>
                                     )}
 
                                     <button
@@ -1246,7 +1280,7 @@ export function ClassroomQuestMap({
                                       }`}
                                     >
                                       <span>
-                                        {done ? 'Làm lại bài kiểm tra' : 'Vào kiểm tra (+30 XP)'}
+                                        {done ? 'Làm lại' : 'Vào kiểm tra (+30 XP)'}
                                       </span>
                                       <ArrowRight className="w-3.5 h-3.5" />
                                     </button>
@@ -1260,22 +1294,16 @@ export function ClassroomQuestMap({
                     </div>
                   </section>
                 );
-              })}
+              })()}
             </div>
           )}
 
           {/* Class-wide Comprehensive Tests & Standalone Practice */}
           {hasClassWideTests && (
             <section className="space-y-3 pt-2 border-t border-[#EAE2CF]">
-              <div>
-                <p className="text-xs font-bold text-[#6D28D9]">
-                  Chặng Tổng ôn &amp; Kiểm tra toàn lớp
-                </p>
-                <p className="text-xs text-[#64748B] mt-0.5">
-                  Các bài kiểm tra tổng hợp từ nhiều buổi học trong lớp (Part 1 chính tả, Part 2 vận
-                  dụng và bài tập mở rộng).
-                </p>
-              </div>
+              <p className="text-xs font-bold text-[#6D28D9]">
+                Kiểm tra &amp; Ôn tập toàn lớp
+              </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {standalonePracticeAssignments.map((asg) => {
@@ -1294,12 +1322,11 @@ export function ClassroomQuestMap({
                     >
                       <div className="space-y-1.5">
                         <p className="text-[11px] font-bold text-[#158D64]">
-                          Ôn luyện Online · {MODE_LABELS[asg.recommendedMode]} · {total} từ
+                          {MODE_LABELS[asg.recommendedMode]} · {total} từ
                         </p>
                         <h5 className="font-display text-sm sm:text-base font-bold text-[#182945] leading-snug">
                           {asg.title}
                         </h5>
-                        <p className="text-xs text-[#475569] line-clamp-2">{asg.subtitle}</p>
                         <div className="pt-1">
                           <div className="h-1.5 w-full bg-[#EFE8D8] rounded-full overflow-hidden">
                             <div
@@ -1318,7 +1345,7 @@ export function ClassroomQuestMap({
                             : 'bg-[#158D64] hover:bg-[#0F7652] text-white'
                         }`}
                       >
-                        {done ? 'Ôn lại bài tập' : 'Luyện từ ngay (+30 XP)'}
+                        {done ? 'Ôn lại' : 'Luyện từ (+30 XP)'}
                       </button>
                     </article>
                   );
@@ -1336,14 +1363,11 @@ export function ClassroomQuestMap({
                     >
                       <div className="space-y-1.5">
                         <p className="text-[11px] font-bold text-[#6D28D9] tabular-nums">
-                          Kiểm tra Online · {total} từ · Cao nhất {best}
+                          Kiểm tra · {total} từ · Cao nhất {best}
                         </p>
                         <h5 className="font-display text-sm sm:text-base font-bold text-[#182945] leading-snug">
                           {asg.title}
                         </h5>
-                        <p className="text-xs text-[#475569] line-clamp-2">
-                          {asg.subtitle || 'Nghe và gõ chính tả theo gợi ý 2 chữ cái đầu.'}
-                        </p>
                       </div>
                       <button
                         type="button"
@@ -1354,7 +1378,7 @@ export function ClassroomQuestMap({
                             : 'bg-[#6D28D9] hover:bg-[#5B21B6] text-white'
                         }`}
                       >
-                        {done ? 'Làm lại bài kiểm tra' : 'Vào kiểm tra ngay (+30 XP)'}
+                        {done ? 'Làm lại' : 'Kiểm tra (+30 XP)'}
                       </button>
                     </article>
                   );
@@ -1370,17 +1394,14 @@ export function ClassroomQuestMap({
                     >
                       <div className="space-y-1.5">
                         <p className="text-[11px] font-bold text-[#B45309] tabular-nums">
-                          Kiểm tra Online · {ws.questions.length} câu · {ws.totalPoints} điểm
+                          {ws.questions.length} câu · {ws.totalPoints} điểm
                         </p>
                         <h5 className="font-display text-sm sm:text-base font-bold text-[#182945] leading-snug">
                           {ws.title}
                         </h5>
-                        <p className="text-xs text-[#475569] line-clamp-2">
-                          {ws.instructions || 'Hoàn thành các câu hỏi rồi bấm Nộp bài để nhận điểm.'}
-                        </p>
                         {sub && (
                           <p className="text-xs font-bold text-[#0F694A] tabular-nums">
-                            Đã nộp: {sub.score}/{sub.maxScore} điểm
+                            Đã nộp: {sub.score}/{sub.maxScore}đ
                           </p>
                         )}
                       </div>
@@ -1393,7 +1414,7 @@ export function ClassroomQuestMap({
                             : 'bg-[#D97706] hover:bg-[#B45309] text-white'
                         }`}
                       >
-                        {done ? 'Xem điểm / Làm lại' : 'Làm bài kiểm tra (+35 XP)'}
+                        {done ? 'Xem điểm' : 'Làm bài (+35 XP)'}
                       </button>
                     </article>
                   );
@@ -1403,15 +1424,11 @@ export function ClassroomQuestMap({
                   <article className="rounded-2xl border border-[#E6DEC8] bg-[#FBF8F1] p-4 flex flex-col justify-between gap-3">
                     <div className="space-y-1.5">
                       <p className="text-[11px] font-bold text-[#6D28D9]">
-                        Kiểm tra Online · Phiếu Lớp {inferredClassLevel}
+                        Phiếu Lớp {inferredClassLevel} · Chính tả
                       </p>
                       <h5 className="font-display text-sm sm:text-base font-bold text-[#182945] leading-snug">
                         Part 1 · Chính tả 2 chữ đầu
                       </h5>
-                      <p className="text-xs text-[#475569] line-clamp-2">
-                        Nghe phát âm và điền từ vựng theo gợi ý 2 chữ cái đầu chuẩn cấu trúc kiểm
-                        tra trên lớp.
-                      </p>
                     </div>
                     <button
                       type="button"
@@ -1427,15 +1444,11 @@ export function ClassroomQuestMap({
                   <article className="rounded-2xl border border-[#E6DEC8] bg-[#FBF8F1] p-4 flex flex-col justify-between gap-3">
                     <div className="space-y-1.5">
                       <p className="text-[11px] font-bold text-[#0F766E]">
-                        Kiểm tra Online · Có bản in A4
+                        Phiếu Lớp {inferredClassLevel} · Bản in A4
                       </p>
                       <h5 className="font-display text-sm sm:text-base font-bold text-[#182945] leading-snug">
-                        Part 2 · Vận dụng tổng hợp (A–E)
+                        Part 2 · Vận dụng (A–E)
                       </h5>
-                      <p className="text-xs text-[#475569] line-clamp-2">
-                        Ôn động từ V2, cặp từ đồng/trái nghĩa, điền đoạn văn, trắc nghiệm &amp; dịch
-                        câu.
-                      </p>
                     </div>
                     <button
                       type="button"
@@ -1518,12 +1531,11 @@ export function ClassroomQuestMap({
                 <h4 className="font-display text-sm sm:text-base font-bold text-[#182945]">
                   {item.title}
                 </h4>
-                <p className="text-xs text-[#475569]">{item.subtitle}</p>
                 {item.submission && (
                   <p className="text-xs font-bold text-[#0F694A] tabular-nums">
                     Điểm: {item.submission.score}/{item.submission.maxScore}
                     {item.submission.teacherFeedback
-                      ? ` · Nhận xét: ${item.submission.teacherFeedback}`
+                      ? ` · ${item.submission.teacherFeedback}`
                       : ''}
                   </p>
                 )}

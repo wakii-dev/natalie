@@ -15,6 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
+import { emitLiveActivityEvent } from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
 import {
   playBossHitPlayerFx,
@@ -171,6 +172,55 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
     return () => stopLoops();
   }, [stopLoops]);
 
+  useEffect(() => {
+    if (gameState !== 'TITLE_MENU') return;
+    emitLiveActivityEvent({
+      activityKind: 'rain',
+      title: 'Mưa Từ Vựng',
+      phase: 'menu',
+      outcome: 'info',
+      emote: 'wave',
+      progressLabel: deckTitle,
+      message: 'Chọn tốc độ rơi rồi cùng mình bảo vệ căn cứ nhé!',
+    });
+  }, [gameState, deckTitle]);
+
+  useEffect(() => {
+    if (gameState !== 'VICTORY' && gameState !== 'GAME_OVER') return;
+    const isWin = gameState === 'VICTORY';
+    const cleared = isWin ? waveList.length : waveIndex;
+    emitLiveActivityEvent({
+      activityKind: 'rain',
+      title: 'Mưa Từ Vựng',
+      phase: isWin ? 'win' : 'lose',
+      outcome: isWin ? 'great' : 'danger',
+      emote: isWin ? 'dance' : 'sad',
+      jumpSpin: isWin,
+      score,
+      combo: maxStreak,
+      progressLabel: `${cleared}/${waveList.length} đợt · ${score}đ`,
+      moodDelta: isWin ? 14 : -5,
+      satietyDelta: isWin ? 6 : 0,
+      xpReward: isWin
+        ? {
+            amount: 20,
+            taskId: `game-rain-${new Date().toISOString().slice(0, 10)}`,
+          }
+        : undefined,
+      careReward: isWin
+        ? {
+            treats: 1,
+            pats: 2,
+            dances: 1,
+            caption: 'Bảo vệ căn cứ thành công! +1 Cho ăn, +2 Xoa đầu, +1 Nhảy!',
+          }
+        : undefined,
+      message: isWin
+        ? `Xuất sắc! Chặn sạch ${waveList.length} đợt mưa từ với ${score} điểm!`
+        : `Lá chắn vỡ rồi! Cậu vượt qua ${cleared}/${waveList.length} đợt, chơi lại nha!`,
+    });
+  }, [gameState, waveList.length, waveIndex, score, maxStreak]);
+
   const setupWave = useCallback(
     (list: VocabItem[], idx: number) => {
       const target = list[idx];
@@ -186,6 +236,19 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
       frozenUntilRef.current = 0;
       setIsFrozen(false);
       setStatusBanner(`Đợt ${idx + 1}/${list.length}: Chặn viên từ tiếng Anh đúng trước khi chạm lá chắn!`);
+      if (idx > 0) {
+        emitLiveActivityEvent({
+          activityKind: 'rain',
+          title: 'Mưa Từ Vựng',
+          phase: 'playing',
+          outcome: 'info',
+          emote: 'think',
+          silentSpeech: true,
+          word: { en: target.en, vi: target.vi, example: target.example },
+          progressLabel: `Đợt ${idx + 1}/${list.length}`,
+          message: `Đợt ${idx + 1}: Chặn từ "${target.vi}"!`,
+        });
+      }
     },
     [uniquePool]
   );
@@ -209,6 +272,22 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
     setMissedItems([]);
     setGameState('PLAYING');
     setupWave(chosen, 0);
+    const first = chosen[0];
+    emitLiveActivityEvent({
+      activityKind: 'rain',
+      title: 'Mưa Từ Vựng',
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'wave',
+      jumpSpin: true,
+      word: first ? { en: first.en, vi: first.vi, example: first.example } : null,
+      score: 0,
+      combo: 0,
+      progressLabel: `Đợt 1/${chosen.length} · ${MAX_HEARTS} tim`,
+      message: first
+        ? `Phòng thủ bắt đầu! Chặn ngay từ "${first.vi}" đang rơi xuống kìa!`
+        : 'Phòng thủ căn cứ bắt đầu nào!',
+    });
   };
 
   const advanceAfterWave = useCallback(
@@ -269,6 +348,23 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
           if (soundEnabledRef.current) {
             playBossHitPlayerFx();
           }
+          emitLiveActivityEvent({
+            activityKind: 'rain',
+            title: 'Mưa Từ Vựng',
+            phase: 'playing',
+            outcome: 'danger',
+            emote: 'sulky',
+            word: {
+              en: currentWave.target.en,
+              vi: currentWave.target.vi,
+              example: currentWave.target.example,
+            },
+            score,
+            combo: 0,
+            progressLabel: `Chạm lá chắn · Còn ${nextHearts} tim`,
+            moodDelta: -5,
+            message: `Ôi! Từ "${currentWave.target.en}" chạm lá chắn mất 1 tim rồi!`,
+          });
 
           transitionTimerRef.current = window.setTimeout(() => {
             advanceAfterWave(nextHearts, waveIndex, waveList);
@@ -310,10 +406,11 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
       const heightBonus = Math.max(10, Math.round((100 - fallProgressRef.current) * 1.1));
       const gained = 100 + (nextStreak - 1) * 20 + heightBonus;
 
+      const nextScore = score + gained;
       setCaughtId(capsule.id);
       setStreak(nextStreak);
       setMaxStreak((prev) => Math.max(prev, nextStreak));
-      setScore((prev) => prev + gained);
+      setScore(nextScore);
       if (nextStreak > 0 && nextStreak % 4 === 0) {
         setFreezeCharges((prev) => prev + 1);
       }
@@ -323,6 +420,27 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
         playLaserCatchFx();
         speakEnglish(currentWave.target.en);
       }
+      emitLiveActivityEvent({
+        activityKind: 'rain',
+        title: 'Mưa Từ Vựng',
+        phase: 'playing',
+        outcome: nextStreak >= 3 ? 'combo' : 'great',
+        emote: nextStreak >= 4 ? 'dance' : 'celebrate',
+        jumpSpin: true,
+        word: {
+          en: currentWave.target.en,
+          vi: currentWave.target.vi,
+          example: currentWave.target.example,
+        },
+        score: nextScore,
+        combo: nextStreak,
+        progressLabel: `Đợt ${waveIndex + 1}/${waveList.length} · ${nextScore}đ`,
+        moodDelta: nextStreak >= 4 ? 6 : 3,
+        message:
+          nextStreak >= 3
+            ? `Bắn trúng "${currentWave.target.en}"! Chuỗi x${nextStreak} quá đỉnh!`
+            : `Chặn chuẩn "${currentWave.target.en}"! (+${gained}đ)`,
+      });
 
       if (transitionTimerRef.current !== null) {
         window.clearTimeout(transitionTimerRef.current);
@@ -344,6 +462,23 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
       );
       setStatusBanner(`Chạm nhầm "${capsule.label}"! Còn ${nextHearts} Tim.`);
       if (soundEnabled) playMissLetterFx();
+      emitLiveActivityEvent({
+        activityKind: 'rain',
+        title: 'Mưa Từ Vựng',
+        phase: 'playing',
+        outcome: 'miss',
+        emote: 'shake_head',
+        word: {
+          en: currentWave.target.en,
+          vi: currentWave.target.vi,
+          example: currentWave.target.example,
+        },
+        score,
+        combo: 0,
+        progressLabel: `Còn ${nextHearts} tim · ${score}đ`,
+        moodDelta: -3,
+        message: `Chạm nhầm "${capsule.label}" rồi! Cẩn thận còn ${nextHearts} tim nhé!`,
+      });
 
       if (nextHearts <= 0) {
         stopLoops();
@@ -361,6 +496,25 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
     setFreezeCharges((prev) => prev - 1);
     setStatusBanner('Đã kích hoạt Đóng Băng 4 giây! Chọn đáp án chính xác nào.');
     if (soundEnabled) playFreezeFx();
+    emitLiveActivityEvent({
+      activityKind: 'rain',
+      title: 'Mưa Từ Vựng',
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'happy',
+      jumpSpin: true,
+      word: currentWave
+        ? {
+            en: currentWave.target.en,
+            vi: currentWave.target.vi,
+            example: currentWave.target.example,
+          }
+        : null,
+      score,
+      combo: streak,
+      progressLabel: `ĐÓNG BĂNG 4s · Đợt ${waveIndex + 1}/${waveList.length}`,
+      message: 'Đóng băng mưa từ 4 giây! Chớp cơ hội chọn từ đúng ngay nào!',
+    });
   };
 
   useEffect(() => {
@@ -601,9 +755,30 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
 
           <button
             type="button"
-            onClick={() =>
-              setGameState((prev) => (prev === 'PAUSED' ? 'PLAYING' : 'PAUSED'))
-            }
+            onClick={() => {
+              const nextState = gameState === 'PAUSED' ? 'PLAYING' : 'PAUSED';
+              setGameState(nextState);
+              emitLiveActivityEvent({
+                activityKind: 'rain',
+                title: 'Mưa Từ Vựng',
+                phase: nextState === 'PAUSED' ? 'paused' : 'playing',
+                outcome: 'info',
+                emote: nextState === 'PAUSED' ? 'idle' : 'nod',
+                word: currentWave
+                  ? {
+                      en: currentWave.target.en,
+                      vi: currentWave.target.vi,
+                      example: currentWave.target.example,
+                    }
+                  : null,
+                score,
+                combo: streak,
+                message:
+                  nextState === 'PAUSED'
+                    ? 'Đã tạm dừng! Nghỉ tay chút rồi phòng thủ tiếp nhé.'
+                    : 'Tiếp tục chặn mưa từ nào!',
+              });
+            }}
             title={gameState === 'PAUSED' ? 'Tiếp tục' : 'Tạm dừng'}
             className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-100 transition-colors"
           >

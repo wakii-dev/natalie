@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, RotateCw, Volume2, X } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
 import { speakEnglish } from '../utils/speech';
+import { emitLiveActivityEvent } from '../utils/petBridge';
 import { Direction } from './TypingQuiz';
 import { ExampleSentence } from './ExampleSentence';
 
@@ -31,10 +32,32 @@ export function FlashcardDeck({
 
   useEffect(() => {
     setFlipped(false);
+    if (currentItem) {
+      emitLiveActivityEvent({
+        activityKind: 'flashcards',
+        title: 'Thẻ ghi nhớ',
+        phase: 'playing',
+        outcome: 'info',
+        emote: 'idle',
+        silentSpeech: true,
+        word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+        progressLabel: `Thẻ ${safeIndex + 1}/${items.length}`,
+      });
+    }
     if (currentItem && autoSpeak && direction === 'en-to-vi') {
       speakEnglish(currentItem.en);
     }
-  }, [safeIndex, currentItem?.id, autoSpeak, direction]);
+  }, [safeIndex, items.length, currentItem, autoSpeak, direction]);
+
+  useEffect(() => {
+    return () => {
+      emitLiveActivityEvent({
+        activityKind: 'flashcards',
+        title: 'Thẻ ghi nhớ',
+        phase: 'exit',
+      });
+    };
+  }, []);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -75,6 +98,16 @@ export function FlashcardDeck({
   const toggleFlip = () => {
     const next = !flipped;
     setFlipped(next);
+    emitLiveActivityEvent({
+      activityKind: 'flashcards',
+      title: 'Thẻ ghi nhớ',
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'nod',
+      silentSpeech: true,
+      word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+      progressLabel: `Thẻ ${safeIndex + 1}/${items.length} · ${next ? 'Đã lật' : 'Mặt trước'}`,
+    });
     if (next && autoSpeak) {
       speakEnglish(currentItem.en);
     }
@@ -180,6 +213,16 @@ export function FlashcardDeck({
         <button
           type="button"
           onClick={() => {
+            emitLiveActivityEvent({
+              activityKind: 'flashcards',
+              title: 'Thẻ ghi nhớ',
+              phase: 'playing',
+              outcome: 'miss',
+              emote: 'think',
+              word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+              progressLabel: `Thẻ ${safeIndex + 1}/${items.length}`,
+              message: `Đánh dấu ôn lại "${currentItem.en}" — nhớ nghĩa "${currentItem.vi}" nha!`,
+            });
             onMarkMastery(currentItem.id, false);
             onIndexChange((safeIndex + 1) % items.length);
           }}
@@ -192,6 +235,19 @@ export function FlashcardDeck({
         <button
           type="button"
           onClick={() => {
+            emitLiveActivityEvent({
+              activityKind: 'flashcards',
+              title: 'Thẻ ghi nhớ',
+              phase: 'playing',
+              outcome: 'good',
+              emote: 'celebrate',
+              jumpSpin: true,
+              moodDelta: 6,
+              satietyDelta: 2,
+              word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+              progressLabel: `Thẻ ${safeIndex + 1}/${items.length}`,
+              message: `Tuyệt! Đã thuộc "${currentItem.en}" (${currentItem.vi}) rồi!`,
+            });
             onMarkMastery(currentItem.id, true);
             onIndexChange((safeIndex + 1) % items.length);
           }}

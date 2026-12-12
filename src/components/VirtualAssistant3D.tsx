@@ -1,19 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
-  ArrowRight,
   Cookie,
   Footprints,
   Gamepad2,
   Heart,
   HelpCircle,
   Keyboard,
-  MessageCircle,
-  Mic,
-  MicOff,
   Minimize2,
   Music,
-  Send,
   Smile,
   Sparkles,
   Volume2,
@@ -30,7 +25,6 @@ import { Companion3DCanvas } from './Companion3DCanvas';
 import {
   ASSISTANT_OPEN_EVENT,
   AssistantNavTarget,
-  AssistantOpenDetail,
   HERO_SLOT_ID,
   HOME_TAB_CHANGE_EVENT,
   HomeWorkspaceTab,
@@ -60,16 +54,6 @@ export interface AssistantPulseEvent {
   emote: Assistant3DEmote;
   message?: string;
   moodDelta?: number;
-}
-
-interface ChatMessageEntry {
-  id: string;
-  sender: 'user' | 'assistant';
-  text: string;
-  englishPhrase?: string;
-  emotionLabel?: string;
-  navTarget?: AssistantNavTarget;
-  navLabel?: string;
 }
 
 type ProactiveAction = AssistantNavTarget | 'feed' | 'soothe' | 'speak-word' | 'hint-word';
@@ -191,47 +175,6 @@ function describeMoodState(
   };
 }
 
-function getEmoteBadgeLabel(emote: Assistant3DEmote): string {
-  switch (emote) {
-    case 'sulky':
-      return 'Đang dỗi';
-    case 'celebrate':
-      return 'Ăn mừng';
-    case 'dance':
-      return 'Đang nhảy';
-    case 'sing':
-      return 'Đang hát';
-    case 'spin_flip':
-      return 'Nhào lộn';
-    case 'cheer':
-      return 'Cổ vũ';
-    case 'nap':
-      return 'Đang ngủ gật';
-    case 'happy':
-      return 'Vui vẻ';
-    case 'eat':
-      return 'Đang ăn';
-    case 'cuddle':
-      return 'Được cưng';
-    case 'wave':
-      return 'Vẫy tay';
-    case 'think':
-      return 'Suy nghĩ';
-    case 'talk':
-      return 'Đang nói';
-    case 'nod':
-      return 'Gật đầu';
-    case 'shake_head':
-      return 'Lắc đầu';
-    case 'walk':
-      return 'Đang đi dạo';
-    case 'sad':
-      return 'Hơi buồn';
-    default:
-      return 'Sẵn sàng';
-  }
-}
-
 interface MiniQuizQuestion {
   target: VocabItem;
   options: VocabItem[];
@@ -273,7 +216,6 @@ export function VirtualAssistant3D({
   const initialPrefs = useMemo(() => loadPrefs(), []);
   const [minimized, setMinimized] = useState(initialPrefs.minimized);
   const [expanded, setExpanded] = useState(false);
-  const [activeTab, setActiveTab] = useState<'chat' | 'play'>('chat');
   const [roamEnabled, setRoamEnabled] = useState(initialPrefs.roamEnabled);
   const [muted, setMuted] = useState(initialPrefs.muted);
   const [voiceReply, setVoiceReply] = useState(initialPrefs.voiceReply);
@@ -301,12 +243,6 @@ export function VirtualAssistant3D({
   const [liveActivity, setLiveActivity] = useState<LiveActivityEvent | null>(() =>
     getLatestLiveActivity()
   );
-
-  const [chatHistory, setChatHistory] = useState<ChatMessageEntry[]>([]);
-  const [draftMessage, setDraftMessage] = useState('');
-  const [chatBusy, setChatBusy] = useState(false);
-  const [chatError, setChatError] = useState<string | null>(null);
-  const [listeningMic, setListeningMic] = useState(false);
 
   const [miniQuestion, setMiniQuestion] = useState<MiniQuizQuestion | null>(null);
   const [miniFeedback, setMiniFeedback] = useState<{
@@ -372,9 +308,14 @@ export function VirtualAssistant3D({
   const emoteTimerRef = useRef<number | null>(null);
   const bannerTimerRef = useRef<number | null>(null);
   const wrongStreakRef = useRef<number>(0);
-  const chatScrollRef = useRef<HTMLDivElement | null>(null);
-  const recognitionRef = useRef<unknown>(null);
+  const miniNextTimerRef = useRef<number | null>(null);
   const awardedLiveTaskIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    return () => {
+      if (miniNextTimerRef.current) window.clearTimeout(miniNextTimerRef.current);
+    };
+  }, []);
   const lastLiveEventSigRef = useRef<string>('');
   const livePrevKindPhaseRef = useRef<string>('');
   const liveStatusRef = useRef({
@@ -643,16 +584,10 @@ export function VirtualAssistant3D({
         setEmote('dance');
       }
     };
-    const onOpenPanel = (ev: Event) => {
-      const detail = (ev as CustomEvent<AssistantOpenDetail>).detail;
+    const onOpenPanel = () => {
       setMinimized(false);
       setExpanded(true);
       setProactivePrompt(null);
-      if (detail?.tab === 'play') {
-        setActiveTab('play');
-      } else {
-        setActiveTab('chat');
-      }
     };
     window.addEventListener(PET_CARE_SYNC_EVENT, onCareSync);
     window.addEventListener(ASSISTANT_OPEN_EVENT, onOpenPanel);
@@ -661,56 +596,6 @@ export function VirtualAssistant3D({
       window.removeEventListener(ASSISTANT_OPEN_EVENT, onOpenPanel);
     };
   }, []);
-
-  useEffect(() => {
-    if (chatScrollRef.current) {
-      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
-    }
-  }, [chatHistory, expanded, activeTab]);
-
-  useEffect(() => {
-    const name = companion.companionName || 'Bubo';
-    const welcomeText = isDozing
-      ? `${name} mệt lả dưới 20% nên đang ngủ gật nè... Cho mình ăn bánh sao hoặc xoa đầu để đánh thức nha!`
-      : isSulky
-      ? `Hứ! Cậu bỏ quên ${name} nãy giờ rồi đấy... Cho mình ăn bánh sao hoặc dỗ dành đi thì mình mới hết giận nha!`
-      : role === 'teacher'
-      ? `Chào Cô Ms.Như! Em là thú cưng 3D ${name} đây ạ. Cô cần em nhảy vui, làm mẫu hay mở mục bài giảng nào không ạ?`
-      : `Chào cậu! Mình là ${name}. Mình có thể đưa cậu tới bài tập, ngữ pháp hoặc chơi Mini Game ngay nhé!`;
-
-    const nextWelcome: ChatMessageEntry = {
-      id: 'welcome-0',
-      sender: 'assistant',
-      text: welcomeText,
-      emotionLabel: isDozing ? 'Đang ngủ gật' : isSulky ? 'Đang dỗi' : 'Vui vẻ',
-      navTarget: role === 'student' ? 'next-quest' : undefined,
-      navLabel:
-        role === 'student'
-          ? user && guidance.actionKind === 'signin'
-            ? 'Mở lớp học'
-            : guidance.ctaLabel
-          : undefined,
-    };
-
-    setChatHistory((prev) => {
-      if (prev.length === 0) return [nextWelcome];
-      let changed = false;
-      const updated = prev.map((entry) => {
-        if (entry.id !== 'welcome-0') return entry;
-        if (
-          entry.text === nextWelcome.text &&
-          entry.emotionLabel === nextWelcome.emotionLabel &&
-          entry.navTarget === nextWelcome.navTarget &&
-          entry.navLabel === nextWelcome.navLabel
-        ) {
-          return entry;
-        }
-        changed = true;
-        return nextWelcome;
-      });
-      return changed ? updated : prev;
-    });
-  }, [companion.companionName, guidance.actionKind, guidance.ctaLabel, isDozing, isSulky, role, user]);
 
   const showFloatingLine = useCallback((line: string, durationMs = 4600) => {
     setFloatingLine(line);
@@ -1340,17 +1225,7 @@ export function VirtualAssistant3D({
       const hint = `Chưa có ${neededLabel}! Thắng 1 câu đố từ hoặc hoàn thành bài tập để nhận ngay nhé!`;
       setMinimized(false);
       setExpanded(true);
-      setActiveTab('play');
       showFloatingLine(hint);
-      setChatHistory((prev) => [
-        ...prev.slice(-14),
-        {
-          id: `need-${Date.now()}`,
-          sender: 'assistant',
-          text: hint,
-          emotionLabel: 'Thách đố',
-        },
-      ]);
       triggerEmoteAction('think', { sound: 'think', durationMs: 2200 });
     },
     [showFloatingLine, triggerEmoteAction]
@@ -1381,15 +1256,6 @@ export function VirtualAssistant3D({
       caption: cheerMsg,
       source: 'floating',
     });
-    setChatHistory((prev) => [
-      ...prev.slice(-14),
-      {
-        id: `pet-${Date.now()}`,
-        sender: 'assistant',
-        text: cheerMsg,
-        emotionLabel: 'Vui vẻ',
-      },
-    ]);
     triggerEmoteAction('cuddle', {
       sound: 'celebrate',
       line: cheerMsg,
@@ -1418,15 +1284,6 @@ export function VirtualAssistant3D({
       caption: msg,
       source: 'floating',
     });
-    setChatHistory((prev) => [
-      ...prev.slice(-14),
-      {
-        id: `feed-${Date.now()}`,
-        sender: 'assistant',
-        text: msg,
-        emotionLabel: 'Đang ăn',
-      },
-    ]);
     triggerEmoteAction('eat', {
       sound: 'happy',
       line: msg,
@@ -1473,15 +1330,6 @@ export function VirtualAssistant3D({
       caption: poutMsg,
       source: 'floating',
     });
-    setChatHistory((prev) => [
-      ...prev.slice(-14),
-      {
-        id: `sulky-${Date.now()}`,
-        sender: 'assistant',
-        text: poutMsg,
-        emotionLabel: 'Đang dỗi',
-      },
-    ]);
     triggerEmoteAction('sulky', {
       sound: 'sulky',
       line: poutMsg,
@@ -1490,6 +1338,7 @@ export function VirtualAssistant3D({
   };
 
   const startNextMiniQuiz = useCallback(() => {
+    if (miniNextTimerRef.current) window.clearTimeout(miniNextTimerRef.current);
     const q = buildMiniQuizQuestion(vocabPool);
     setMiniQuestion(q);
     setMiniFeedback(null);
@@ -1500,27 +1349,33 @@ export function VirtualAssistant3D({
   }, [vocabPool, onSpeakWord, triggerEmoteAction]);
 
   useEffect(() => {
-    if (expanded && activeTab === 'play' && !miniQuestion) {
+    if (expanded && !miniQuestion) {
       startNextMiniQuiz();
     }
-  }, [expanded, activeTab, miniQuestion, startNextMiniQuiz]);
+  }, [expanded, miniQuestion, startNextMiniQuiz]);
 
   const handleAnswerMiniQuiz = (chosen: VocabItem) => {
     if (!miniQuestion || miniFeedback) return;
+    if (miniNextTimerRef.current) window.clearTimeout(miniNextTimerRef.current);
     const isRight = chosen.id === miniQuestion.target.id;
     if (isRight) {
       const nextWins = miniWins + 1;
       setMiniWins(nextWins);
-      const earnedDance = nextWins % 2 === 0 ? 1 : 0;
+      const rewardKinds = ['feed', 'pet', 'dance'] as const;
+      const picked = rewardKinds[Math.floor(Math.random() * rewardKinds.length)];
+      const pickedLabel =
+        picked === 'feed'
+          ? '+1 Bánh sao (Cho ăn)'
+          : picked === 'pet'
+          ? '+1 Lượt xoa đầu'
+          : '+1 Vé nhảy';
       const updated = grantPetCareRewards({
-        treats: 1,
-        pats: 1,
-        dances: earnedDance,
+        treats: picked === 'feed' ? 1 : 0,
+        pats: picked === 'pet' ? 1 : 0,
+        dances: picked === 'dance' ? 1 : 0,
         happinessDelta: 15,
-        satietyDelta: 10,
-        caption: earnedDance
-          ? '+1 Cho ăn, +1 Xoa đầu, +1 Nhảy!'
-          : '+1 Cho ăn, +1 Xoa đầu!',
+        satietyDelta: picked === 'feed' ? 10 : 0,
+        caption: `${pickedLabel}!`,
         source: 'floating',
       });
       setTreats(updated.treats);
@@ -1530,314 +1385,30 @@ export function VirtualAssistant3D({
       setSatiety(updated.satiety);
       setMiniFeedback({
         correct: true,
-        message: `Chính xác! Thưởng +5 XP, +1 Bánh sao, +1 Xoa đầu${
-          earnedDance ? ', +1 Vé nhảy' : ''
-        }!`,
+        message: '',
       });
       onAwardMiniXp?.(5, `pet-mini-${new Date().toISOString().slice(0, 10)}-${nextWins}`);
-      triggerEmoteAction(earnedDance ? 'dance' : 'celebrate', {
+      triggerEmoteAction(picked === 'dance' ? 'dance' : 'celebrate', {
         jumpSpin: true,
-        sound: earnedDance ? 'dance' : 'celebrate',
+        sound: picked === 'dance' ? 'dance' : 'celebrate',
       });
+      miniNextTimerRef.current = window.setTimeout(() => {
+        startNextMiniQuiz();
+      }, 480);
     } else {
       setMiniFeedback({
         correct: false,
-        message: `Suýt đúng rồi! "${miniQuestion.target.en}" nghĩa là "${miniQuestion.target.vi}".`,
+        message: '',
       });
       triggerEmoteAction('shake_head', {
         sound: 'think',
         moodDelta: -4,
       });
+      miniNextTimerRef.current = window.setTimeout(() => {
+        startNextMiniQuiz();
+      }, 650);
     }
   };
-
-  const sendMessageToAssistant = async (rawText: string) => {
-    const trimmed = rawText.trim();
-    if (!trimmed || chatBusy) return;
-
-    const userMsg: ChatMessageEntry = {
-      id: `u-${Date.now()}`,
-      sender: 'user',
-      text: trimmed,
-    };
-    const nextHistory = [...chatHistory.slice(-12), userMsg];
-    setChatHistory(nextHistory);
-    setDraftMessage('');
-    setChatError(null);
-    setChatBusy(true);
-    setActiveTab('chat');
-    setEmote('think');
-
-    const activeWordContext = currentItem
-      ? { en: currentItem.en, vi: currentItem.vi, example: currentItem.example }
-      : liveActivity?.word
-      ? { en: liveActivity.word.en, vi: liveActivity.word.vi, example: liveActivity.word.example }
-      : null;
-
-    const payloadBody = JSON.stringify({
-      message: trimmed,
-      history: nextHistory.slice(-6).map((m) => ({
-        sender: m.sender,
-        text: m.text,
-      })),
-      context: {
-        companionName: companion.companionName,
-        companionType: companion.companionType,
-        level: stageInfo.stage.level,
-        xp: companion.xp,
-        streak: companion.streak,
-        happiness,
-        currentMood: isDozing ? 'nap' : isSulky ? 'sulky' : 'normal',
-        role,
-        screen: liveActivity
-          ? `${liveActivity.title}${liveActivity.progressLabel ? ` (${liveActivity.progressLabel})` : ''}`
-          : routeView === 'home'
-          ? 'Trang chủ'
-          : `${routeView} (${mode})`,
-        deckTitle: activeDeck?.title || liveActivity?.title,
-        currentWord: activeWordContext,
-      },
-    });
-
-    try {
-      let res: Response | null = null;
-      let fetchErr: unknown = null;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        try {
-          res = await fetch('/api/assistant/chat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: payloadBody,
-          });
-          if ((res.status === 502 || res.status === 504) && attempt === 0) {
-            await new Promise((r) => setTimeout(r, 500));
-            continue;
-          }
-          break;
-        } catch (err) {
-          fetchErr = err;
-          if (attempt === 0) {
-            await new Promise((r) => setTimeout(r, 500));
-            continue;
-          }
-          throw err;
-        }
-      }
-
-      if (!res) {
-        throw fetchErr || new Error('No response');
-      }
-
-      const rawResponseText = await res.text();
-      let data: {
-        replyVi?: string;
-        englishPhrase?: string;
-        emotion?: Assistant3DEmote;
-        action?: Assistant3DEmote;
-        moodDelta?: number;
-        suggestedAction?: AssistantNavTarget | 'none';
-        suggestedActionLabel?: string;
-        code?: string;
-        error?: string;
-      } = {};
-
-      if (rawResponseText) {
-        try {
-          data = JSON.parse(rawResponseText) as typeof data;
-        } catch {
-          data = {};
-        }
-      }
-
-      if (!res.ok || !data.replyVi) {
-        setChatError(
-          data.error ||
-            (res.status === 404
-              ? 'Không tìm thấy dịch vụ trò chuyện (/api/assistant/chat).'
-              : `Máy chủ hội thoại đang phản hồi lỗi (${res.status}). Vui lòng thử lại sau ít giây.`)
-        );
-        setEmote(isSulky ? 'sulky' : 'sad');
-        return;
-      }
-
-      const targetEmote = data.action || data.emotion || 'talk';
-      const delta = typeof data.moodDelta === 'number' ? data.moodDelta : 6;
-      const shouldJump =
-        targetEmote === 'celebrate' || targetEmote === 'dance' || targetEmote === 'happy';
-      const validNavTarget =
-        data.suggestedAction && data.suggestedAction !== 'none'
-          ? data.suggestedAction
-          : undefined;
-
-      setChatHistory((prev) => [
-        ...prev.slice(-14),
-        {
-          id: `a-${Date.now()}`,
-          sender: 'assistant',
-          text: data.replyVi!,
-          englishPhrase: data.englishPhrase || undefined,
-          emotionLabel: getEmoteBadgeLabel(targetEmote),
-          navTarget: validNavTarget,
-          navLabel: validNavTarget ? data.suggestedActionLabel || 'Mở ngay →' : undefined,
-        },
-      ]);
-
-      const soundMap: Partial<
-        Record<
-          Assistant3DEmote,
-          'greet' | 'happy' | 'celebrate' | 'dance' | 'sulky' | 'think' | 'talk'
-        >
-      > = {
-        celebrate: 'celebrate',
-        dance: 'dance',
-        happy: 'happy',
-        wave: 'greet',
-        sulky: 'sulky',
-        think: 'think',
-        talk: 'talk',
-      };
-
-      triggerEmoteAction(targetEmote, {
-        jumpSpin: shouldJump,
-        sound: soundMap[targetEmote] || 'talk',
-        durationMs: targetEmote === 'sulky' ? 6000 : 3800,
-        moodDelta: delta,
-      });
-
-      if (voiceReply && !muted) {
-        setEmote('talk');
-        speakVietnameseOrMixed(data.replyVi, {
-          muted: false,
-          onEnd: () => {
-            setEmote(targetEmote === 'sulky' ? 'sulky' : 'idle');
-          },
-        });
-      } else if (data.englishPhrase && !muted) {
-        onSpeakWord(data.englishPhrase);
-      }
-    } catch {
-      setChatError(
-        'Không kết nối được tới máy chủ hội thoại lúc này. Vui lòng tải lại trang hoặc thử lại sau ít giây.'
-      );
-      setEmote('sad');
-    } finally {
-      setChatBusy(false);
-    }
-  };
-
-  const handleToggleVoiceMic = () => {
-    const SpeechRec =
-      typeof window !== 'undefined'
-        ? (
-            window as unknown as {
-              SpeechRecognition?: new () => {
-                lang: string;
-                interimResults: boolean;
-                maxAlternatives: number;
-                start: () => void;
-                stop: () => void;
-                onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-                onerror: (() => void) | null;
-                onend: (() => void) | null;
-              };
-              webkitSpeechRecognition?: new () => {
-                lang: string;
-                interimResults: boolean;
-                maxAlternatives: number;
-                start: () => void;
-                stop: () => void;
-                onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-                onerror: (() => void) | null;
-                onend: (() => void) | null;
-              };
-            }
-          ).SpeechRecognition ||
-          (
-            window as unknown as {
-              webkitSpeechRecognition?: new () => {
-                lang: string;
-                interimResults: boolean;
-                maxAlternatives: number;
-                start: () => void;
-                stop: () => void;
-                onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-                onerror: (() => void) | null;
-                onend: (() => void) | null;
-              };
-            }
-          ).webkitSpeechRecognition
-        : undefined;
-
-    if (!SpeechRec) {
-      setChatError('Trình duyệt chưa hỗ trợ micro nhận giọng nói. Cậu hãy gõ tin nhắn nhé!');
-      return;
-    }
-
-    if (listeningMic && recognitionRef.current) {
-      (recognitionRef.current as { stop: () => void }).stop();
-      setListeningMic(false);
-      return;
-    }
-
-    try {
-      const rec = new SpeechRec();
-      rec.lang = 'vi-VN';
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
-      recognitionRef.current = rec;
-      setListeningMic(true);
-      setChatError(null);
-      setEmote('nod');
-
-      rec.onresult = (event) => {
-        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
-        setListeningMic(false);
-        if (transcript) {
-          void sendMessageToAssistant(transcript);
-        }
-      };
-      rec.onerror = () => {
-        setListeningMic(false);
-        setEmote('idle');
-      };
-      rec.onend = () => {
-        setListeningMic(false);
-      };
-      rec.start();
-    } catch {
-      setListeningMic(false);
-    }
-  };
-
-  const quickPrompts = useMemo(() => {
-    if (isSulky) {
-      return [
-        'Xin lỗi đừng giận nữa mà!',
-        'Khen bạn ngoan nè, cười lên đi!',
-        'Cùng học 1 từ vui nhé',
-      ];
-    }
-    const targetWord = currentItem || liveActivity?.word;
-    if (targetWord) {
-      return [
-        `Giải thích từ "${targetWord.en}" cho mình`,
-        `Đặt 1 câu với "${targetWord.en}"`,
-        'Bày mình mẹo nhớ từ này',
-      ];
-    }
-    if (liveActivity) {
-      return [
-        `Đang chơi "${liveActivity.title}", bày mình mẹo hay đi!`,
-        'Cổ vũ mình thắng ván này nhé!',
-        'Đố vui 1 từ Cambridge Flyers',
-      ];
-    }
-    return [
-      'Chào bạn! Hôm nay học gì thế?',
-      'Nhảy một điệu cổ vũ đi!',
-      'Đố vui 1 từ Cambridge Flyers',
-    ];
-  }, [isSulky, currentItem, liveActivity]);
 
   const charSize = getCharSize();
   const isOnRightHalf =
@@ -1870,7 +1441,6 @@ export function VirtualAssistant3D({
         if (currentItem) {
           setRevealedHintWordId(currentItem.id);
           setExpanded(true);
-          setActiveTab('chat');
           triggerEmoteAction('think', { sound: 'think', durationMs: 2000 });
         }
         return;
@@ -1878,7 +1448,6 @@ export function VirtualAssistant3D({
       if (action === 'pet-play') {
         setMinimized(false);
         setExpanded(true);
-        setActiveTab('play');
         triggerEmoteAction('happy', { jumpSpin: true, sound: 'happy' });
         return;
       }
@@ -1902,7 +1471,7 @@ export function VirtualAssistant3D({
 
   const launchProactiveSuggestion = useCallback(
     (reason: 'idle' | 'word-pause' | 'scroll') => {
-      if (minimized || expanded || chatBusy || document.hidden) return;
+      if (minimized || expanded || document.hidden) return;
       if (
         reason === 'idle' &&
         liveActivity &&
@@ -2038,7 +1607,6 @@ export function VirtualAssistant3D({
       triggerEmoteAction('wave', { jumpSpin: true, sound: 'greet', durationMs: 2400 });
     },
     [
-      chatBusy,
       companion.companionName,
       currentItem,
       expanded,
@@ -2110,7 +1678,7 @@ export function VirtualAssistant3D({
   const renderDrawerContent = () => (
     <div
       role="dialog"
-      aria-label={`Chăm sóc và trò chuyện cùng ${companion.companionName}`}
+      aria-label={`Chăm sóc và đố từ cùng ${companion.companionName}`}
       className={
         isDrawerOpenWithoutFloatingPet
           ? 'w-[min(370px,calc(100vw-24px))] bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-xl p-4 flex flex-col gap-3 text-[#0F2744]'
@@ -2220,7 +1788,7 @@ export function VirtualAssistant3D({
               <kbd className="px-1 py-0.5 font-mono font-bold bg-white border border-[#BFDBFE] rounded">
                 C / M
               </kbd>{' '}
-              Chat · SFX
+              Đố từ · SFX
             </span>
             <span>
               <kbd className="px-1 py-0.5 font-mono font-bold bg-white border border-[#BFDBFE] rounded">
@@ -2314,35 +1882,13 @@ export function VirtualAssistant3D({
         )}
       </div>
 
-          {/* Mode Tabs: Trò chuyện vs Chơi đố từ cùng thú cưng */}
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE]">
-            <button
-              type="button"
-              onClick={() => setActiveTab('chat')}
-              className={`inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
-                activeTab === 'chat'
-                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
-                  : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
-              }`}
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              <span>Trò chuyện</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('play');
-                if (!miniQuestion) startNextMiniQuiz();
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
-                activeTab === 'play'
-                  ? 'bg-gradient-to-r from-[#10B981] to-[#059669] text-white shadow-xs'
-                  : 'text-[#334155] hover:text-[#059669] hover:bg-white/75'
-              }`}
-            >
+          {/* Mode Header: Chơi đố từ cùng thú cưng */}
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl bg-gradient-to-r from-[#10B981] to-[#059669] text-white shadow-xs">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold">
               <Gamepad2 className="w-3.5 h-3.5" />
               <span>Chơi đố từ (+XP)</span>
-            </button>
+            </span>
+            <span className="text-[11px] font-bold opacity-95">Thắng {miniWins} lượt</span>
           </div>
 
           {/* Switch Character Compact Bar */}
@@ -2377,345 +1923,124 @@ export function VirtualAssistant3D({
             </div>
           </div>
 
-          {activeTab === 'play' ? (
-            <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-3 space-y-2.5">
-              {miniQuestion ? (
-                <>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-[#059669]">
-                      Thắng {miniWins} lượt cùng {companion.companionName}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onSpeakWord(miniQuestion.target.en)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-white border border-[#BFDBFE] rounded-lg text-[#0369A1] hover:bg-[#E0F2FE]"
-                    >
-                      <Volume2 className="w-3 h-3" />
-                      <span>Nghe từ</span>
-                    </button>
-                  </div>
-
-                  <div className="bg-white border border-[#DCE7F5] rounded-xl px-3 py-2 text-center">
-                    <p className="text-[11px] text-[#64748B]">Chọn nghĩa đúng của từ:</p>
-                    <p className="font-display text-lg font-extrabold text-[#0F2744] mt-0.5">
-                      {miniQuestion.target.en}
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    {miniQuestion.options.map((opt) => {
-                      const isTarget = opt.id === miniQuestion.target.id;
-                      const showResult = Boolean(miniFeedback);
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          disabled={showResult}
-                          onClick={() => handleAnswerMiniQuiz(opt)}
-                          className={`w-full text-left px-3 py-2 text-xs font-bold rounded-xl border transition-colors ${
-                            showResult
-                              ? isTarget
-                                ? 'bg-emerald-50 border-emerald-400 text-emerald-700'
-                                : 'bg-white border-[#DCE7F5] text-slate-400'
-                              : 'bg-white border-[#DCE7F5] hover:border-[#0EA5E9] text-[#0F2744]'
-                          }`}
-                        >
-                          {opt.vi}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {miniFeedback && (
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <p
-                        className={`text-[11px] font-semibold leading-snug ${
-                          miniFeedback.correct ? 'text-[#059669]' : 'text-amber-700'
-                        }`}
-                      >
-                        {miniFeedback.message}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={startNextMiniQuiz}
-                        className="px-2.5 py-1.5 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg whitespace-nowrap shrink-0"
-                      >
-                        Câu tiếp
-                      </button>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <p className="text-xs text-[#5A6577]">
-                  Chưa có đủ từ vựng trong lớp của bạn để tạo câu đố nhanh.
+          {/* Local Context-Aware Quick Study Helper (No API key needed) */}
+          {inVocabPractice && currentItem && (
+            <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#0F2744] truncate">
+                  Đang luyện: {activeDeck?.title} ({score} đúng · chuỗi {streak})
+                </span>
+              </div>
+              {revealedHintText && (
+                <p className="text-xs font-bold text-[#0369A1] bg-white border border-[#BFDBFE] rounded-lg px-2.5 py-1.5">
+                  Gợi ý: {revealedHintText}
                 </p>
               )}
-            </div>
-          ) : (
-            <>
-              {/* Context-Aware Quick Study Helper (Word Hint / Guidance CTA) */}
-              {inVocabPractice && currentItem ? (
-                <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-[#0F2744] truncate">
-                      Đang luyện: {activeDeck?.title} ({score} đúng · chuỗi {streak})
-                    </span>
-                  </div>
-                  {revealedHintText && (
-                    <p className="text-xs font-bold text-[#0369A1] bg-white border border-[#BFDBFE] rounded-lg px-2.5 py-1.5">
-                      Gợi ý: {revealedHintText}
-                    </p>
-                  )}
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSpeakWord(currentItem.en);
-                        triggerEmoteAction('talk', { durationMs: 1400 });
-                      }}
-                      className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                      <span>Đọc từ này</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRevealedHintWordId(currentItem.id);
-                        triggerEmoteAction('think', { sound: 'think', durationMs: 2000 });
-                      }}
-                      className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#0F2744] bg-white border border-[#DCE7F5] hover:border-[#0EA5E9] rounded-lg transition-colors whitespace-nowrap"
-                    >
-                      <HelpCircle className="w-3.5 h-3.5 text-amber-500" />
-                      <span>Gợi ý 2 chữ</span>
-                    </button>
-                  </div>
-                </div>
-              ) : liveActivity ? (
-                <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-bold text-[#0F2744] truncate">
-                      {liveActivity.title}
-                    </span>
-                    {liveActivity.progressLabel && (
-                      <span className="font-bold text-[#0284C7] tabular-nums shrink-0">
-                        {liveActivity.progressLabel}
-                      </span>
-                    )}
-                  </div>
-                  {liveActivity.word ? (
-                    <div className="flex items-center justify-between gap-2 bg-white border border-[#DCE7F5] rounded-xl px-2.5 py-1.5">
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-[#0F2744] truncate">
-                          {liveActivity.word.en}
-                        </p>
-                        <p className="text-[11px] text-[#5A6577] truncate">
-                          {liveActivity.word.vi}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSpeakWord(liveActivity.word!.en);
-                          triggerEmoteAction('talk', { durationMs: 1400 });
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap shrink-0"
-                      >
-                        <Volume2 className="w-3 h-3" />
-                        <span>Nghe từ</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={chatBusy}
-                      onClick={() =>
-                        void sendMessageToAssistant(
-                          `Mình đang chơi/làm "${liveActivity.title}" (${
-                            liveActivity.progressLabel || 'đang thực hành'
-                          }), nhận xét hoặc gợi ý nhanh giúp mình nhé!`
-                        )
-                      }
-                      className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-[#0369A1] bg-white border border-[#BFDBFE] hover:border-[#0EA5E9] rounded-lg transition-colors"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                      <span>Hỏi {companion.companionName} mẹo chơi ngay</span>
-                    </button>
-                  )}
-                </div>
-              ) : (
-                routeView === 'home' && (
-                  <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#0F2744] truncate">
-                        {guidance.headline}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => executeNavOrCare('next-quest')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap shrink-0"
-                      >
-                        <span>Đi học</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => executeNavOrCare('classroom')}
-                        className="px-2 py-1 text-[10px] font-bold bg-white border border-[#DCE7F5] hover:border-[#0EA5E9] rounded-lg text-[#0F2744] whitespace-nowrap"
-                      >
-                        Lớp học
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => executeNavOrCare('grammar')}
-                        className="px-2 py-1 text-[10px] font-bold bg-white border border-[#DCE7F5] hover:border-emerald-400 rounded-lg text-emerald-700 whitespace-nowrap"
-                      >
-                        Ngữ pháp
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => executeNavOrCare('minigame')}
-                        className="px-2 py-1 text-[10px] font-bold bg-white border border-[#DCE7F5] hover:border-amber-400 rounded-lg text-amber-700 whitespace-nowrap"
-                      >
-                        Mini Game
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => executeNavOrCare('part1')}
-                        className="px-2 py-1 text-[10px] font-bold bg-white border border-[#DCE7F5] hover:border-violet-400 rounded-lg text-violet-700 whitespace-nowrap"
-                      >
-                        Part 1
-                      </button>
-                    </div>
-                  </div>
-                )
-              )}
-
-              {/* Conversation History */}
-              <div
-                ref={chatScrollRef}
-                className="max-h-40 overflow-y-auto space-y-2 pr-1 text-xs leading-relaxed"
-              >
-                {chatHistory.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col ${
-                      msg.sender === 'user' ? 'items-end' : 'items-start'
-                    }`}
-                  >
-                    <div
-                      className={`max-w-[90%] rounded-2xl px-3 py-2 ${
-                        msg.sender === 'user'
-                          ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white'
-                          : 'bg-[#F8FBFF] text-[#0F2744] border border-[#DCE7F5]'
-                      }`}
-                    >
-                      {msg.emotionLabel && msg.sender === 'assistant' && (
-                        <span className="block text-[10px] font-bold text-amber-600 mb-0.5">
-                          {companion.companionName} · {msg.emotionLabel}
-                        </span>
-                      )}
-                      <p>{msg.text}</p>
-                      {(msg.englishPhrase || msg.navTarget) && (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          {msg.englishPhrase && (
-                            <button
-                              type="button"
-                              onClick={() => onSpeakWord(msg.englishPhrase!)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-[#BFDBFE] text-[11px] font-bold text-[#0369A1] hover:bg-[#E0F2FE]"
-                            >
-                              <Volume2 className="w-3 h-3 shrink-0" />
-                              <span>{msg.englishPhrase}</span>
-                            </button>
-                          )}
-                          {msg.navTarget && (
-                            <button
-                              type="button"
-                              onClick={() => executeNavOrCare(msg.navTarget!)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 text-white text-[11px] font-bold transition-all whitespace-nowrap"
-                            >
-                              <span>{msg.navLabel || 'Đi tới bài tập'}</span>
-                              <ArrowRight className="w-3 h-3 shrink-0" />
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
-                {chatBusy && (
-                  <p className="text-[11px] text-[#64748B] italic px-1">
-                    {companion.companionName} đang suy nghĩ câu trả lời...
-                  </p>
-                )}
-              </div>
-
-              {chatError && (
-                <p className="text-[11px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
-                  {chatError}
-                </p>
-              )}
-
-              {/* Quick Conversation Prompts */}
-              <div className="flex flex-wrap gap-1.5">
-                {quickPrompts.map((promptText) => (
-                  <button
-                    key={promptText}
-                    type="button"
-                    disabled={chatBusy}
-                    onClick={() => void sendMessageToAssistant(promptText)}
-                    className="px-2.5 py-1 text-[11px] font-medium bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-lg transition-colors text-left"
-                  >
-                    {promptText}
-                  </button>
-                ))}
-              </div>
-
-              {/* Chat Input + Voice Mic */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void sendMessageToAssistant(draftMessage);
-                }}
-                className="flex items-center gap-1.5 pt-1"
-              >
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleToggleVoiceMic}
-                  title={listeningMic ? 'Đang nghe giọng nói...' : 'Nói chuyện bằng micro'}
-                  className={`p-2 rounded-xl border transition-colors shrink-0 ${
-                    listeningMic
-                      ? 'bg-rose-600 border-rose-600 text-white'
-                      : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#0369A1] hover:bg-[#DBEAFE]'
-                  }`}
+                  onClick={() => {
+                    onSpeakWord(currentItem.en);
+                    triggerEmoteAction('talk', { durationMs: 1400 });
+                  }}
+                  className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
                 >
-                  {listeningMic ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>Đọc từ này</span>
                 </button>
-                <input
-                  type="text"
-                  value={draftMessage}
-                  onChange={(e) => setDraftMessage(e.target.value)}
-                  maxLength={400}
-                  placeholder={
-                    listeningMic
-                      ? 'Đang nghe cậu nói...'
-                      : `Nhắn cho ${companion.companionName}...`
-                  }
-                  className="flex-1 min-w-0 px-3 py-2 text-xs bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
-                />
                 <button
-                  type="submit"
-                  disabled={chatBusy || !draftMessage.trim()}
-                  title="Gửi tin nhắn"
-                  className="p-2 rounded-xl bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 text-white transition-all disabled:opacity-50 shrink-0"
+                  type="button"
+                  onClick={() => {
+                    setRevealedHintWordId(currentItem.id);
+                    triggerEmoteAction('think', { sound: 'think', durationMs: 2000 });
+                  }}
+                  className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#0F2744] bg-white border border-[#DCE7F5] hover:border-[#0EA5E9] rounded-lg transition-colors whitespace-nowrap"
                 >
-                  <Send className="w-4 h-4" />
+                  <HelpCircle className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Gợi ý 2 chữ</span>
                 </button>
-              </form>
-            </>
+              </div>
+            </div>
           )}
+
+          {!inVocabPractice && liveActivity?.word && (
+            <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-[#0F2744] truncate">
+                  {liveActivity.word.en}
+                </p>
+                <p className="text-[11px] text-[#5A6577] truncate">
+                  {liveActivity.word.vi}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onSpeakWord(liveActivity.word!.en);
+                  triggerEmoteAction('talk', { durationMs: 1400 });
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap shrink-0"
+              >
+                <Volume2 className="w-3 h-3" />
+                <span>Nghe từ</span>
+              </button>
+            </div>
+          )}
+
+          <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-3 space-y-2.5">
+            {miniQuestion ? (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#059669]">
+                    Thắng câu đố để nhận +1 lượt ngẫu nhiên!
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onSpeakWord(miniQuestion.target.en)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-white border border-[#BFDBFE] rounded-lg text-[#0369A1] hover:bg-[#E0F2FE]"
+                  >
+                    <Volume2 className="w-3 h-3" />
+                    <span>Nghe từ</span>
+                  </button>
+                </div>
+
+                <div className="bg-white border border-[#DCE7F5] rounded-xl px-3 py-2 text-center">
+                  <p className="text-[11px] text-[#64748B]">Chọn nghĩa đúng của từ:</p>
+                  <p className="font-display text-lg font-extrabold text-[#0F2744] mt-0.5">
+                    {miniQuestion.target.en}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  {miniQuestion.options.map((opt) => {
+                    const isTarget = opt.id === miniQuestion.target.id;
+                    const showResult = Boolean(miniFeedback);
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={showResult}
+                        onClick={() => handleAnswerMiniQuiz(opt)}
+                        className={`w-full text-left px-3 py-2 text-xs font-bold rounded-xl border transition-colors ${
+                          showResult
+                            ? isTarget
+                              ? 'bg-emerald-50 border-emerald-400 text-emerald-700'
+                              : 'bg-white border-[#DCE7F5] text-slate-400'
+                            : 'bg-white border-[#DCE7F5] hover:border-[#0EA5E9] text-[#0F2744]'
+                        }`}
+                      >
+                        {opt.vi}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-[#5A6577]">
+                Chưa có đủ từ vựng trong lớp của bạn để tạo câu đố nhanh.
+              </p>
+            )}
+          </div>
 
           {routeView !== 'home' && !user && (
             <button
@@ -2794,10 +2119,10 @@ export function VirtualAssistant3D({
             {isSulky ? (
               <Smile className="w-4 h-4 shrink-0" />
             ) : (
-              <MessageCircle className="w-4 h-4 text-[#0284C7] shrink-0" />
+              <Sparkles className="w-4 h-4 text-[#0284C7] shrink-0" />
             )}
             <span className="text-xs font-bold">
-              {isSulky ? `${companion.companionName} đang dỗi` : `Hỏi ${companion.companionName}`}
+              {isSulky ? `${companion.companionName} đang dỗi` : `Đố từ ${companion.companionName}`}
             </span>
           </button>
         )}
@@ -2887,7 +2212,7 @@ export function VirtualAssistant3D({
       {/* Direct 3D Character Avatar Stage (Transparent over viewport, draggable) */}
       <div
         onPointerDown={handlePointerDown}
-        title={`Kéo để di chuyển · Nhấn để trò chuyện & chơi cùng ${companion.companionName}`}
+        title={`Kéo để di chuyển · Nhấn để chăm sóc & đố từ cùng ${companion.companionName}`}
         className="relative w-full h-full cursor-grab active:cursor-grabbing"
       >
         <Companion3DCanvas
@@ -2917,9 +2242,9 @@ export function VirtualAssistant3D({
             {isSulky ? (
               <Smile className="w-3 h-3" />
             ) : (
-              <MessageCircle className="w-3 h-3 text-[#0284C7]" />
+              <Gamepad2 className="w-3 h-3 text-[#0284C7]" />
             )}
-            <span>{isSulky ? 'Đang dỗi...' : 'Chăm & Hỏi'}</span>
+            <span>{isSulky ? 'Đang dỗi...' : 'Chăm & Đố'}</span>
           </button>
         )}
       </div>

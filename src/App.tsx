@@ -86,7 +86,13 @@ import {
   computeLearningPathGuidance,
   getLocalDateKey,
   mergeCompanionStates,
+  recordVocabSignal,
 } from './utils/companion';
+import {
+  VOCAB_SRS_UPDATED_EVENT,
+  recordSrsReview,
+  seedLessonVocabIntoSrs,
+} from './utils/vocabSrs';
 import { Assistant3DEmote } from './three/companionBuilder';
 import { AssistantPulseEvent, VirtualAssistant3D } from './components/VirtualAssistant3D';
 import { speakEnglish } from './utils/speech';
@@ -160,7 +166,7 @@ export default function App() {
     };
   }, []);
 
-  const [mode, setMode] = useState<PracticeMode>('typing');
+  const [mode, setMode] = useState<PracticeMode>(() => route.lessonPracticeMode || 'typing');
   const [direction, setDirection] = useState<Direction>(savedSettings.direction);
   const [autoSpeak, setAutoSpeak] = useState<boolean>(savedSettings.autoSpeak);
   const [lastDeckId, setLastDeckId] = useState<string>(() => {
@@ -228,6 +234,7 @@ export default function App() {
   const [streak, setStreak] = useState<number>(0);
   const [answeredIds, setAnsweredIds] = useState<Record<string, 'correct' | 'wrong'>>({});
   const [assistantPulse, setAssistantPulse] = useState<AssistantPulseEvent | null>(null);
+  const [srsRevision, setSrsRevision] = useState(0);
   const pulseCounterRef = useRef<number>(0);
 
   const emitAssistantPulse = useCallback(
@@ -264,15 +271,25 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      setRoute(readAppRoute());
+      const nextRoute = readAppRoute();
+      setRoute(nextRoute);
       setSessionItems(null);
       setCurrentIndex(0);
       setScore(0);
       setStreak(0);
       setAnsweredIds({});
+      if (nextRoute.lessonPracticeMode) {
+        setMode(nextRoute.lessonPracticeMode);
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    const onSrsUpdated = () => setSrsRevision((prev) => prev + 1);
+    window.addEventListener(VOCAB_SRS_UPDATED_EVENT, onSrsUpdated);
+    return () => window.removeEventListener(VOCAB_SRS_UPDATED_EVENT, onSrsUpdated);
   }, []);
 
   useEffect(() => {
@@ -858,7 +875,13 @@ export default function App() {
   }, [route.assignmentId, route.classId, authReady, user, assignments]);
 
   useEffect(() => {
-    if (route.view !== 'lesson' || !route.classId || !route.lessonId) {
+    if (
+      !(
+        (route.view === 'lesson' || (route.view === 'study' && Boolean(route.lessonId))) &&
+        route.classId &&
+        route.lessonId
+      )
+    ) {
       setLinkedLesson(null);
       return;
     }
@@ -979,6 +1002,35 @@ export default function App() {
       return { deck: null, notFound: true };
     }
 
+    if (route.classId && route.lessonId) {
+      if (!authReady) {
+        return { deck: null, notFound: false };
+      }
+      if (!user || !user.emailVerified) {
+        return { deck: null, notFound: false, requiresAuth: true };
+      }
+      if (routeContentLoading) {
+        return { deck: null, notFound: false };
+      }
+      if (
+        linkedLesson &&
+        linkedLesson.id === route.lessonId &&
+        linkedLesson.vocabItems.length > 0
+      ) {
+        return {
+          deck: {
+            id: `lesson-${linkedLesson.id}`,
+            title: `${linkedLesson.unitLabel ? `${linkedLesson.unitLabel} · ` : ''}${linkedLesson.title}`,
+            subtitle: linkedLesson.summary || `${linkedLesson.vocabItems.length} từ vựng bài học`,
+            isCustom: true,
+            items: linkedLesson.vocabItems,
+          },
+          notFound: false,
+        };
+      }
+      return { deck: null, notFound: true };
+    }
+
     if (!route.deckId) {
       return { deck: null, notFound: false };
     }
@@ -1007,6 +1059,8 @@ export default function App() {
     return { deck: null, notFound: true };
   }, [
     route.assignmentId,
+    route.classId,
+    route.lessonId,
     route.deckId,
     route.encodedData,
     studyOverrideDeck,
@@ -1014,6 +1068,8 @@ export default function App() {
     authReady,
     assignmentLoading,
     resolvedAssignmentKey,
+    routeContentLoading,
+    linkedLesson,
     user,
     activeAssignment,
   ]);
@@ -1096,15 +1152,20 @@ export default function App() {
 
   const navigateTo = (url: string, initialMode: PracticeMode = 'typing') => {
     window.history.pushState({}, '', url);
-    setRoute(readAppRoute());
+    const nextRoute = readAppRoute();
+    setRoute(nextRoute);
     resetSession(null);
     setPart1View('sheet');
-    setMode(initialMode);
+    setMode(nextRoute.lessonPracticeMode || initialMode);
     window.scrollTo({ top: 0 });
   };
 
   const openDeck = (deck: VocabDeck, initialMode: PracticeMode = 'typing') => {
-    setStudyOverrideDeck(deck.id.startsWith('lesson-') ? deck : null);
+    const keepOverride =
+      deck.id.startsWith('lesson-') ||
+      deck.id.startsWith('srs-review-') ||
+      deck.id.startsWith('weak-review-');
+    setStudyOverrideDeck(keepOverride ? deck : null);
     setLastDeckId(deck.id);
     if (user && user.emailVerified) {
       void syncUserPreferencesToCloud(user.uid, {
@@ -1490,6 +1551,14 @@ export default function App() {
       [itemId]: isCorrect ? 'correct' : 'wrong',
     }));
 
+    const item = activeDeck.items.find((i) => i.id === itemId);
+    if (item) {
+      const skillMode =
+        mode === 'dictation' ? 'dictation' : mode === 'choice' ? 'choice' : 'typing';
+      recordVocabSignal(user?.uid, item, isCorrect, skillMode);
+      recordSrsReview(user?.uid, item, isCorrect ? (skillMode === 'choice' ? 4 : 5) : 1);
+    }
+
     if (isCorrect) {
       const wasMastered = Boolean(masteryMap[itemId]);
       const nextScore = score + 1;
@@ -1543,7 +1612,10 @@ export default function App() {
     let firstNewMasteredId: string | null = null;
 
     for (const item of activeDeck.items) {
-      if (correctSet.has(item.id)) {
+      const isCorrect = correctSet.has(item.id);
+      recordVocabSignal(user?.uid, item, isCorrect, 'dictation');
+      recordSrsReview(user?.uid, item, isCorrect ? 5 : 1);
+      if (isCorrect) {
         nextAnswered[item.id] = 'correct';
         if (!nextMastery[item.id] && !firstNewMasteredId) {
           firstNewMasteredId = item.id;
@@ -1597,6 +1669,10 @@ export default function App() {
     const nextMastery = { ...masteryMap, [itemId]: mastered };
     setMasteryMap(nextMastery);
     if (activeDeck) {
+      const item = activeDeck.items.find((i) => i.id === itemId);
+      if (item) {
+        recordSrsReview(user?.uid, item, mastered ? 4 : 2);
+      }
       pushDeckProgressIfSignedIn(activeDeck, nextMastery, bestScores[activeDeck.id] || 0);
       if (mastered) {
         rewardVocabMastery(activeDeck, wasMastered ? null : itemId, nextMastery);
@@ -1613,11 +1689,19 @@ export default function App() {
     const classes = classesOverride || (await loadTeacherClasses());
     setTeacherClasses(classes);
     const classIds = classes.map((c) => c.id);
-    setSelectedClassId((prev) =>
-      prev && classIds.includes(prev) ? prev : classIds[0] || ''
-    );
-    const updatedAssignments = await loadAssignmentsForRole(true, classIds);
+    const targetClassId =
+      selectedClassId && classIds.includes(selectedClassId) ? selectedClassId : classIds[0] || '';
+    setSelectedClassId(targetClassId);
+    const [updatedAssignments, lessons, worksheets] = await Promise.all([
+      loadAssignmentsForRole(true, classIds),
+      targetClassId ? loadClassLessons(targetClassId, true) : Promise.resolve([]),
+      targetClassId ? loadClassWorksheets(targetClassId, true) : Promise.resolve([]),
+    ]);
     setAssignments(updatedAssignments);
+    if (targetClassId) {
+      setClassLessons(lessons);
+      setClassWorksheets(worksheets);
+    }
   };
 
   const handleToggleClassroomEnabled = async (nextEnabled: boolean) => {
@@ -1912,6 +1996,7 @@ export default function App() {
     grammarProgress,
     classScopedDecks,
     lastDeckId,
+    srsRevision,
   ]);
 
   const assistantVocabPool = useMemo<VocabItem[]>(() => {
@@ -1920,9 +2005,8 @@ export default function App() {
     if (lessonItems.length >= 3) return lessonItems;
     const asgItems = scopedReviewAssignments.flatMap((a) => a.items);
     if (asgItems.length >= 3) return asgItems;
-    if (role === 'teacher') return DEFAULT_DECKS[0]?.items || [];
-    return [];
-  }, [activeDeck, visibleReviewLessons, scopedReviewAssignments, role]);
+    return DEFAULT_DECKS[0]?.items || [];
+  }, [activeDeck, visibleReviewLessons, scopedReviewAssignments]);
 
   const handleAssistantGuidanceAction = useCallback(() => {
     switch (assistantGuidance.actionKind) {
@@ -1967,6 +2051,9 @@ export default function App() {
         break;
       case 'minigame':
         if (assistantGuidance.targetDeck) openDeck(assistantGuidance.targetDeck, 'game');
+        break;
+      case 'srs-review':
+        if (assistantGuidance.targetDeck) openDeck(assistantGuidance.targetDeck, 'typing');
         break;
       case 'warmup-deck':
         if (assistantGuidance.targetDeck) openDeck(assistantGuidance.targetDeck, 'typing');
@@ -2155,8 +2242,18 @@ export default function App() {
         onOpenAssignment={openAssignment}
         onOpenLesson={openLesson}
         onOpenWorksheet={openWorksheet}
-        onOpenReview={(tab = 'full', level, classId) =>
-          navigateTo(buildReviewUrl(tab, level, false, classId || selectedClassId))
+        onOpenReview={(tab = 'full', level, classId, unitKey, lessonId) =>
+          navigateTo(
+            buildReviewUrl(
+              tab,
+              level,
+              false,
+              classId || selectedClassId,
+              unitKey,
+              lessonId,
+              role !== 'teacher'
+            )
+          )
         }
         grammarTopics={effectiveGrammarTopics}
         grammarProgress={grammarProgress}
@@ -2172,6 +2269,7 @@ export default function App() {
         onConnectClassroomSync={classroomEnabled ? handleConnectClassroomSync : undefined}
         autoJoinedBanner={autoJoinedBanner}
         onDismissAutoJoinedBanner={() => setAutoJoinedBanner(null)}
+        srsRevision={srsRevision}
       />
     );
   }
@@ -2196,6 +2294,9 @@ export default function App() {
       <FlyersReviewStudio
         initialTab={route.reviewTab || 'full'}
         initialClassLevel={route.reviewLevel}
+        initialUnitKey={route.reviewUnit || undefined}
+        initialLessonId={route.reviewLessonId || undefined}
+        isStudentView={Boolean(route.reviewStudentView)}
         activeClassId={activeReviewClassInfo?.id || activeReviewClassId || undefined}
         activeClassName={activeReviewClassInfo?.name}
         activeClassSubtitle={activeReviewClassInfo?.subtitle}
@@ -2384,6 +2485,7 @@ export default function App() {
         isTeacherPreview={isTeacherAccount}
         isLessonCompleted={companion.readLessonIds.includes(linkedLesson.id)}
         onMarkLessonCompleted={(lesson) => {
+          seedLessonVocabIntoSrs(user?.uid, lesson.vocabItems);
           rewardCompanion({
             xpAmount: 20,
             taskId: `lesson-${lesson.id}`,
@@ -2572,7 +2674,10 @@ export default function App() {
     );
   }
 
-  if (route.assignmentId && (!authReady || assignmentLoading)) {
+  if (
+    (route.assignmentId && (!authReady || assignmentLoading)) ||
+    (route.view === 'study' && route.classId && route.lessonId && (!authReady || routeContentLoading))
+  ) {
     return (
       <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
         <Header

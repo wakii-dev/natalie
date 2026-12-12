@@ -101,7 +101,9 @@ interface HomePageProps {
   onOpenReview?: (
     tab?: 'full' | 'part1' | 'part2' | 'boards',
     classLevel?: 'A' | 'B',
-    classId?: string
+    classId?: string,
+    unitKey?: string,
+    lessonId?: string
   ) => void;
   grammarTopics?: GrammarTopic[];
   grammarProgress?: Record<string, GrammarProgressRecord>;
@@ -115,6 +117,7 @@ interface HomePageProps {
   onConnectClassroomSync?: () => Promise<void>;
   autoJoinedBanner?: string | null;
   onDismissAutoJoinedBanner?: () => void;
+  srsRevision?: number;
 }
 
 type DeckFilter = 'all' | 'builtin' | 'custom';
@@ -188,6 +191,7 @@ export function HomePage({
   onConnectClassroomSync,
   autoJoinedBanner = null,
   onDismissAutoJoinedBanner,
+  srsRevision = 0,
 }: HomePageProps) {
   const availableGrammarTopics = useMemo(
     () =>
@@ -451,8 +455,40 @@ export function HomePage({
       availableGrammarTopics,
       grammarProgress,
       continueDeck,
+      srsRevision,
     ]
   );
+
+  const srsDueKeySet = useMemo(() => {
+    const set = new Set<string>();
+    for (const entry of guidance.srsSummary?.dueEntries || []) {
+      set.add(entry.wordKey);
+    }
+    return set;
+  }, [guidance.srsSummary]);
+
+  const prioritizedSpotlightPool = useMemo(() => {
+    if (srsDueKeySet.size === 0 || gamesSpotlightPool.length <= 1) return gamesSpotlightPool;
+    const due: typeof gamesSpotlightPool = [];
+    const rest: typeof gamesSpotlightPool = [];
+    for (const item of gamesSpotlightPool) {
+      const k = item.en.trim().toLowerCase().replace(/\s+/g, ' ');
+      if (srsDueKeySet.has(k)) due.push(item);
+      else rest.push(item);
+    }
+    return due.length > 0 ? [...due, ...rest] : gamesSpotlightPool;
+  }, [gamesSpotlightPool, srsDueKeySet]);
+
+  const prioritizedSpotlightWord = useMemo(() => {
+    if (prioritizedSpotlightPool.length === 0) return spotlightWord;
+    return prioritizedSpotlightPool[spotlightIndex % prioritizedSpotlightPool.length];
+  }, [prioritizedSpotlightPool, spotlightIndex, spotlightWord]);
+
+  const spotlightSrsEntry = useMemo(() => {
+    if (!prioritizedSpotlightWord || !guidance.srsSummary) return null;
+    const k = prioritizedSpotlightWord.en.trim().toLowerCase().replace(/\s+/g, ' ');
+    return guidance.srsSummary.allEntries.find((e) => e.wordKey === k) || null;
+  }, [prioritizedSpotlightWord, guidance.srsSummary]);
 
   const handlePrimaryGuidanceAction = () => {
     switch (guidance.actionKind) {
@@ -483,6 +519,9 @@ export function HomePage({
         break;
       case 'minigame':
         if (guidance.targetDeck) onOpenDeck(guidance.targetDeck, 'game');
+        break;
+      case 'srs-review':
+        if (guidance.targetDeck) onOpenDeck(guidance.targetDeck, 'typing');
         break;
       case 'warmup-deck':
         if (guidance.targetDeck) onOpenDeck(guidance.targetDeck, 'typing');
@@ -738,6 +777,7 @@ export function HomePage({
         {activeTab === 'pet' && (
           <div className="space-y-6 atelier-card-enter">
             <CompanionHabitatSection
+              uid={user?.uid}
               companion={companion}
               guidance={guidance}
               activeClassName={activeClassInfo?.name}
@@ -942,7 +982,7 @@ export function HomePage({
                     </button>
                   </div>
 
-                  {spotlightWord && (
+                  {prioritizedSpotlightWord && (
                     <div className="atelier-flip-scene flex-1 min-h-[156px]">
                       <div
                         role="button"
@@ -954,7 +994,7 @@ export function HomePage({
                             handleFlipSpotlight();
                           }
                         }}
-                        aria-label={`Lật thẻ từ ${spotlightWord.en}`}
+                        aria-label={`Lật thẻ từ ${prioritizedSpotlightWord.en}`}
                         className={`atelier-flip-card w-full h-full min-h-[156px] cursor-pointer ${
                           spotlightFlipped ? 'is-flipped' : ''
                         }`}
@@ -962,22 +1002,29 @@ export function HomePage({
                         {/* Front Face */}
                         <div className="atelier-flip-face absolute inset-0 rounded-2xl bg-white border-2 border-[#FDE68A] p-4 flex items-center justify-between gap-4 shadow-xs">
                           <div className="min-w-0 flex-1 space-y-1.5">
-                            <span className="inline-block text-[11px] font-extrabold text-[#D97706] uppercase tracking-wide">
-                              {spotlightWord.pos || 'Từ vựng lớp học'}
+                            <span className="inline-block text-[11px] font-bold text-[#B45309] tabular-nums">
+                              {prioritizedSpotlightWord.pos || 'Từ vựng lớp học'}
+                              {spotlightSrsEntry
+                                ? ` · ${
+                                    spotlightSrsEntry.isDue
+                                      ? `Cần ôn (${spotlightSrsEntry.recallPercent}%)`
+                                      : `Nhớ ${spotlightSrsEntry.recallPercent}%`
+                                  }`
+                                : ''}
                             </span>
                             <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F2744] leading-tight break-words">
-                              {spotlightWord.en}
+                              {prioritizedSpotlightWord.en}
                             </p>
-                            {spotlightWord.ipa && (
-                              <p className="text-xs font-mono text-[#64748B]">{spotlightWord.ipa}</p>
+                            {prioritizedSpotlightWord.ipa && (
+                              <p className="text-xs font-mono text-[#64748B]">{prioritizedSpotlightWord.ipa}</p>
                             )}
                             <p className="text-[11px] font-bold text-[#0284C7] pt-1">
                               Chạm thẻ để xem nghĩa tiếng Việt →
                             </p>
                           </div>
                           <img
-                            src={spotlightWord.image || vocabExplorerImg}
-                            alt={spotlightWord.en}
+                            src={prioritizedSpotlightWord.image || vocabExplorerImg}
+                            alt={prioritizedSpotlightWord.en}
                             className="w-24 h-24 rounded-2xl object-cover border-2 border-[#FEF3C7] shrink-0 shadow-xs"
                           />
                         </div>
@@ -985,15 +1032,15 @@ export function HomePage({
                         {/* Back Face */}
                         <div className="atelier-flip-face atelier-flip-back absolute inset-0 rounded-2xl bg-gradient-to-br from-[#EFF6FF] to-[#E0F2FE] border-2 border-[#7DD3FC] p-4 flex flex-col justify-between shadow-xs">
                           <div className="space-y-1">
-                            <p className="text-[11px] font-extrabold text-[#0369A1] uppercase">
+                            <p className="text-[11px] font-extrabold text-[#0369A1]">
                               Nghĩa tiếng Việt
                             </p>
                             <p className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2744]">
-                              {spotlightWord.vi}
+                              {prioritizedSpotlightWord.vi}
                             </p>
-                            {spotlightWord.example && (
+                            {prioritizedSpotlightWord.example && (
                               <p className="text-xs text-[#334155] italic line-clamp-2 pt-1">
-                                "{spotlightWord.example}"
+                                "{prioritizedSpotlightWord.example}"
                               </p>
                             )}
                           </div>
@@ -1005,11 +1052,11 @@ export function HomePage({
                     </div>
                   )}
 
-                  {spotlightWord && (
+                  {prioritizedSpotlightWord && (
                     <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => speakEnglish(spotlightWord.en)}
+                        onClick={() => speakEnglish(prioritizedSpotlightWord.en)}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
                       >
                         <Volume2 className="w-4 h-4" />
@@ -1382,6 +1429,9 @@ export function HomePage({
                     classroomEnabled={classroomEnabled}
                     isPrimaryClass={classroomTabs[0]?.id === activeClassInfo.id}
                     onOpenAppUrl={onOpenAppUrl}
+                    uid={user?.uid}
+                    onOpenDeck={onOpenDeck}
+                    srsRevision={srsRevision}
                   />
                 )}
               </div>

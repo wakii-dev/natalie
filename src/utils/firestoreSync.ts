@@ -436,10 +436,9 @@ export async function deleteCustomDeckFromCloud(uid: string, deckId: string): Pr
 export type UserRole = 'teacher' | 'student';
 export type AssignmentMode = 'typing' | 'dictation' | 'choice' | 'flashcards';
 
-export const PRIMARY_TEACHER_EMAIL = 'toilahoi007@gmail.com';
+export const PRIMARY_TEACHER_EMAIL = 'minhnhu2610.ntmn@gmail.com';
 export const BOOTSTRAP_TEACHER_EMAILS = [
-  'toilahoi007@gmail.com',
-  'minhnhu2610.NTMN@gmail.com',
+  'minhnhu2610.ntmn@gmail.com',
 ];
 
 export interface Classroom {

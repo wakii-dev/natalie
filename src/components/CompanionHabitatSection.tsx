@@ -7,7 +7,6 @@ import {
   Frown,
   Heart,
   Keyboard,
-  MessageCircle,
   Music,
   Pencil,
   Plus,
@@ -17,7 +16,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { VocabItem } from '../data/flyersDecks';
+import { DEFAULT_DECKS, VocabItem } from '../data/flyersDecks';
 import {
   COMPANION_CATALOG,
   COMPANION_STAGES,
@@ -26,7 +25,12 @@ import {
   getCompanionStage,
   getEffectiveStreakInfo,
   getLocalDateKey,
+  recordVocabSignal,
 } from '../utils/companion';
+import {
+  pickSrsWeightedChallengeTarget,
+  recordSrsReview,
+} from '../utils/vocabSrs';
 import { CloudCompanionState, CompanionType, UserRole } from '../utils/firestoreSync';
 import { Assistant3DEmote } from '../three/companionBuilder';
 import { playAssistantChime } from '../utils/assistantAudio';
@@ -41,7 +45,7 @@ import {
   PetStageOwner,
   PetStatusSnapshot,
   getPetStageOwner,
-  openAssistantPanel,
+  grantPetCareRewards,
   readPetStatus,
   setPetStageOwner,
   stepPetInactivityDecay,
@@ -52,6 +56,7 @@ import { CompanionMascot } from './CompanionMascot';
 import petMeadowArt from '../assets/images/pet_meadow_art_1797078496581.jpg';
 
 interface CompanionHabitatSectionProps {
+  uid?: string;
   companion: CloudCompanionState;
   guidance: CompanionGuidance;
   activeClassName?: string;
@@ -67,6 +72,12 @@ interface CompanionHabitatSectionProps {
 }
 
 type CareRewardKind = 'feed' | 'pet' | 'dance';
+type ChallengeActionTarget = CareRewardKind | 'random';
+
+const CARE_ACTIONS: CareRewardKind[] = ['feed', 'pet', 'dance'];
+function pickRandomCareAction(): CareRewardKind {
+  return CARE_ACTIONS[Math.floor(Math.random() * CARE_ACTIONS.length)];
+}
 
 type HabitatStateFx =
   | 'idle'
@@ -78,10 +89,15 @@ type HabitatStateFx =
   | 'sulky';
 
 interface QuickChallengeState {
-  forAction: CareRewardKind;
+  forAction: ChallengeActionTarget;
   target: VocabItem;
+  isSrsDue?: boolean;
   options: VocabItem[];
-  wrongChoiceId: string | null;
+  feedback: {
+    correct: boolean;
+    chosenId: string;
+    message: string;
+  } | null;
 }
 
 const WEEKDAY_VI = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
@@ -126,31 +142,54 @@ function buildLastSevenDays(
 
 function buildQuickChallenge(
   pool: VocabItem[],
-  forAction: CareRewardKind
+  forAction: ChallengeActionTarget,
+  uid?: string
 ): QuickChallengeState | null {
-  const valid = pool.filter((item) => item.en.trim() && item.vi.trim());
+  const dedupedByEn = new Map<string, VocabItem>();
+  for (const item of pool) {
+    const enKey = item.en.trim().toLowerCase();
+    const viKey = item.vi.trim().toLowerCase();
+    if (!enKey || !viKey) continue;
+    if (!dedupedByEn.has(enKey)) {
+      dedupedByEn.set(enKey, item);
+    }
+  }
+  const valid = Array.from(dedupedByEn.values());
   if (valid.length < 3) return null;
-  const target = valid[Math.floor(Math.random() * valid.length)];
-  const distractors = valid
-    .filter((item) => item.id !== target.id && item.vi.toLowerCase() !== target.vi.toLowerCase())
-    .sort(() => Math.random() - 0.5)
-    .slice(0, 2);
+
+  const picked = pickSrsWeightedChallengeTarget(uid, valid);
+  const target = picked?.item || valid[Math.floor(Math.random() * valid.length)];
+  const targetVi = target.vi.trim().toLowerCase();
+  const seenVi = new Set<string>([targetVi]);
+  const distractors: VocabItem[] = [];
+  const shuffled = [...valid].sort(() => Math.random() - 0.5);
+  for (const candidate of shuffled) {
+    const vi = candidate.vi.trim().toLowerCase();
+    if (candidate.id === target.id || seenVi.has(vi)) continue;
+    seenVi.add(vi);
+    distractors.push(candidate);
+    if (distractors.length >= 2) break;
+  }
   if (distractors.length < 2) return null;
+
   return {
     forAction,
     target,
+    isSrsDue: Boolean(picked?.isSrsDue),
     options: [target, ...distractors].sort(() => Math.random() - 0.5),
-    wrongChoiceId: null,
+    feedback: null,
   };
 }
 
-const CHALLENGE_ACTION_LABEL: Record<CareRewardKind, string> = {
-  feed: 'Cho ăn bánh sao',
-  pet: 'Xoa đầu vui vẻ',
-  dance: 'Nhảy ăn mừng',
+const CHALLENGE_ACTION_LABEL: Record<ChallengeActionTarget, string> = {
+  random: 'Ngẫu nhiên +1 lượt hành động',
+  feed: '+1 Cho ăn bánh sao',
+  pet: '+1 Xoa đầu vui vẻ',
+  dance: '+1 Nhảy ăn mừng',
 };
 
 export function CompanionHabitatSection({
+  uid,
   companion,
   guidance,
   activeClassName,
@@ -187,9 +226,15 @@ export function CompanionHabitatSection({
   );
   const [heroFacingYaw, setHeroFacingYaw] = useState(-0.12);
   const [heroReactionNonce, setHeroReactionNonce] = useState(0);
-  const [earnPromptAction, setEarnPromptAction] = useState<CareRewardKind | null>(null);
   const [showShortcutsHint, setShowShortcutsHint] = useState(false);
   const heroEmoteResetRef = useRef<number | null>(null);
+  const challengeNextTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (challengeNextTimerRef.current) window.clearTimeout(challengeNextTimerRef.current);
+    };
+  }, []);
 
   const companionStage = useMemo(() => getCompanionStage(companion.xp), [companion.xp]);
   const streakInfo = useMemo(() => getEffectiveStreakInfo(companion), [companion]);
@@ -197,7 +242,17 @@ export function CompanionHabitatSection({
   const isDozing = happiness < PET_DOZE_THRESHOLD || satiety < PET_DOZE_THRESHOLD;
   const isSulky = !isDozing && happiness < 35;
 
-  const effectiveChallengePool = useMemo(() => vocabPool || [], [vocabPool]);
+  const effectiveChallengePool = useMemo(() => {
+    const classPool = (vocabPool || []).filter((item) => item.en.trim() && item.vi.trim());
+    const uniqueClassVi = new Set(classPool.map((item) => item.vi.trim().toLowerCase()));
+    if (classPool.length >= 3 && uniqueClassVi.size >= 3) {
+      return classPool;
+    }
+    const builtInPool = DEFAULT_DECKS.flatMap((d) => d.items).filter(
+      (item) => item.en.trim() && item.vi.trim()
+    );
+    return classPool.length > 0 ? [...classPool, ...builtInPool] : builtInPool;
+  }, [vocabPool]);
 
   const resolveRestAppearance = useCallback(
     (h: number, s: number): { emote: Assistant3DEmote; fx: HabitatStateFx } => {
@@ -275,9 +330,12 @@ export function CompanionHabitatSection({
       } else if (detail.lastAction === 'feed') {
         setHeroEmote('eat');
         setActiveStateFx('feed');
-      } else if (detail.lastAction === 'pet' || detail.lastAction === 'reward') {
+      } else if (detail.lastAction === 'pet') {
         setHeroEmote('cuddle');
         setActiveStateFx('pet');
+      } else if (detail.lastAction === 'reward') {
+        setHeroEmote('celebrate');
+        setActiveStateFx('idle');
       } else if (detail.lastAction === 'dance') {
         setHeroEmote('dance');
         setActiveStateFx('dance');
@@ -451,7 +509,6 @@ export function CompanionHabitatSection({
         playAssistantChime('sulky', false);
       }
 
-      setEarnPromptAction(null);
       setHappiness(nextHappiness);
       setSatiety(nextSatiety);
       setTreats(nextTreats);
@@ -519,23 +576,24 @@ export function CompanionHabitatSection({
   }, [activeStateFx, companion.companionName, heroEmote, isDozing, resolveRestAppearance]);
 
   const launchChallenge = useCallback(
-    (forAction: CareRewardKind) => {
-      const challenge = buildQuickChallenge(effectiveChallengePool, forAction);
+    (forAction: ChallengeActionTarget) => {
+      if (heroEmoteResetRef.current) window.clearTimeout(heroEmoteResetRef.current);
+      if (challengeNextTimerRef.current) window.clearTimeout(challengeNextTimerRef.current);
+      const challenge = buildQuickChallenge(effectiveChallengePool, forAction, uid);
       if (!challenge) {
-        setEarnPromptAction(null);
         setHeroEmote('wave');
         setActiveStateFx('wave');
-        setPetCaption('Vào lớp có bài từ vựng để mở Thách đố của lớp nhé!');
+        setPetCaption('Chưa có đủ từ vựng để tạo Thách đố lúc này!');
         return;
       }
-      setEarnPromptAction(null);
+      setEditingBuddy(false);
       setQuickChallenge(challenge);
       setHeroEmote('think');
       setActiveStateFx('idle');
-      setPetCaption(`Thách đố 1 từ để nhận +1 ${CHALLENGE_ACTION_LABEL[forAction]}!`);
+      setPetCaption(`Thắng Thách đố để nhận ${CHALLENGE_ACTION_LABEL[forAction]}!`);
       speakEnglish(challenge.target.en);
     },
-    [effectiveChallengePool]
+    [effectiveChallengePool, uid]
   );
 
   const handleCareButtonClick = (action: CareRewardKind) => {
@@ -545,81 +603,89 @@ export function CompanionHabitatSection({
       return;
     }
 
-    // Even at 0 tokens, preview the action's 3D reaction + FX and prompt earning +1
-    if (heroEmoteResetRef.current) window.clearTimeout(heroEmoteResetRef.current);
-    setQuickChallenge(null);
-    const hasVocab = effectiveChallengePool.length >= 3;
-    setEarnPromptAction(hasVocab ? action : null);
-
-    if (action === 'feed') {
-      setHeroEmote('eat');
-      setActiveStateFx('feed');
-      setBurstBadge({ nonce: Date.now(), text: '🍪 Thèm bánh sao!' });
-      setPetCaption(
-        hasVocab
-          ? 'Hết bánh sao rồi! Học bài hoặc bấm +1 Bánh sao để tích thêm nhé!'
-          : 'Hết bánh sao rồi! Vào lớp học từ mới để tích Bánh sao nhé!'
-      );
-      playAssistantChime('happy', false);
-    } else if (action === 'pet') {
-      setHeroEmote('cuddle');
-      setActiveStateFx('pet');
-      setBurstBadge({ nonce: Date.now(), text: '♥ Cạ đầu làm nũng!' });
-      setPetCaption(
-        hasVocab
-          ? isSulky
-            ? 'Thắng Thách đố hoặc học bài để nhận lượt Dỗ giận nha!'
-            : `${companion.companionName} cạ đầu làm nũng! Học bài để nhận thêm lượt nhé!`
-          : 'Vào lớp làm bài tập để nhận thêm lượt Xoa đầu nhé!'
-      );
-      playAssistantChime('greet', false);
-    } else {
-      setHeroEmote('dance');
-      setActiveStateFx('dance');
-      setHeroReactionNonce((n) => n + 1);
-      setBurstBadge({ nonce: Date.now(), text: '♫ Nhảy khởi động!' });
-      setPetCaption(
-        hasVocab
-          ? 'Lắc lư theo nhạc! Chơi Game hoặc thắng Thách đố để nhận Vé nhảy!'
-          : 'Vào lớp học bài & chơi Game để tích thêm Vé nhảy nhé!'
-      );
-      playAssistantChime('dance', false);
-    }
-
-    heroEmoteResetRef.current = window.setTimeout(() => {
-      const latest = readPetStatus();
-      const rest = resolveRestAppearance(latest.happiness, latest.satiety);
-      setHeroEmote(rest.emote);
-      setActiveStateFx(rest.fx);
-      setEarnPromptAction(null);
-    }, 4400);
+    // At 0 turns, do NOT execute the action; require winning Thách đố first!
+    launchChallenge(action);
   };
 
   const handleAnswerQuickChallenge = (chosen: VocabItem) => {
-    if (!quickChallenge) return;
+    if (!quickChallenge || quickChallenge.feedback) return;
+    if (heroEmoteResetRef.current) window.clearTimeout(heroEmoteResetRef.current);
+    if (challengeNextTimerRef.current) window.clearTimeout(challengeNextTimerRef.current);
+
+    const nextForAction = quickChallenge.forAction;
     const isCorrect = chosen.id === quickChallenge.target.id;
+    recordVocabSignal(uid, quickChallenge.target, isCorrect, 'choice');
+    recordSrsReview(uid, quickChallenge.target, isCorrect ? 4 : 1);
     if (!isCorrect) {
-      setQuickChallenge({ ...quickChallenge, wrongChoiceId: chosen.id });
+      setQuickChallenge({
+        ...quickChallenge,
+        feedback: {
+          correct: false,
+          chosenId: chosen.id,
+          message: '',
+        },
+      });
       setHeroEmote('shake_head');
       playAssistantChime('think', false);
-      setPetCaption('Chưa đúng rồi! Chọn lại đáp án khác nhé!');
+      setPetCaption(`Chưa đúng rồi! "${quickChallenge.target.en}" = "${quickChallenge.target.vi}".`);
+      challengeNextTimerRef.current = window.setTimeout(() => {
+        launchChallenge(nextForAction);
+      }, 650);
       return;
     }
 
-    // Grant +2 so 1 triggers the celebration animation right now and +1 stays in inventory!
-    const rewardKind = quickChallenge.forAction;
-    const bonusTreats = treats + (rewardKind === 'feed' ? 2 : 0);
-    const bonusPats = pats + (rewardKind === 'pet' ? 2 : 0);
-    const bonusDances = dances + (rewardKind === 'dance' ? 2 : 0);
+    const awardedAction: CareRewardKind =
+      quickChallenge.forAction === 'random'
+        ? pickRandomCareAction()
+        : quickChallenge.forAction;
+    const rewardTreats = awardedAction === 'feed' ? 1 : 0;
+    const rewardPats = awardedAction === 'pet' ? 1 : 0;
+    const rewardDances = awardedAction === 'dance' ? 1 : 0;
 
-    setQuickChallenge(null);
+    const rewardCaption =
+      awardedAction === 'feed'
+        ? '+1 Bánh sao! Bấm Cho ăn để dùng ngay nha!'
+        : awardedAction === 'pet'
+        ? '+1 Lượt xoa đầu! Bấm Xoa đầu để dùng ngay nha!'
+        : '+1 Vé nhảy! Bấm Nhảy để dùng ngay nha!';
+
+    const updated = grantPetCareRewards({
+      treats: rewardTreats,
+      pats: rewardPats,
+      dances: rewardDances,
+      happinessDelta: 6,
+      satietyDelta: awardedAction === 'feed' ? 4 : 0,
+      caption: rewardCaption,
+      source: 'hero',
+    });
+
+    setHappiness(updated.happiness);
+    setSatiety(updated.satiety);
+    setTreats(updated.treats);
+    setPats(updated.pats);
+    setDances(updated.dances);
+    setHeroEmote('celebrate');
+    setActiveStateFx('idle');
+    setHeroReactionNonce((n) => n + 1);
+    setBurstBadge({
+      nonce: Date.now(),
+      text: `✨ ${CHALLENGE_ACTION_LABEL[awardedAction]}!`,
+    });
+    setPetCaption(rewardCaption);
+    playAssistantChime('celebrate', false);
     onAwardChallengeXp?.(5, `hero-challenge-${getLocalDateKey()}-${Date.now()}`);
 
-    executeCareAnimation(rewardKind, {
-      treats: bonusTreats,
-      pats: bonusPats,
-      dances: bonusDances,
+    setQuickChallenge({
+      ...quickChallenge,
+      feedback: {
+        correct: true,
+        chosenId: chosen.id,
+        message: '',
+      },
     });
+    challengeNextTimerRef.current = window.setTimeout(() => {
+      launchChallenge(nextForAction);
+    }, 480);
   };
 
   const ringRadius = 28;
@@ -661,19 +727,11 @@ export function CompanionHabitatSection({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => launchChallenge('feed')}
+              onClick={() => launchChallenge('random')}
               className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:brightness-105 rounded-xl shadow-xs transition-all duration-150 hover:-translate-y-0.5 whitespace-nowrap"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Thách đố</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => openAssistantPanel('chat')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] border border-[#7DD3FC] hover:bg-[#BAE6FD] rounded-xl transition-colors whitespace-nowrap"
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              <span>Nói chuyện</span>
             </button>
             <button
               type="button"
@@ -730,7 +788,7 @@ export function CompanionHabitatSection({
               <kbd className="px-1.5 py-0.5 font-mono font-bold bg-white border border-[#C7D2FE] rounded text-[#3730A3]">
                 C / R / M
               </kbd>{' '}
-              Chat · Về góc · Âm thanh
+              Đố từ · Về góc · Âm thanh
             </span>
           </div>
         )}
@@ -1083,35 +1141,42 @@ export function CompanionHabitatSection({
 
               {/* Compact Quick Challenge Overlay (Earned Care Rewards!) */}
               {quickChallenge && (
-                <div className="absolute inset-0 z-30 bg-white/95 backdrop-blur-xs p-3.5 sm:p-4 flex flex-col justify-between atelier-card-enter">
+                <div className="absolute inset-0 z-30 bg-white/95 backdrop-blur-xs p-3.5 sm:p-4 flex flex-col justify-between gap-2 atelier-card-enter">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0369A1]">
-                      <Sparkles className="w-4 h-4 text-[#F59E0B]" />
-                      <span>Thách đố: {CHALLENGE_ACTION_LABEL[quickChallenge.forAction]}</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0369A1] min-w-0 truncate">
+                      <Sparkles className="w-4 h-4 text-[#F59E0B] shrink-0" />
+                      <span className="truncate">
+                        {quickChallenge.isSrsDue ? 'Ôn từ sắp quên · ' : 'Thách đố: '}
+                        {CHALLENGE_ACTION_LABEL[quickChallenge.forAction]}
+                      </span>
                     </span>
                     <button
                       type="button"
                       onClick={() => {
+                        if (challengeNextTimerRef.current) {
+                          window.clearTimeout(challengeNextTimerRef.current);
+                        }
+                        const rest = resolveRestAppearance(happiness, satiety);
                         setQuickChallenge(null);
-                        setHeroEmote(isSulky ? 'sulky' : 'idle');
-                        setActiveStateFx(isSulky ? 'sulky' : 'idle');
+                        setHeroEmote(rest.emote);
+                        setActiveStateFx(rest.fx);
                       }}
                       aria-label="Đóng thách đố"
-                      className="p-1 text-[#64748B] hover:text-[#0F2744] rounded-lg"
+                      className="p-1 text-[#64748B] hover:text-[#0F2744] rounded-lg shrink-0"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
 
                   <div className="flex items-center justify-center gap-2.5 py-1">
-                    <span className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F2744]">
+                    <span className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F2744] text-center">
                       {quickChallenge.target.en}
                     </span>
                     <button
                       type="button"
                       onClick={() => speakEnglish(quickChallenge.target.en)}
                       aria-label="Nghe phát âm"
-                      className="p-2 rounded-xl bg-[#0EA5E9] text-white hover:bg-[#0284C7] shadow-xs"
+                      className="p-2 rounded-xl bg-[#0EA5E9] text-white hover:bg-[#0284C7] shadow-xs shrink-0"
                     >
                       <Volume2 className="w-4 h-4" />
                     </button>
@@ -1119,15 +1184,22 @@ export function CompanionHabitatSection({
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {quickChallenge.options.map((opt) => {
-                      const isWrong = quickChallenge.wrongChoiceId === opt.id;
+                      const fb = quickChallenge.feedback;
+                      const isChosen = fb?.chosenId === opt.id;
+                      const isTarget = opt.id === quickChallenge.target.id;
                       return (
                         <button
                           key={opt.id}
                           type="button"
+                          disabled={Boolean(fb)}
                           onClick={() => handleAnswerQuickChallenge(opt)}
                           className={`px-3 py-2.5 text-xs font-bold rounded-xl border-2 transition-all text-center truncate ${
-                            isWrong
-                              ? 'bg-rose-50 border-rose-400 text-rose-700'
+                            fb
+                              ? isTarget
+                                ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
+                                : isChosen
+                                ? 'bg-rose-50 border-rose-400 text-rose-700'
+                                : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#94A3B8]'
                               : 'bg-[#F8FAFC] border-[#CBD5E1] hover:border-[#0EA5E9] hover:bg-[#E0F2FE] text-[#0F2744]'
                           }`}
                         >
@@ -1141,25 +1213,9 @@ export function CompanionHabitatSection({
 
               {!quickChallenge && (
                 <div className="pointer-events-none absolute bottom-3 inset-x-3 z-20 flex items-center justify-center gap-2">
-                  <span className="bg-white/95 border border-[#7DD3FC] px-3.5 py-1 rounded-xl text-xs font-bold text-[#0F2744] shadow-sm whitespace-nowrap max-w-[75%] truncate">
+                  <span className="bg-white/95 border border-[#7DD3FC] px-3.5 py-1 rounded-xl text-xs font-bold text-[#0F2744] shadow-sm whitespace-nowrap max-w-[90%] truncate">
                     {liveLine}
                   </span>
-                  {earnPromptAction && (
-                    <button
-                      type="button"
-                      onClick={() => launchChallenge(earnPromptAction)}
-                      className="pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold text-white bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:brightness-105 shadow-sm whitespace-nowrap shrink-0 transition-transform hover:scale-105"
-                    >
-                      <Sparkles className="w-3 h-3" />
-                      <span>
-                        {earnPromptAction === 'feed'
-                          ? '+1 Bánh sao'
-                          : earnPromptAction === 'pet'
-                          ? '+1 Xoa đầu'
-                          : '+1 Vé nhảy'}
-                      </span>
-                    </button>
-                  )}
                 </div>
               )}
             </div>
@@ -1351,6 +1407,14 @@ export function CompanionHabitatSection({
           >
             {guidance.headline}
           </h1>
+
+          {guidance.srsSummary &&
+            guidance.srsSummary.dueCount > 0 &&
+            guidance.actionKind !== 'srs-review' && (
+              <p className="relative z-10 text-xs font-semibold text-[#FEF08A] tabular-nums">
+                Nhắc lịch SRS: Còn {guidance.srsSummary.dueCount} từ sắp quên cần ôn hôm nay
+              </p>
+            )}
 
           <div className="relative z-10 flex flex-wrap items-center gap-2 pt-0.5">
             <button

@@ -9,6 +9,11 @@ import {
   TeacherAssignment,
   WorksheetSubmission,
 } from './firestoreSync';
+import {
+  VocabSrsSummary,
+  buildSrsReviewDeck,
+  buildSrsReviewSummary,
+} from './vocabSrs';
 
 export interface CompanionProfileMeta {
   type: CompanionType;
@@ -310,6 +315,7 @@ export type PathActionKind =
   | 'assignment'
   | 'review-part1'
   | 'review-part2'
+  | 'srs-review'
   | 'warmup-deck'
   | 'minigame';
 
@@ -410,6 +416,7 @@ export interface CompanionGuidance {
   urgentNote?: string;
   roadmapQueue?: GuidanceRoadmapStep[];
   weakness?: PersonalizedWeaknessProfile | null;
+  srsSummary?: VocabSrsSummary | null;
 }
 
 function getDueUrgencyDays(dueDate: string | undefined, todayKey: string): number | null {
@@ -948,6 +955,38 @@ export function computeLearningPathGuidance(params: {
     activeBundleIndex >= 0 ? unitBundles.slice(0, activeBundleIndex + 1) : unitBundles;
   const signals = learningSignals || readLearningSignals(user.uid);
 
+  const classVocabPoolMap = new Map<string, VocabItem>();
+  for (const lesson of lessons) {
+    const lessonPracticed =
+      companion.readLessonIds.includes(lesson.id) ||
+      lesson.vocabItems.some((item) => isPracticeWordMastered(item));
+    if (!lessonPracticed) continue;
+    for (const item of lesson.vocabItems) {
+      const k = normalizeWordKey(item.en);
+      if (k && !classVocabPoolMap.has(k)) classVocabPoolMap.set(k, item);
+    }
+  }
+  for (const asg of allAssignments) {
+    if (isTestAssignmentTitle(asg.title)) continue;
+    for (const item of asg.items) {
+      const k = normalizeWordKey(item.en);
+      if (!k) continue;
+      if (isPracticeWordMastered(item) || Boolean(signals.vocab[k])) {
+        if (!classVocabPoolMap.has(k)) classVocabPoolMap.set(k, item);
+      }
+    }
+  }
+
+  const srsSummary: VocabSrsSummary | null =
+    classVocabPoolMap.size > 0
+      ? buildSrsReviewSummary({
+          uid: user.uid,
+          poolItems: Array.from(classVocabPoolMap.values()),
+          masteryMap,
+          learningSignals: signals,
+        })
+      : null;
+
   // Personalized weakness engine strictly scoped to unlocked/current Units of the active class
   const weaknessProfile: PersonalizedWeaknessProfile | null = (() => {
     const scopedLessonIds = new Set(scopedBundles.map((b) => b.lesson.id));
@@ -1085,6 +1124,7 @@ export function computeLearningPathGuidance(params: {
   const withWeakness = (g: CompanionGuidance): CompanionGuidance => ({
     ...g,
     weakness: weaknessProfile,
+    srsSummary,
   });
 
   const markQueueWithCurrent = (
@@ -1159,6 +1199,29 @@ export function computeLearningPathGuidance(params: {
       urgentNote: urgentText,
       roadmapQueue: queue,
     });
+  }
+
+  // If several learned words have crossed the forgetting-curve threshold, remind before new units
+  if (srsSummary && srsSummary.dueCount >= 4) {
+    const srsDeck = buildSrsReviewDeck(srsSummary, className);
+    if (srsDeck) {
+      return withWeakness({
+        mood: 'reminding',
+        headline: `Nhắc ôn: ${srsSummary.dueCount} từ sắp quên`,
+        message: `Thuật toán ghi nhớ thấy ${srsSummary.dueCount} từ đã học sắp tới lúc quên (${srsSummary.dueEntries
+          .slice(0, 3)
+          .map((e) => e.item.en)
+          .join(', ')}). Ôn nhanh 2 phút để giữ trí nhớ +25 XP nhé!`,
+        ctaLabel: `Ôn ${srsDeck.items.length} từ đến hạn`,
+        actionKind: 'srs-review',
+        targetDeck: srsDeck,
+        rewardXpHint: 25,
+        dailyGoalDone,
+        dailyGoalTarget,
+        currentUnitLabel: className,
+        currentStepLabel: 'Ôn theo lịch SRS',
+      });
+    }
   }
 
   // Guide step-by-step through the earliest incomplete Unit
@@ -1344,6 +1407,28 @@ export function computeLearningPathGuidance(params: {
       currentUnitLabel: 'Tổng ôn toàn lớp',
       currentStepLabel: 'Part 2',
     });
+  }
+
+  if (srsSummary && srsSummary.dueCount > 0) {
+    const srsDeck = buildSrsReviewDeck(srsSummary, className);
+    if (srsDeck) {
+      return withWeakness({
+        mood: 'reminding',
+        headline: `Đến lịch ôn ${srsSummary.dueCount} từ vựng`,
+        message: `Đã tới điểm nhắc lại tối ưu cho ${srsSummary.dueCount} từ trong lớp (như ${srsSummary.dueEntries
+          .slice(0, 3)
+          .map((e) => `"${e.item.en}"`)
+          .join(', ')}). Ôn lại để tăng chu kỳ nhớ nhé!`,
+        ctaLabel: `Ôn ${srsDeck.items.length} từ đến hạn`,
+        actionKind: 'srs-review',
+        targetDeck: srsDeck,
+        rewardXpHint: 25,
+        dailyGoalDone,
+        dailyGoalTarget,
+        currentUnitLabel: className,
+        currentStepLabel: 'Ôn theo lịch SRS',
+      });
+    }
   }
 
   if (weaknessProfile) {

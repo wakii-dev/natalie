@@ -134,10 +134,27 @@ export function buildAssignmentUrl(
   return `${getShareOrigin()}${relative}`;
 }
 
-export function buildLessonUrl(classId: string, lessonId: string, absolute = true): string {
+export type LessonPracticeModeParam =
+  | 'typing'
+  | 'dictation'
+  | 'choice'
+  | 'flashcards'
+  | 'wordbank'
+  | 'video'
+  | 'game';
+
+export function buildLessonUrl(
+  classId: string,
+  lessonId: string,
+  absolute = true,
+  practiceMode?: LessonPracticeModeParam
+): string {
   const params = new URLSearchParams();
   params.set('class', classId);
   params.set('lesson', lessonId);
+  if (practiceMode) {
+    params.set('mode', practiceMode);
+  }
   const relative = `${getBasePath()}?${params.toString()}`;
   if (!absolute || typeof window === 'undefined') {
     return relative;
@@ -248,6 +265,7 @@ export interface AppRoute {
   assignmentId: string | null;
   classId: string | null;
   lessonId: string | null;
+  lessonPracticeMode?: LessonPracticeModeParam;
   worksheetId: string | null;
   joinCode: string | null;
   encodedData: string | null;
@@ -343,8 +361,32 @@ export function readAppRoute(): AppRoute {
   const worksheetId = params.get('worksheet');
   const assignmentId = params.get('assignment');
   const joinCode = params.get('join');
+  const rawMode = params.get('mode');
+  const lessonPracticeMode: LessonPracticeModeParam | undefined =
+    rawMode === 'typing' ||
+    rawMode === 'dictation' ||
+    rawMode === 'choice' ||
+    rawMode === 'flashcards' ||
+    rawMode === 'wordbank' ||
+    rawMode === 'video' ||
+    rawMode === 'game'
+      ? rawMode
+      : undefined;
 
   if (classId && lessonId) {
+    if (lessonPracticeMode) {
+      return {
+        view: 'study',
+        deckId: `lesson-${lessonId}`,
+        assignmentId: null,
+        classId,
+        lessonId,
+        lessonPracticeMode,
+        worksheetId: null,
+        joinCode: null,
+        encodedData: null,
+      };
+    }
     return {
       view: 'lesson',
       deckId: null,

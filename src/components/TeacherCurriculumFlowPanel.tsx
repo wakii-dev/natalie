@@ -9,6 +9,7 @@ import {
   FileText,
   GraduationCap,
   Layers,
+  Link2,
   Pencil,
   Plus,
   Sparkles,
@@ -32,7 +33,15 @@ import {
 import { DICTATION_PACKS } from '../data/flyersReviewData';
 import { copyToClipboard } from '../utils/clipboard';
 import { sanitizeClassroomCopy } from '../utils/companion';
-import { buildAssignmentUrl, buildJoinClassUrl, buildLessonUrl } from '../utils/deckCodec';
+import {
+  buildAssignmentUrl,
+  buildGrammarUrl,
+  buildJoinClassUrl,
+  buildLessonUrl,
+  buildReviewUrl,
+  buildWorksheetUrl,
+} from '../utils/deckCodec';
+import { extractLessonUnitGroup } from '../utils/part2Generator';
 import {
   AssignmentSubmission,
   ClassLesson,
@@ -1042,6 +1051,116 @@ export function TeacherCurriculumFlowPanel({
               const linkedWs = worksheets.filter((w) => w.lessonId === lesson.id);
               const linkedAsg = classAssignments.filter((a) => a.lessonId === lesson.id);
               const lessonUrl = buildLessonUrl(activeClass.id, lesson.id, true);
+              const matchedGrammar = matchGrammarTopicForLessonText(
+                `${lesson.unitLabel || ''} ${lesson.title} ${lesson.summary || ''}\n${lesson.content}`,
+                effectiveGrammarTopics
+              );
+              const unitGroup = extractLessonUnitGroup(lesson);
+
+              const unitShareLinks: Array<{
+                key: string;
+                partLabel: string;
+                title: string;
+                url: string;
+                badgeClass: string;
+              }> = [
+                {
+                  key: `link-les-${lesson.id}`,
+                  partLabel: '1. Bài học',
+                  title: 'Giáo án & Từ vựng trên lớp',
+                  url: lessonUrl,
+                  badgeClass: 'bg-[#E0F2FE] text-[#0369A1] border-[#BAE6FD]',
+                },
+              ];
+
+              if (lesson.vocabItems.length > 0) {
+                unitShareLinks.push(
+                  {
+                    key: `link-typ-${lesson.id}`,
+                    partLabel: '2. Gõ từ',
+                    title: `Luyện gõ từ (${lesson.vocabItems.length} từ)`,
+                    url: buildLessonUrl(activeClass.id, lesson.id, true, 'typing'),
+                    badgeClass: 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]',
+                  },
+                  {
+                    key: `link-dic-${lesson.id}`,
+                    partLabel: '2. Nghe chép',
+                    title: `Nghe chép chính tả (${lesson.vocabItems.length} từ)`,
+                    url: buildLessonUrl(activeClass.id, lesson.id, true, 'dictation'),
+                    badgeClass: 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]',
+                  }
+                );
+              }
+
+              if (matchedGrammar) {
+                unitShareLinks.push({
+                  key: `link-gram-${lesson.id}-${matchedGrammar.id}`,
+                  partLabel: '2. Ngữ pháp',
+                  title: matchedGrammar.viTitle,
+                  url: buildGrammarUrl(matchedGrammar.id, true, activeClass.id),
+                  badgeClass: 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]',
+                });
+              }
+
+              for (const ws of linkedWs) {
+                unitShareLinks.push({
+                  key: `link-ws-${ws.id}`,
+                  partLabel: '3. Worksheet',
+                  title: ws.title,
+                  url: buildWorksheetUrl(activeClass.id, ws.id, true),
+                  badgeClass: 'bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]',
+                });
+              }
+
+              for (const asg of linkedAsg) {
+                unitShareLinks.push({
+                  key: `link-asg-${asg.id}`,
+                  partLabel: '3. Bài giao',
+                  title: asg.title,
+                  url: buildAssignmentUrl(asg.id, true, asg.classId),
+                  badgeClass: 'bg-[#EDE9FE] text-[#6D28D9] border-[#DDD6FE]',
+                });
+              }
+
+              if (lesson.vocabItems.length > 0) {
+                unitShareLinks.push(
+                  {
+                    key: `link-p1-${lesson.id}`,
+                    partLabel: '3. Ôn Part 1',
+                    title: `Chính tả 2 chữ đầu (${unitGroup.label})`,
+                    url: buildReviewUrl(
+                      'part1',
+                      undefined,
+                      true,
+                      activeClass.id,
+                      unitGroup.key,
+                      lesson.id,
+                      true
+                    ),
+                    badgeClass: 'bg-[#F3E8FF] text-[#7C3AED] border-[#E9D5FF]',
+                  },
+                  {
+                    key: `link-p2-${lesson.id}`,
+                    partLabel: '3. Ôn Part 2',
+                    title: `Bài tập vận dụng (${unitGroup.label})`,
+                    url: buildReviewUrl(
+                      'part2',
+                      undefined,
+                      true,
+                      activeClass.id,
+                      unitGroup.key,
+                      lesson.id,
+                      true
+                    ),
+                    badgeClass: 'bg-[#E0F2FE] text-[#0369A1] border-[#BAE6FD]',
+                  }
+                );
+              }
+
+              const unitBundleText = [
+                `${lesson.unitLabel ? `${lesson.unitLabel} — ` : ''}${lesson.title}`,
+                ...unitShareLinks.map((item) => `- ${item.partLabel} (${item.title}): ${item.url}`),
+              ].join('\n');
 
               return (
                 <article
@@ -1221,6 +1340,23 @@ export function TeacherCurriculumFlowPanel({
                                   </button>
                                   <button
                                     type="button"
+                                    onClick={() =>
+                                      copyText(
+                                        buildWorksheetUrl(activeClass.id, ws.id, true),
+                                        `ws-row-${ws.id}`
+                                      )
+                                    }
+                                    title="Chép link Worksheet"
+                                    className="p-1.5 text-[#64748B] hover:text-[#0369A1] hover:bg-[#EFF6FF] rounded-lg"
+                                  >
+                                    {copiedKey === `ws-row-${ws.id}` ? (
+                                      <Check className="w-3.5 h-3.5 text-[#059669]" />
+                                    ) : (
+                                      <Copy className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
                                     onClick={() => onEditWorksheet(ws)}
                                     title="Sửa Worksheet"
                                     className="p-1.5 text-[#64748B] hover:text-[#0369A1] hover:bg-[#EFF6FF] rounded-lg"
@@ -1334,6 +1470,95 @@ export function TeacherCurriculumFlowPanel({
                       )}
                     </div>
                   </div>
+
+                  {/* Per-Part Shareable Student Links for This Unit */}
+                  <div className="border-t border-[#DCE7F5] bg-[#F8FBFF]/80 px-4 sm:px-5 py-3.5 space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0F2744]">
+                        <Link2 className="w-3.5 h-3.5 text-[#0284C7]" />
+                        <span>
+                          Link gửi học sinh theo từng phần ({unitShareLinks.length} phần)
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyText(unitBundleText, `bundle-${lesson.id}`)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-[#0369A1] bg-white hover:bg-[#E0F2FE] border border-[#BFDBFE] rounded-xl transition-colors whitespace-nowrap self-start sm:self-auto"
+                      >
+                        {copiedKey === `bundle-${lesson.id}` ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-[#059669]" />
+                            <span>Đã chép trọn bộ Unit</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Chép tất cả link Unit</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {unitShareLinks.map((linkItem) => (
+                        <div
+                          key={linkItem.key}
+                          className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 bg-white border border-[#DCE7F5] rounded-xl px-2.5 py-1.5"
+                        >
+                          <div className="flex items-center gap-2 min-w-0 sm:w-[270px] shrink-0">
+                            <span
+                              className={`px-2 py-0.5 text-[11px] font-bold border rounded-md whitespace-nowrap shrink-0 ${linkItem.badgeClass}`}
+                            >
+                              {linkItem.partLabel}
+                            </span>
+                            <span
+                              title={linkItem.title}
+                              className="text-xs font-semibold text-[#0F2744] truncate"
+                            >
+                              {linkItem.title}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                            <input
+                              type="text"
+                              readOnly
+                              value={linkItem.url}
+                              onClick={(e) => e.currentTarget.select()}
+                              aria-label={`Link ${linkItem.partLabel} - ${linkItem.title}`}
+                              className="flex-1 min-w-0 px-2 py-1 text-[11px] font-mono text-[#334155] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg focus:border-[#0EA5E9] outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => copyText(linkItem.url, linkItem.key)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                            >
+                              {copiedKey === linkItem.key ? (
+                                <>
+                                  <Check className="w-3 h-3 text-[#059669]" />
+                                  <span>Đã chép</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  <span>Chép</span>
+                                </>
+                              )}
+                            </button>
+                            <a
+                              href={linkItem.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Mở link ở tab mới"
+                              className="p-1.5 text-[#64748B] hover:text-[#0369A1] hover:bg-[#EFF6FF] rounded-lg shrink-0"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </article>
               );
             })}
@@ -1361,41 +1586,71 @@ export function TeacherCurriculumFlowPanel({
                 {unlinkedWorksheets.map((ws) => {
                   const subs = worksheetSubsMap[ws.id] || [];
                   const pending = subs.filter((s) => s.status === 'submitted').length;
+                  const wsUrl = buildWorksheetUrl(activeClass.id, ws.id, true);
                   return (
                     <div
                       key={ws.id}
-                      className="px-4 py-3 flex items-center justify-between gap-2 text-xs hover:bg-[#F8FBFF]"
+                      className="px-4 py-3 space-y-2 text-xs hover:bg-[#F8FBFF]"
                     >
-                      <div className="min-w-0">
-                        <p className="font-bold text-[#0F2744] truncate">{ws.title}</p>
-                        <p className="text-[#64748B] tabular-nums">
-                          {ws.questions.length} câu · {subs.length} nộp
-                          {pending > 0 ? ` (${pending} chờ chấm)` : ''} ·{' '}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-[#0F2744] truncate">{ws.title}</p>
+                          <p className="text-[#64748B] tabular-nums">
+                            {ws.questions.length} câu · {subs.length} nộp
+                            {pending > 0 ? ` (${pending} chờ chấm)` : ''} ·{' '}
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleWorksheetPublish(ws)}
+                              className={`font-bold hover:underline ${
+                                ws.status === 'published' ? 'text-[#059669]' : 'text-[#B45309]'
+                              }`}
+                            >
+                              {ws.status === 'published' ? 'Đã giao' : 'Bản nháp'}
+                            </button>
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
-                            onClick={() => void handleToggleWorksheetPublish(ws)}
-                            className={`font-bold hover:underline ${
-                              ws.status === 'published' ? 'text-[#059669]' : 'text-[#B45309]'
-                            }`}
+                            onClick={() => onReviewWorksheet(ws)}
+                            className="px-2.5 py-1 font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl whitespace-nowrap"
                           >
-                            {ws.status === 'published' ? 'Đã giao' : 'Bản nháp'}
+                            Chấm bài{pending > 0 ? ` (${pending})` : ''}
                           </button>
-                        </p>
+                          <button
+                            type="button"
+                            onClick={() => onEditWorksheet(ws)}
+                            className="px-2.5 py-1 font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl whitespace-nowrap"
+                          >
+                            Sửa
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          readOnly
+                          value={wsUrl}
+                          onClick={(e) => e.currentTarget.select()}
+                          aria-label={`Link ${ws.title}`}
+                          className="flex-1 min-w-0 px-2 py-1 text-[11px] font-mono text-[#334155] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg focus:border-[#0EA5E9] outline-none"
+                        />
                         <button
                           type="button"
-                          onClick={() => onReviewWorksheet(ws)}
-                          className="px-2.5 py-1 font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl whitespace-nowrap"
+                          onClick={() => copyText(wsUrl, `unlinked-ws-${ws.id}`)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-lg whitespace-nowrap shrink-0"
                         >
-                          Chấm bài{pending > 0 ? ` (${pending})` : ''}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onEditWorksheet(ws)}
-                          className="px-2.5 py-1 font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl whitespace-nowrap"
-                        >
-                          Sửa
+                          {copiedKey === `unlinked-ws-${ws.id}` ? (
+                            <>
+                              <Check className="w-3 h-3 text-[#059669]" />
+                              <span>Đã chép</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Chép link</span>
+                            </>
+                          )}
                         </button>
                       </div>
                     </div>
@@ -1409,40 +1664,70 @@ export function TeacherCurriculumFlowPanel({
                 {unlinkedAssignments.map((asg) => {
                   const subs = assignmentSubsMap[asg.id] || [];
                   const doneCount = subs.filter((s) => s.completed).length;
+                  const asgUrl = buildAssignmentUrl(asg.id, true, asg.classId);
                   return (
                     <div
                       key={asg.id}
-                      className="px-4 py-3 flex items-center justify-between gap-2 text-xs hover:bg-[#F8FBFF]"
+                      className="px-4 py-3 space-y-2 text-xs hover:bg-[#F8FBFF]"
                     >
-                      <div className="min-w-0">
-                        <p className="font-bold text-[#0F2744] truncate">{asg.title}</p>
-                        <p className="text-[#64748B] tabular-nums">
-                          {asg.items.length} từ · {doneCount}/{activeStudentsCount} xong ·{' '}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-[#0F2744] truncate">{asg.title}</p>
+                          <p className="text-[#64748B] tabular-nums">
+                            {asg.items.length} từ · {doneCount}/{activeStudentsCount} xong ·{' '}
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleAssignmentOpen(asg)}
+                              className={`font-bold hover:underline ${
+                                asg.status === 'open' ? 'text-[#059669]' : 'text-[#64748B]'
+                              }`}
+                            >
+                              {asg.status === 'open' ? 'Đang mở' : 'Đã đóng'}
+                            </button>
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
-                            onClick={() => void handleToggleAssignmentOpen(asg)}
-                            className={`font-bold hover:underline ${
-                              asg.status === 'open' ? 'text-[#059669]' : 'text-[#64748B]'
-                            }`}
+                            onClick={() => onInspectAssignment(asg)}
+                            className="px-2.5 py-1 font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl whitespace-nowrap"
                           >
-                            {asg.status === 'open' ? 'Đang mở' : 'Đã đóng'}
+                            Kết quả ({subs.length})
                           </button>
-                        </p>
+                          <button
+                            type="button"
+                            onClick={() => onEditAssignment(asg)}
+                            className="px-2.5 py-1 font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl whitespace-nowrap"
+                          >
+                            Sửa
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          readOnly
+                          value={asgUrl}
+                          onClick={(e) => e.currentTarget.select()}
+                          aria-label={`Link ${asg.title}`}
+                          className="flex-1 min-w-0 px-2 py-1 text-[11px] font-mono text-[#334155] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg focus:border-[#0EA5E9] outline-none"
+                        />
                         <button
                           type="button"
-                          onClick={() => onInspectAssignment(asg)}
-                          className="px-2.5 py-1 font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl whitespace-nowrap"
+                          onClick={() => copyText(asgUrl, `unlinked-asg-${asg.id}`)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] rounded-lg whitespace-nowrap shrink-0"
                         >
-                          Kết quả ({subs.length})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onEditAssignment(asg)}
-                          className="px-2.5 py-1 font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl whitespace-nowrap"
-                        >
-                          Sửa
+                          {copiedKey === `unlinked-asg-${asg.id}` ? (
+                            <>
+                              <Check className="w-3 h-3 text-[#059669]" />
+                              <span>Đã chép</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Chép link</span>
+                            </>
+                          )}
                         </button>
                       </div>
                     </div>

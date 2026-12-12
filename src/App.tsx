@@ -80,6 +80,11 @@ export default function App() {
   const [score, setScore] = useState<number>(0);
   const [streak, setStreak] = useState<number>(0);
   const [answeredIds, setAnsweredIds] = useState<Record<string, 'correct' | 'wrong'>>({});
+  const [authRole, setAuthRole] = useState(
+    () => sessionStorage.getItem('flyers_role') || ''
+  );
+  const [authInput, setAuthInput] = useState('');
+  const [authError, setAuthError] = useState(false);
 
   useEffect(() => {
     const onPopState = () => {
@@ -232,6 +237,59 @@ export default function App() {
     setCurrentIndex(index);
     setMode('typing');
   };
+
+  const needsAdminPass = route.view === 'admin' && authRole !== 'admin';
+  if (!authRole || needsAdminPass) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] px-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (authInput === 'minhnhu2610') {
+              sessionStorage.setItem('flyers_role', 'admin');
+              setAuthRole('admin');
+            } else if (authInput === 'MsNhuCambridge2610' && !needsAdminPass) {
+              sessionStorage.setItem('flyers_role', 'user');
+              setAuthRole('user');
+            } else {
+              setAuthError(true);
+            }
+          }}
+          className="bg-white border border-slate-200 rounded-xl p-8 w-full max-w-sm shadow-sm"
+        >
+          <h1 className="text-xl font-bold text-slate-900">
+            {needsAdminPass ? 'Đăng nhập Admin' : 'Đăng nhập'}
+          </h1>
+          <label
+            className="block mt-4 text-sm font-medium text-slate-700"
+            htmlFor="site-password"
+          >
+            Mật khẩu
+          </label>
+          <input
+            id="site-password"
+            type="password"
+            value={authInput}
+            onChange={(e) => {
+              setAuthError(false);
+              setAuthInput(e.target.value);
+            }}
+            autoFocus
+            className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1769AA] focus:border-transparent"
+          />
+          {authError && (
+            <p className="mt-1 text-sm text-red-600">Mật khẩu không đúng</p>
+          )}
+          <button
+            type="submit"
+            className="mt-4 w-full px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
+          >
+            Đăng nhập
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   if (route.view === 'admin') {
     return (

@@ -31,10 +31,10 @@ import {
 import {
   AssignmentMode,
   AssignmentSubmission,
+  BOOTSTRAP_TEACHER_EMAILS,
   ClassLesson,
   ClassWorksheet,
   Classroom,
-  PRIMARY_TEACHER_EMAIL,
   TeacherAssignment,
   TeacherMember,
   UserRole,
@@ -1945,10 +1945,16 @@ export function AdminPage({
                 </div>
 
                 <div className="border-t border-slate-100 pt-4">
-                  <p className="text-xs font-semibold text-slate-500">Giáo viên chính (Mặc định)</p>
-                  <p className="mt-1 text-sm font-semibold text-slate-900">
-                    {PRIMARY_TEACHER_EMAIL}
+                  <p className="text-xs font-semibold text-slate-500">
+                    Tài khoản Giáo viên mặc định ({BOOTSTRAP_TEACHER_EMAILS.length})
                   </p>
+                  <ul className="mt-1.5 space-y-1">
+                    {BOOTSTRAP_TEACHER_EMAILS.map((email) => (
+                      <li key={email} className="text-sm font-semibold text-slate-900">
+                        {email.toLowerCase()}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
 

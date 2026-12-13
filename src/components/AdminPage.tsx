@@ -626,7 +626,7 @@ export function AdminPage({
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots flex items-center justify-center p-4">
+      <div className="min-h-screen bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots flex items-center justify-center p-4">
         <div className="bg-white border-2 border-[#BFDBFE] rounded-3xl shadow-sm px-6 py-5 text-sm font-medium text-[#5A6577]">
           Đang kiểm tra quyền tài khoản...
         </div>
@@ -636,7 +636,7 @@ export function AdminPage({
 
   if (!user) {
     return (
-      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
         <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
             <span className="font-display text-lg font-extrabold tracking-tight text-[#0F2744] whitespace-nowrap shrink-0">
@@ -687,7 +687,7 @@ export function AdminPage({
 
   if (role !== 'teacher') {
     return (
-      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
         <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
             <span className="font-display text-lg font-extrabold tracking-tight text-[#0F2744] whitespace-nowrap shrink-0">
@@ -763,7 +763,7 @@ export function AdminPage({
   };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
       {/* Desktop Left Sidebar — Strictly English Center / Teacher Portal */}
       <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:w-64 xl:w-[272px] shrink-0 bg-white/95 border-r border-[#DCE7F5] flex-col justify-between z-20">
         <div className="p-5 space-y-6">

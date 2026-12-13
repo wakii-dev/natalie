@@ -30,7 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
         />
       </head>
-      <body className="bg-[#FBF8F1] text-[#182945] antialiased selection:bg-[#1769AA]/15 selection:text-[#1769AA]">
+      <body className="bg-[#EFF8FF] text-[#0F2744] antialiased selection:bg-[#0EA5E9]/20 selection:text-[#0369A1]">
         {children}
       </body>
     </html>

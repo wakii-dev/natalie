@@ -3124,7 +3124,7 @@ export function GoogleClassroomHub({
                                   )}
                                 </div>
                               </div>
-                              <p className="mt-1.5 text-sm text-[#182945] whitespace-pre-line leading-relaxed">
+                              <p className="mt-1.5 text-sm text-[#0F2744] whitespace-pre-line leading-relaxed">
                                 {ann.text}
                               </p>
                               {links.length > 0 && (

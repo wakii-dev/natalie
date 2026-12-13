@@ -17,6 +17,7 @@ import { WorksheetRunner } from './components/WorksheetRunner';
 import { FlyersReviewStudio } from './components/FlyersReviewStudio';
 import { Part1AssignmentSheet } from './components/Part1AssignmentSheet';
 import { GrammarProgressRecord, GrammarStudio } from './components/GrammarStudio';
+import { FireworksCelebration } from './components/FireworksCelebration';
 import {
   ClassGrammarTopic,
   FLYERS_GRAMMAR_TOPICS,
@@ -32,6 +33,7 @@ import { auth, googleSignIn, signInWithGoogle, signOutUser, subscribeAccessToken
 import {
   AssignmentMode,
   ClassInvitePreview,
+  ClassLeaderboardEntry,
   ClassLesson,
   ClassMembership,
   ClassWorksheet,
@@ -49,6 +51,7 @@ import {
   loadAssignmentById,
   loadAssignmentsForRole,
   loadClassGrammarTopics,
+  loadClassLeaderboard,
   loadClassLessonById,
   loadClassLessons,
   loadClassWorksheetById,
@@ -70,6 +73,7 @@ import {
   syncCompanionMemoryToCloud,
   syncCompanionStateToCloud,
   syncDeckProgressToCloud,
+  syncStudentClassLeaderboard,
   syncUserPreferencesToCloud,
 } from './utils/firestoreSync';
 import {
@@ -86,6 +90,8 @@ import {
   DEFAULT_COMPANION_STATE,
   applyStudyReward,
   computeLearningPathGuidance,
+  getCompanionStage,
+  getEffectiveStreakInfo,
   getLocalDateKey,
   mergeCompanionStates,
   recordVocabSignal,
@@ -102,11 +108,14 @@ import {
 } from './utils/vocabSrs';
 import { Assistant3DEmote } from './three/companionBuilder';
 import { AssistantPulseEvent, VirtualAssistant3D } from './components/VirtualAssistant3D';
+import { AssistantSoundKind } from './utils/assistantAudio';
 import { speakEnglish } from './utils/speech';
 import {
   AssistantNavTarget,
   MINIGAME_SELECT_EVENT,
   SelectedMinigameId,
+  emitDeckCelebration,
+  emitPetLevelUp,
   grantPetCareRewards,
 } from './utils/petBridge';
 import {
@@ -201,6 +210,10 @@ export default function App() {
   >({});
   const [classContentLoading, setClassContentLoading] = useState<boolean>(false);
   const [seedingClassCurriculum, setSeedingClassCurriculum] = useState<boolean>(false);
+  const [leaderboardEntries, setLeaderboardEntries] = useState<ClassLeaderboardEntry[]>([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState<boolean>(false);
+  const [leaderboardPermissionDenied, setLeaderboardPermissionDenied] = useState<boolean>(false);
+  const lastSyncedLeaderboardSigRef = useRef<string>('');
 
   const [companion, setCompanion] = useState<CloudCompanionState>(() =>
     readStorage<CloudCompanionState>(STORAGE_KEYS.companion, DEFAULT_COMPANION_STATE)
@@ -254,13 +267,19 @@ export default function App() {
   const pulseCounterRef = useRef<number>(0);
 
   const emitAssistantPulse = useCallback(
-    (emote: Assistant3DEmote, message?: string, moodDelta?: number) => {
+    (
+      emote: Assistant3DEmote,
+      message?: string,
+      moodDelta?: number,
+      sound?: AssistantSoundKind
+    ) => {
       pulseCounterRef.current += 1;
       setAssistantPulse({
         nonce: pulseCounterRef.current,
         emote,
         message,
         moodDelta,
+        sound,
       });
     },
     []
@@ -327,6 +346,9 @@ export default function App() {
         setClassLessons([]);
         setClassWorksheets([]);
         setWorksheetSubmissions({});
+        setLeaderboardEntries([]);
+        setLeaderboardPermissionDenied(false);
+        lastSyncedLeaderboardSigRef.current = '';
         setAssignments([]);
         setLinkedAssignment(null);
         setLinkedLesson(null);
@@ -842,6 +864,117 @@ export default function App() {
       cancelled = true;
     };
   }, [canAccessSelectedClass, selectedClassId, role, user]);
+
+  const refreshClassLeaderboard = useCallback(async (classId: string) => {
+    if (!classId || !auth.currentUser || !auth.currentUser.emailVerified) {
+      setLeaderboardEntries([]);
+      setLeaderboardPermissionDenied(false);
+      setLeaderboardLoading(false);
+      return;
+    }
+    setLeaderboardLoading(true);
+    try {
+      const res = await loadClassLeaderboard(classId);
+      setLeaderboardEntries(res.entries);
+      setLeaderboardPermissionDenied(res.permissionDenied);
+    } catch (err) {
+      console.error('Failed to load class leaderboard:', err);
+    } finally {
+      setLeaderboardLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!canAccessSelectedClass || !selectedClassId) {
+      setLeaderboardEntries([]);
+      setLeaderboardPermissionDenied(false);
+      setLeaderboardLoading(false);
+      return;
+    }
+    void refreshClassLeaderboard(selectedClassId);
+  }, [canAccessSelectedClass, selectedClassId, refreshClassLeaderboard]);
+
+  const masteredWordsCount = useMemo(
+    () => Object.values(masteryMap).filter(Boolean).length,
+    [masteryMap]
+  );
+
+  const syncLeaderboardClassIds = useMemo(() => {
+    if (role === 'teacher') {
+      return teacherClasses.map((c) => c.id);
+    }
+    return studentMemberships
+      .filter((m) => m.status === 'active')
+      .map((m) => m.classId);
+  }, [role, teacherClasses, studentMemberships]);
+
+  const syncLeaderboardClassIdsKey = syncLeaderboardClassIds.join(',');
+
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || syncing || !syncLeaderboardClassIdsKey) {
+      return;
+    }
+    const targetClassIds = syncLeaderboardClassIdsKey.split(',').filter(Boolean);
+    if (targetClassIds.length === 0) return;
+
+    const level = getCompanionStage(companion.xp).stage.level;
+    const streakInfo = getEffectiveStreakInfo(companion);
+    const displayStreak = streakInfo.displayStreak;
+    const bestStreak = Math.max(companion.bestStreak, displayStreak);
+    const studentName = user.displayName || 'Học sinh';
+
+    const sig = [
+      user.uid,
+      syncLeaderboardClassIdsKey,
+      studentName,
+      companion.companionType,
+      companion.companionName,
+      companion.xp,
+      level,
+      displayStreak,
+      bestStreak,
+      masteredWordsCount,
+    ].join('|');
+
+    if (lastSyncedLeaderboardSigRef.current === sig) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      lastSyncedLeaderboardSigRef.current = sig;
+      void syncStudentClassLeaderboard(user, targetClassIds, {
+        studentName,
+        companionType: companion.companionType,
+        companionName: companion.companionName,
+        xp: companion.xp,
+        level,
+        streak: displayStreak,
+        bestStreak,
+        masteredWordsCount,
+      })
+        .then(() => {
+          if (!cancelled && selectedClassId && targetClassIds.includes(selectedClassId)) {
+            void refreshClassLeaderboard(selectedClassId);
+          }
+        })
+        .catch((err) => {
+          console.error('Leaderboard sync failed:', err);
+        });
+    }, 1200);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    authReady,
+    user,
+    syncing,
+    syncLeaderboardClassIdsKey,
+    companion,
+    masteredWordsCount,
+    selectedClassId,
+    refreshClassLeaderboard,
+  ]);
 
   useEffect(() => {
     const code = route.joinCode;
@@ -1422,10 +1555,12 @@ export default function App() {
       setCompanion((prev) => {
         const { nextState, xpEarned, leveledUpTo } = applyStudyReward(prev, options);
         if (leveledUpTo) {
+          emitPetLevelUp(leveledUpTo, nextState.companionName);
           emitAssistantPulse(
             'dance',
             `Tuyệt vời! Bạn vừa thăng lên Cấp ${leveledUpTo}!`,
-            25
+            25,
+            'levelup'
           );
         } else if (xpEarned > 0) {
           emitAssistantPulse(
@@ -1446,14 +1581,34 @@ export default function App() {
   );
 
   const rewardVocabMastery = useCallback(
-    (deck: VocabDeck, newlyMasteredItemId: string | null, nextMastery: Record<string, boolean>) => {
+    (
+      deck: VocabDeck,
+      newlyMasteredItemId: string | null,
+      nextMastery: Record<string, boolean>,
+      options?: { celebrateOnAllMastered?: boolean }
+    ) => {
       const todayKey = getLocalDateKey();
       const allMastered =
         deck.items.length > 0 && deck.items.every((item) => nextMastery[item.id]);
 
+      if (options?.celebrateOnAllMastered && allMastered && newlyMasteredItemId) {
+        emitDeckCelebration({
+          deckTitle: deck.title,
+          score: deck.items.length,
+          total: deck.items.length,
+          isPerfect: true,
+          headline: 'Hoàn thành xuất sắc 100%!',
+          subtitle: 'Xuất sắc! Bạn đã thuộc 100% từ vựng trong bộ này!',
+        });
+      }
+
       setCompanion((prev) => {
         let working = prev;
         let changed = false;
+        let maxLeveledUpTo: number | null = null;
+        const deckCompleteId = `deck-complete-${deck.id}`;
+        const willCelebrateDeckComplete =
+          allMastered && !working.rewardedTaskIds.includes(deckCompleteId);
 
         if (newlyMasteredItemId) {
           const resWord = applyStudyReward(working, {
@@ -1463,6 +1618,7 @@ export default function App() {
           });
           working = resWord.nextState;
           changed = true;
+          if (resWord.leveledUpTo) maxLeveledUpTo = resWord.leveledUpTo;
           grantPetCareRewards({
             treats: 1,
             happinessDelta: 6,
@@ -1480,28 +1636,48 @@ export default function App() {
           });
           working = resDeckDay.nextState;
           changed = true;
+          if (resDeckDay.leveledUpTo) {
+            maxLeveledUpTo = Math.max(maxLeveledUpTo ?? 0, resDeckDay.leveledUpTo);
+          }
         }
 
-        if (allMastered) {
-          const deckCompleteId = `deck-complete-${deck.id}`;
-          if (!working.rewardedTaskIds.includes(deckCompleteId)) {
-            const resComplete = applyStudyReward(working, {
-              xpAmount: 30,
-              taskId: deckCompleteId,
-              countAsDailyTask: true,
-            });
-            working = resComplete.nextState;
-            changed = true;
-            grantPetCareRewards({
-              treats: 2,
-              pats: 2,
-              dances: 1,
-              happinessDelta: 15,
-              satietyDelta: 10,
-              caption: 'Xong bộ từ! +2 Cho ăn, +2 Xoa đầu, +1 Nhảy!',
-              source: 'study',
-            });
+        if (willCelebrateDeckComplete) {
+          const resComplete = applyStudyReward(working, {
+            xpAmount: 30,
+            taskId: deckCompleteId,
+            countAsDailyTask: true,
+          });
+          working = resComplete.nextState;
+          changed = true;
+          if (resComplete.leveledUpTo) {
+            maxLeveledUpTo = Math.max(maxLeveledUpTo ?? 0, resComplete.leveledUpTo);
           }
+          grantPetCareRewards({
+            treats: 2,
+            pats: 2,
+            dances: 1,
+            happinessDelta: 15,
+            satietyDelta: 10,
+            caption: 'Xong bộ từ! +2 Cho ăn, +2 Xoa đầu, +1 Nhảy!',
+            source: 'study',
+          });
+        }
+
+        if (maxLeveledUpTo) {
+          emitPetLevelUp(maxLeveledUpTo, working.companionName);
+          emitAssistantPulse(
+            'dance',
+            `Tuyệt vời! Bạn vừa thăng lên Cấp ${maxLeveledUpTo}!`,
+            25,
+            'levelup'
+          );
+        } else if (willCelebrateDeckComplete) {
+          emitAssistantPulse(
+            'dance',
+            `Xuất sắc! Hoàn thành 100% bộ từ "${deck.title}"!`,
+            25,
+            'deck_complete'
+          );
         }
 
         if (changed && user && user.emailVerified) {
@@ -1512,7 +1688,7 @@ export default function App() {
         return changed ? working : prev;
       });
     },
-    [user]
+    [user, emitAssistantPulse]
   );
 
   const handleUpdateCompanionProfile = useCallback(
@@ -1684,7 +1860,22 @@ export default function App() {
     }
 
     pushDeckProgressIfSignedIn(activeDeck, nextMastery, nextBest);
-    rewardVocabMastery(activeDeck, firstNewMasteredId, nextMastery);
+    if (activeDeck.items.length > 0) {
+      const isPerfect = scorePercent === 100;
+      emitDeckCelebration({
+        deckTitle: activeDeck.title,
+        score: correctItemIds.length,
+        total: activeDeck.items.length,
+        isPerfect,
+        headline: isPerfect ? 'Hoàn thành xuất sắc 100%!' : 'Hoàn thành bài Part 1!',
+        subtitle: isPerfect
+          ? `Xuất sắc! Hoàn thành 100% (${correctItemIds.length}/${activeDeck.items.length}) bài Part 1!`
+          : `Chúc mừng! Hoàn thành ${correctItemIds.length}/${activeDeck.items.length} từ (${scorePercent}%) bài Part 1!`,
+      });
+    }
+    rewardVocabMastery(activeDeck, firstNewMasteredId, nextMastery, {
+      celebrateOnAllMastered: false,
+    });
 
     if (scorePercent >= 50) {
       rewardCompanion({
@@ -1709,7 +1900,11 @@ export default function App() {
     }
   };
 
-  const handleMarkMastery = (itemId: string, mastered: boolean) => {
+  const handleMarkMastery = (
+    itemId: string,
+    mastered: boolean,
+    celebrateOnComplete = false
+  ) => {
     const wasMastered = Boolean(masteryMap[itemId]);
     const nextMastery = { ...masteryMap, [itemId]: mastered };
     setMasteryMap(nextMastery);
@@ -1720,14 +1915,16 @@ export default function App() {
       }
       pushDeckProgressIfSignedIn(activeDeck, nextMastery, bestScores[activeDeck.id] || 0);
       if (mastered) {
-        rewardVocabMastery(activeDeck, wasMastered ? null : itemId, nextMastery);
+        rewardVocabMastery(activeDeck, wasMastered ? null : itemId, nextMastery, {
+          celebrateOnAllMastered: celebrateOnComplete,
+        });
       }
     }
   };
 
   const handleToggleMastery = (itemId: string) => {
     const nextValue = !masteryMap[itemId];
-    handleMarkMastery(itemId, nextValue);
+    handleMarkMastery(itemId, nextValue, true);
   };
 
   const handleRefreshTeacherData = async (classesOverride?: Classroom[]) => {
@@ -2354,6 +2551,10 @@ export default function App() {
       onDismissAutoJoinedBanner={() => setAutoJoinedBanner(null)}
       srsRevision={srsRevision}
       externalOverlayOpen={route.view !== 'home'}
+      leaderboardEntries={leaderboardEntries}
+      leaderboardLoading={leaderboardLoading}
+      leaderboardPermissionDenied={leaderboardPermissionDenied}
+      onRefreshLeaderboard={() => void refreshClassLeaderboard(selectedClassId)}
     />
   ) : null;
 
@@ -2482,7 +2683,7 @@ export default function App() {
   if (route.view === 'lesson') {
     if (!authReady || routeContentLoading) {
       return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2501,7 +2702,7 @@ export default function App() {
 
     if (!user || !user.emailVerified) {
       return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2542,7 +2743,7 @@ export default function App() {
 
     if (routeContentError || !linkedLesson) {
       return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2646,7 +2847,7 @@ export default function App() {
   if (route.view === 'worksheet') {
     if (!authReady || routeContentLoading) {
       return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2665,7 +2866,7 @@ export default function App() {
 
     if (!user || !user.emailVerified) {
       return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2706,7 +2907,7 @@ export default function App() {
 
     if (routeContentError || !linkedWorksheet) {
       return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2767,12 +2968,26 @@ export default function App() {
               countAsDailyTask: true,
             });
             let nextState = baseReward.nextState;
+            let maxLeveledUpTo: number | null = baseReward.leveledUpTo ?? null;
             if (maxScore > 0 && wsScore / maxScore >= 0.8) {
-              nextState = applyStudyReward(nextState, {
+              const highRes = applyStudyReward(nextState, {
                 xpAmount: 15,
                 taskId: `ws-high-${ws.id}`,
                 countAsDailyTask: false,
-              }).nextState;
+              });
+              nextState = highRes.nextState;
+              if (highRes.leveledUpTo) {
+                maxLeveledUpTo = Math.max(maxLeveledUpTo ?? 0, highRes.leveledUpTo);
+              }
+            }
+            if (maxLeveledUpTo) {
+              emitPetLevelUp(maxLeveledUpTo, nextState.companionName);
+              emitAssistantPulse(
+                'dance',
+                `Tuyệt vời! Bạn vừa thăng lên Cấp ${maxLeveledUpTo}!`,
+                25,
+                'levelup'
+              );
             }
             if (user.emailVerified) {
               void syncCompanionStateToCloud(user.uid, nextState).catch((err) =>
@@ -2800,7 +3015,7 @@ export default function App() {
     (route.view === 'study' && route.classId && route.lessonId && (!authReady || routeContentLoading))
   ) {
     return (
-      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
         <Header
           mode={mode}
           onModeChange={setMode}
@@ -2819,7 +3034,7 @@ export default function App() {
 
   if (resolvedDeckResult.requiresAuth) {
     return (
-      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
         <Header
           mode={mode}
           onModeChange={setMode}
@@ -2860,7 +3075,7 @@ export default function App() {
 
   if (resolvedDeckResult.notFound || !activeDeck) {
     return (
-      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
         <Header
           mode={mode}
           onModeChange={setMode}
@@ -2899,7 +3114,7 @@ export default function App() {
   const showPart1SheetView = isPart1Assignment && mode === 'dictation' && part1View === 'sheet';
 
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
       <Header
         mode={mode}
         onModeChange={(nextMode) => setMode(nextMode)}
@@ -3062,6 +3277,7 @@ export default function App() {
 
             {mode === 'flashcards' && (
               <FlashcardDeck
+                deckTitle={activeDeck.title}
                 items={orderedItems}
                 currentIndex={currentIndex}
                 direction={direction}
@@ -3225,6 +3441,7 @@ export default function App() {
         }
         onGoHome={() => navigateTo(returnHomeUrl)}
       />
+      <FireworksCelebration />
     </>
   );
 }

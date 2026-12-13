@@ -50,6 +50,8 @@ import {
   ASSISTANT_OPEN_EVENT,
   AssistantNavTarget,
   AssistantOpenDetail,
+  DECK_COMPLETE_CELEBRATION_EVENT,
+  DeckCelebrationDetail,
   HERO_ASSISTANT_SLOT_EVENT,
   HERO_ASSISTANT_SLOT_ID,
   HERO_SLOT_ID,
@@ -85,6 +87,7 @@ export interface AssistantPulseEvent {
   emote: Assistant3DEmote;
   message?: string;
   moodDelta?: number;
+  sound?: AssistantSoundKind;
 }
 
 type ProactiveAction = AssistantNavTarget | 'feed' | 'soothe' | 'speak-word' | 'hint-word';
@@ -797,13 +800,42 @@ export function VirtualAssistant3D({
         setPendingPrefillQuestion(detail.prefillQuestion.trim());
       }
     };
+    const onDeckCelebration = (ev: Event) => {
+      const detail = (ev as CustomEvent<DeckCelebrationDetail>).detail;
+      if (!detail) return;
+      const isPerfect =
+        typeof detail.isPerfect === 'boolean'
+          ? detail.isPerfect
+          : typeof detail.score === 'number' &&
+            typeof detail.total === 'number' &&
+            detail.total > 0
+          ? detail.score >= detail.total
+          : false;
+      setEmote('dance');
+      setReactionNonce((n) => n + 1);
+      if (detail.deckTitle) {
+        setFloatingLine(
+          isPerfect
+            ? `Hoàn thành 100% "${detail.deckTitle}"! Xuất sắc quá!`
+            : `Chúc mừng cậu hoàn thành bộ "${detail.deckTitle}"! Tuyệt vời lắm!`
+        );
+        if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
+        bannerTimerRef.current = window.setTimeout(() => setFloatingLine(null), 4600);
+      }
+      if (emoteTimerRef.current) window.clearTimeout(emoteTimerRef.current);
+      emoteTimerRef.current = window.setTimeout(() => {
+        setEmote(resolveRestEmote(liveStatusRef.current.happiness, liveStatusRef.current.satiety));
+      }, 3800);
+    };
     window.addEventListener(PET_CARE_SYNC_EVENT, onCareSync);
     window.addEventListener(ASSISTANT_OPEN_EVENT, onOpenPanel);
+    window.addEventListener(DECK_COMPLETE_CELEBRATION_EVENT, onDeckCelebration);
     return () => {
       window.removeEventListener(PET_CARE_SYNC_EVENT, onCareSync);
       window.removeEventListener(ASSISTANT_OPEN_EVENT, onOpenPanel);
+      window.removeEventListener(DECK_COMPLETE_CELEBRATION_EVENT, onDeckCelebration);
     };
-  }, []);
+  }, [resolveRestEmote]);
 
   const showFloatingLine = useCallback((line: string, durationMs = 4600) => {
     setFloatingLine(line);
@@ -817,7 +849,7 @@ export function VirtualAssistant3D({
       options?: {
         durationMs?: number;
         jumpSpin?: boolean;
-        sound?: 'greet' | 'happy' | 'celebrate' | 'dance' | 'sulky' | 'think' | 'talk' | 'step';
+        sound?: AssistantSoundKind;
         line?: string;
         speakLine?: boolean;
         moodDelta?: number;
@@ -1071,7 +1103,7 @@ export function VirtualAssistant3D({
       const delta = typeof pulse.moodDelta === 'number' ? pulse.moodDelta : 12;
       triggerEmoteAction(pulse.emote, {
         jumpSpin: true,
-        sound: pulse.emote === 'dance' ? 'dance' : 'celebrate',
+        sound: pulse.sound ?? (pulse.emote === 'dance' ? 'dance' : 'celebrate'),
         line: pulse.message,
         durationMs: 3200,
         moodDelta: delta,
@@ -1514,7 +1546,7 @@ export function VirtualAssistant3D({
       source: 'floating',
     });
     triggerEmoteAction('eat', {
-      sound: 'happy',
+      sound: 'feed',
       line: msg,
       speakLine: true,
     });
@@ -1630,7 +1662,7 @@ export function VirtualAssistant3D({
       onAwardMiniXp?.(5, `pet-mini-${new Date().toISOString().slice(0, 10)}-${nextWins}`);
       triggerEmoteAction(picked === 'dance' ? 'dance' : 'celebrate', {
         jumpSpin: true,
-        sound: picked === 'dance' ? 'dance' : 'celebrate',
+        sound: picked === 'feed' ? 'reward' : picked === 'dance' ? 'dance' : 'celebrate',
       });
       miniNextTimerRef.current = window.setTimeout(() => {
         startNextMiniQuiz();
@@ -2516,10 +2548,10 @@ export function VirtualAssistant3D({
           } overflow-y-auto pr-1 space-y-2.5`}
         >
           {!dockedHero && (
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="font-semibold text-[#64748B]">Thú cưng:</span>
-              <div className="flex items-center gap-1">
-                {(['owl', 'fox', 'dragon'] as CompanionType[]).map((typeKey) => {
+            <div className="flex items-start justify-between gap-2 text-[11px]">
+              <span className="font-semibold text-[#64748B] pt-1 shrink-0">Thú cưng:</span>
+              <div className="flex flex-wrap items-center justify-end gap-1">
+                {(['owl', 'fox', 'dragon', 'bird', 'fish', 'frog'] as CompanionType[]).map((typeKey) => {
                   const info = COMPANION_CATALOG[typeKey];
                   const active = companion.companionType === typeKey;
                   return (

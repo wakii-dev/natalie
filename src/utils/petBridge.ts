@@ -1,4 +1,5 @@
 import type { Assistant3DEmote } from '../three/companionBuilder';
+import { playAssistantChime } from './assistantAudio';
 
 export const PET_MOOD_STORAGE_KEY = 'flyers_3d_assistant_happiness_v1';
 export const PET_HUNGER_STORAGE_KEY = 'flyers_3d_assistant_satiety_v1';
@@ -9,6 +10,8 @@ export const PET_LAST_ACTION_AT_STORAGE_KEY = 'flyers_3d_pet_last_action_at_v1';
 export const PET_LAST_DECAY_AT_STORAGE_KEY = 'flyers_3d_pet_last_decay_at_v1';
 
 export const PET_CARE_SYNC_EVENT = 'flyers-pet-care-sync';
+export const PET_LEVEL_UP_EVENT = 'flyers-pet-level-up';
+export const DECK_COMPLETE_CELEBRATION_EVENT = 'flyers-deck-complete-celebration';
 export const ASSISTANT_OPEN_EVENT = 'flyers-assistant-open';
 export const HOME_TAB_CHANGE_EVENT = 'flyers-home-tab-change';
 export const PET_STAGE_OWNER_EVENT = 'flyers-pet-stage-owner';
@@ -384,6 +387,65 @@ export function stepPetInactivityDecay(): PetStatusSnapshot | null {
   }
 }
 
+export interface PetLevelUpDetail {
+  level: number;
+  companionName?: string;
+}
+
+let lastLevelUpDispatchAt = 0;
+
+export function emitPetLevelUp(level: number, companionName?: string): void {
+  if (!Number.isFinite(level) || level <= 1) return;
+  const now = Date.now();
+  if (now - lastLevelUpDispatchAt < 250) return;
+  lastLevelUpDispatchAt = now;
+
+  playAssistantChime('levelup');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent<PetLevelUpDetail>(PET_LEVEL_UP_EVENT, {
+        detail: { level, companionName },
+      })
+    );
+  }
+}
+
+export interface DeckCelebrationDetail {
+  deckTitle?: string;
+  score?: number;
+  total?: number;
+  headline?: string;
+  subtitle?: string;
+  isPerfect?: boolean;
+  timestamp: number;
+}
+
+let lastDeckCelebrationAt = 0;
+
+export function resetDeckCelebrationCooldown(): void {
+  lastDeckCelebrationAt = 0;
+}
+
+export function emitDeckCelebration(
+  detail?: Omit<DeckCelebrationDetail, 'timestamp'>
+): void {
+  const now = Date.now();
+  if (now - lastDeckCelebrationAt < 1200) return;
+  lastDeckCelebrationAt = now;
+
+  playAssistantChime('deck_complete');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent<DeckCelebrationDetail>(DECK_COMPLETE_CELEBRATION_EVENT, {
+        detail: {
+          ...detail,
+          timestamp: now,
+        },
+      })
+    );
+  }
+}
+
 export function grantPetCareRewards(options: {
   treats?: number;
   pats?: number;
@@ -409,6 +471,13 @@ export function grantPetCareRewards(options: {
     source: options.source || 'study',
   };
   writePetStatus(next);
+
+  if (addTreats > 0) {
+    playAssistantChime('reward');
+  } else if (addPats > 0 || addDances > 0) {
+    playAssistantChime('celebrate');
+  }
+
   return next;
 }
 

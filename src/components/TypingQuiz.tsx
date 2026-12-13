@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, HelpCircle, RotateCcw, SkipForward, Volume2, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, HelpCircle, RotateCcw, SkipForward, Sparkles, Trophy, Volume2, XCircle } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
 import { deriveTwoLetterPrefix } from '../utils/answerMatch';
 import {
   ASSISTANT_COACH_COMMAND_EVENT,
   AssistantCoachCommandDetail,
+  emitDeckCelebration,
   emitLiveActivityEvent,
 } from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
@@ -114,6 +115,7 @@ export function TypingQuiz({
 
   const inputRef = useRef<HTMLInputElement>(null);
   const nextBtnRef = useRef<HTMLButtonElement>(null);
+  const celebratedRunRef = useRef(false);
 
   const isCompleted = currentIndex >= items.length;
   const currentItem = !isCompleted ? items[currentIndex] : null;
@@ -170,6 +172,24 @@ export function TypingQuiz({
       });
     } else if (items.length > 0 && isCompleted) {
       const accuracy = Math.round((score / items.length) * 100);
+      const isPerfect = score === items.length;
+      if (!celebratedRunRef.current) {
+        celebratedRunRef.current = true;
+        emitDeckCelebration({
+          deckTitle,
+          score,
+          total: items.length,
+          isPerfect,
+          headline: isPerfect ? 'Hoàn thành xuất sắc 100%!' : 'Hoàn thành bộ từ vựng!',
+          subtitle: isPerfect
+            ? dictationMode
+              ? `Xuất sắc! Đạt 100% (${score}/${items.length}) Nghe & Viết!`
+              : `Xuất sắc! Đạt 100% (${score}/${items.length}) Gõ từ vựng!`
+            : dictationMode
+            ? `Chúc mừng! Hoàn thành ${score}/${items.length} từ (${accuracy}%) Nghe & Viết!`
+            : `Chúc mừng! Hoàn thành ${score}/${items.length} từ (${accuracy}%) Gõ từ vựng!`,
+        });
+      }
       emitLiveActivityEvent({
         activityKind,
         title: activityTitle,
@@ -183,6 +203,9 @@ export function TypingQuiz({
             ? `Xuất sắc ${score}/${items.length} câu! Chơi mini game ăn mừng cùng mình nhé!`
             : `Cậu đã hoàn thành ${score}/${items.length} câu! Ôn thêm một vòng game nhẹ nhàng nha.`,
       });
+    }
+    if (!isCompleted) {
+      celebratedRunRef.current = false;
     }
 
     const focusTimer = window.setTimeout(() => {
@@ -457,16 +480,32 @@ export function TypingQuiz({
   if (isCompleted) {
     const missedItems = items.filter((item) => answeredIds[item.id] !== 'correct');
     const accuracy = Math.round((score / items.length) * 100);
+    const isPerfect = score === items.length;
 
     return (
-      <section className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-6 sm:p-10 shadow-sm">
+      <section
+        className={`rounded-3xl p-6 sm:p-10 shadow-sm border-2 ${
+          isPerfect
+            ? 'bg-gradient-to-br from-[#FFFBEB] via-[#FFFFFF] to-[#EFF6FF] border-[#FACC15]'
+            : 'bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-[#BFDBFE]'
+        }`}
+      >
         <div className="max-w-lg mx-auto text-center">
+          {isPerfect && (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF3C7] border border-[#FCD34D] text-[#B45309] text-xs font-extrabold mb-3">
+              <Trophy className="w-3.5 h-3.5 text-[#D97706]" />
+              <span>100% Xuất sắc!</span>
+              <Sparkles className="w-3.5 h-3.5 text-[#F59E0B]" />
+            </div>
+          )}
           <p className="text-sm font-bold text-[#0284C7]">{deckTitle}</p>
           <h1 className="mt-2 font-display text-3xl font-extrabold text-[#0F2744]">
-            Hoàn thành lượt luyện tập
+            {isPerfect ? 'Hoàn thành xuất sắc 100%!' : 'Hoàn thành lượt luyện tập'}
           </h1>
           <p className="mt-2 text-[#5A6577]">
-            Bạn đã hoàn thành toàn bộ danh sách từ vựng trong chế độ gõ từ.
+            {isPerfect
+              ? 'Tuyệt vời! Bạn đã đạt điểm tuyệt đối 100% toàn bộ bộ từ vựng!'
+              : 'Bạn đã hoàn thành toàn bộ danh sách từ vựng trong chế độ gõ từ.'}
           </p>
 
           <div className="mt-8 grid grid-cols-3 gap-4 border-y border-[#DCE7F5] py-6">
@@ -519,7 +558,7 @@ export function TypingQuiz({
     <section className="bg-white border-2 border-[#BFDBFE] rounded-3xl p-4 sm:p-8 shadow-sm">
       <div className="flex items-center justify-between gap-2.5 sm:gap-4">
         <div className="text-xs sm:text-sm text-[#5A6577] flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-[#182945] tabular-nums">
+          <span className="font-semibold text-[#0F2744] tabular-nums">
             Câu {currentIndex + 1}/{items.length}
           </span>
           {currentItem?.pos && (

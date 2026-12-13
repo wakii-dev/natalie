@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, RotateCw, Volume2, X } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
 import { speakEnglish } from '../utils/speech';
 import {
   ASSISTANT_COACH_COMMAND_EVENT,
   AssistantCoachCommandDetail,
+  emitDeckCelebration,
   emitLiveActivityEvent,
 } from '../utils/petBridge';
 import { buildProgressiveCoachCue } from '../utils/studyCoach';
@@ -13,6 +14,7 @@ import { Direction } from './TypingQuiz';
 import { ExampleSentence } from './ExampleSentence';
 
 interface FlashcardDeckProps {
+  deckTitle?: string;
   items: VocabItem[];
   currentIndex: number;
   direction: Direction;
@@ -23,6 +25,7 @@ interface FlashcardDeckProps {
 }
 
 export function FlashcardDeck({
+  deckTitle,
   items,
   currentIndex,
   direction,
@@ -32,9 +35,14 @@ export function FlashcardDeck({
   onMarkMastery,
 }: FlashcardDeckProps) {
   const [flipped, setFlipped] = useState(false);
+  const visitedIndicesRef = useRef<Set<number>>(new Set());
 
   const safeIndex = Math.min(Math.max(0, currentIndex), Math.max(0, items.length - 1));
   const currentItem = items[safeIndex];
+
+  useEffect(() => {
+    visitedIndicesRef.current.clear();
+  }, [deckTitle, items]);
 
   useEffect(() => {
     setFlipped(false);
@@ -65,6 +73,47 @@ export function FlashcardDeck({
     };
   }, []);
 
+  const advanceCard = useCallback(
+    (markedMastered?: boolean) => {
+      if (items.length === 0 || !currentItem) return;
+
+      visitedIndicesRef.current.add(safeIndex);
+
+      const wasAllMastered = items.every((item) => Boolean(masteryMap[item.id]));
+      const nextMasteredCount = items.filter((item) => {
+        if (item.id === currentItem.id && typeof markedMastered === 'boolean') {
+          return markedMastered;
+        }
+        return Boolean(masteryMap[item.id]);
+      }).length;
+      const isNowAllMastered = nextMasteredCount === items.length;
+      const reachedDeckEnd =
+        safeIndex === items.length - 1 &&
+        (items.length === 1 ||
+          visitedIndicesRef.current.size >= Math.min(items.length, 2) ||
+          typeof markedMastered === 'boolean');
+      const finishedFullPass = visitedIndicesRef.current.size >= items.length;
+
+      if ((markedMastered === true && isNowAllMastered && !wasAllMastered) || reachedDeckEnd || finishedFullPass) {
+        const isPerfect = isNowAllMastered;
+        emitDeckCelebration({
+          deckTitle,
+          score: nextMasteredCount,
+          total: items.length,
+          isPerfect,
+          headline: isPerfect ? 'Hoàn thành xuất sắc 100%!' : 'Hoàn thành bộ từ vựng!',
+          subtitle: isPerfect
+            ? `Xuất sắc! Đã thuộc 100% (${items.length}/${items.length}) thẻ từ vựng!`
+            : `Chúc mừng! Đã hoàn thành lượt học ${items.length} thẻ ghi nhớ!`,
+        });
+        visitedIndicesRef.current.clear();
+      }
+
+      onIndexChange((safeIndex + 1) % items.length);
+    },
+    [items, currentItem, safeIndex, masteryMap, deckTitle, onIndexChange]
+  );
+
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
@@ -80,14 +129,14 @@ export function FlashcardDeck({
           return next;
         });
       } else if (e.key === 'ArrowRight') {
-        onIndexChange((safeIndex + 1) % items.length);
+        advanceCard();
       } else if (e.key === 'ArrowLeft') {
         onIndexChange((safeIndex - 1 + items.length) % items.length);
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [safeIndex, items.length, currentItem, autoSpeak, onIndexChange]);
+  }, [safeIndex, items.length, currentItem, autoSpeak, onIndexChange, advanceCard]);
 
   const coachCue = useMemo(
     () =>
@@ -113,12 +162,12 @@ export function FlashcardDeck({
       } else if (detail.command === 'speak-normal') {
         speakEnglish(currentItem.en, 0.96);
       } else if (detail.command === 'next') {
-        onIndexChange((safeIndex + 1) % items.length);
+        advanceCard();
       }
     };
     window.addEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
     return () => window.removeEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
-  }, [currentItem, safeIndex, items.length, onIndexChange]);
+  }, [currentItem, advanceCard]);
 
   if (!currentItem || !coachCue) {
     return (
@@ -207,7 +256,7 @@ export function FlashcardDeck({
         className={`mt-4 sm:mt-6 min-h-[210px] sm:min-h-[260px] flex flex-col items-center justify-center p-5 sm:p-8 rounded-3xl border-2 transition-colors text-center select-none cursor-pointer ${
           flipped
             ? 'bg-gradient-to-br from-[#EFF6FF] via-[#F4FAFF] to-[#FFFDF4] border-[#7DD3FC]'
-            : 'bg-gradient-to-br from-[#F8FBFF] to-[#FFFDF8] border-[#DCE7F5] hover:border-[#7DD3FC]'
+            : 'bg-gradient-to-br from-[#F8FBFF] to-[#FFFFFF] border-[#DCE7F5] hover:border-[#7DD3FC]'
         }`}
       >
         <p className="text-xs font-medium text-[#5A6577]">
@@ -275,8 +324,8 @@ export function FlashcardDeck({
               progressLabel: `Thẻ ${safeIndex + 1}/${items.length}`,
               message: `Đánh dấu ôn lại "${currentItem.en}" — nhớ nghĩa "${currentItem.vi}" nha!`,
             });
+            advanceCard(false);
             onMarkMastery(currentItem.id, false);
-            onIndexChange((safeIndex + 1) % items.length);
           }}
           className="order-1 sm:order-2 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 rounded-xl transition-colors whitespace-nowrap shrink-0"
         >
@@ -300,8 +349,8 @@ export function FlashcardDeck({
               progressLabel: `Thẻ ${safeIndex + 1}/${items.length}`,
               message: `Tuyệt! Đã thuộc "${currentItem.en}" (${currentItem.vi}) rồi!`,
             });
+            advanceCard(true);
             onMarkMastery(currentItem.id, true);
-            onIndexChange((safeIndex + 1) % items.length);
           }}
           className="order-2 sm:order-3 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0"
         >
@@ -311,7 +360,7 @@ export function FlashcardDeck({
 
         <button
           type="button"
-          onClick={() => onIndexChange((safeIndex + 1) % items.length)}
+          onClick={() => advanceCard()}
           className="order-4 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap shrink-0"
         >
           Thẻ tiếp

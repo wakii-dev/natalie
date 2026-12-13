@@ -26,6 +26,7 @@ import { speakEnglish } from '../utils/speech';
 import {
   AssignmentMode,
   ClassInvitePreview,
+  ClassLeaderboardEntry,
   ClassLesson,
   ClassMembership,
   ClassWorksheet,
@@ -138,6 +139,10 @@ interface HomePageProps {
   onDismissAutoJoinedBanner?: () => void;
   srsRevision?: number;
   externalOverlayOpen?: boolean;
+  leaderboardEntries?: ClassLeaderboardEntry[];
+  leaderboardLoading?: boolean;
+  leaderboardPermissionDenied?: boolean;
+  onRefreshLeaderboard?: () => void;
 }
 
 type DeckFilter = 'all' | 'builtin' | 'custom';
@@ -213,6 +218,10 @@ export function HomePage({
   onDismissAutoJoinedBanner,
   srsRevision = 0,
   externalOverlayOpen = false,
+  leaderboardEntries = [],
+  leaderboardLoading = false,
+  leaderboardPermissionDenied = false,
+  onRefreshLeaderboard,
 }: HomePageProps) {
   const availableGrammarTopics = useMemo(
     () =>
@@ -673,7 +682,7 @@ export function HomePage({
   };
 
   return (
-    <div className="relative min-h-[100dvh] h-[100dvh] overflow-hidden flex flex-col text-[#182945] bg-[#BAE6FD]">
+    <div className="relative min-h-[100dvh] h-[100dvh] overflow-hidden flex flex-col text-[#0F2744] bg-[#BAE6FD]">
       <main id="top" className="flex-1 w-full h-full relative">
         {/* Priority Alerts / Class Invites Floating Inside 3D Scene */}
         {(pendingInvite || (!user && authReady && routeJoinCode) || authError || autoJoinedBanner) && (
@@ -682,13 +691,13 @@ export function HomePage({
         {pendingInvite && (
           <section
             aria-label="Lời mời tham gia lớp học"
-            className="bg-[#FFFDF8] border border-[#1769AA]/40 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+            className="bg-white/95 backdrop-blur-md border-2 border-[#BFDBFE] rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm"
           >
             <div>
-              <p className="text-xs font-semibold text-[#1769AA]">
+              <p className="text-xs font-bold text-[#0284C7]">
                 Lời mời vào lớp · Mã {pendingInvite.joinCode}
               </p>
-              <h2 className="mt-0.5 font-display text-lg font-bold text-[#182945]">
+              <h2 className="mt-0.5 font-display text-lg font-extrabold text-[#0F2744]">
                 {pendingInvite.className}
               </h2>
             </div>
@@ -697,7 +706,7 @@ export function HomePage({
                 type="button"
                 onClick={() => void onConfirmPendingInvite()}
                 disabled={joinBusy}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap disabled:opacity-60"
               >
                 <GraduationCap className="w-4 h-4" />
                 <span>{joinBusy ? 'Đang vào...' : 'Tham gia ngay'}</span>
@@ -706,7 +715,7 @@ export function HomePage({
                 type="button"
                 onClick={onDismissPendingInvite}
                 disabled={joinBusy}
-                className="px-3.5 py-2 text-xs font-medium text-[#475569] bg-[#F3EDE0] hover:bg-[#EAE1CE] rounded-xl transition-colors whitespace-nowrap"
+                className="px-3.5 py-2 text-xs font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap"
               >
                 Để sau
               </button>
@@ -715,12 +724,12 @@ export function HomePage({
         )}
 
         {!user && authReady && routeJoinCode && (
-          <section className="bg-[#FFFDF8] border border-[#1769AA]/40 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <section className="bg-white/95 backdrop-blur-md border-2 border-[#BFDBFE] rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
             <div>
-              <p className="text-xs font-semibold text-[#1769AA]">
+              <p className="text-xs font-bold text-[#0284C7]">
                 Mời vào lớp · Mã {routeJoinCode}
               </p>
-              <p className="mt-0.5 font-display text-base font-bold text-[#182945]">
+              <p className="mt-0.5 font-display text-base font-extrabold text-[#0F2744]">
                 Đăng nhập Google để xác nhận vào lớp
               </p>
             </div>
@@ -1127,6 +1136,19 @@ export function HomePage({
                     uid={user?.uid}
                     onOpenDeck={onOpenDeck}
                     srsRevision={srsRevision}
+                    leaderboardEntries={leaderboardEntries}
+                    leaderboardLoading={leaderboardLoading}
+                    leaderboardPermissionDenied={leaderboardPermissionDenied}
+                    currentStudentFallback={
+                      user
+                        ? {
+                            studentName: user.displayName || 'Học sinh',
+                            companion,
+                            masteredWordsCount: Object.values(masteryMap).filter(Boolean).length,
+                          }
+                        : null
+                    }
+                    onRefreshLeaderboard={onRefreshLeaderboard}
                   />
                 )}
               </div>

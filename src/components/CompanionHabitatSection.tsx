@@ -56,8 +56,10 @@ import {
   HomeWorkspaceTab,
   PET_CARE_SYNC_EVENT,
   PET_DOZE_THRESHOLD,
+  PET_LEVEL_UP_EVENT,
   PET_SHORTCUT_COMMAND_EVENT,
   PET_STAGE_OWNER_EVENT,
+  PetLevelUpDetail,
   PetShortcutCommand,
   PetStageOwner,
   PetStatusSnapshot,
@@ -422,15 +424,38 @@ export function CompanionHabitatSection({
       } else if (detail.lastAction === 'reward') {
         setHeroEmote('celebrate');
         setActiveStateFx('idle');
+        setHeroReactionNonce((n) => n + 1);
       } else if (detail.lastAction === 'dance') {
         setHeroEmote('dance');
         setActiveStateFx('dance');
         setHeroReactionNonce((n) => n + 1);
       }
     };
+    const onLevelUp = (ev: Event) => {
+      const detail = (ev as CustomEvent<PetLevelUpDetail>).detail;
+      if (!detail) return;
+      if (heroEmoteResetRef.current) window.clearTimeout(heroEmoteResetRef.current);
+      setHeroEmote('celebrate');
+      setActiveStateFx('dance');
+      setHeroReactionNonce((n) => n + 1);
+      setBurstBadge({ nonce: Date.now(), text: `🎉 Cấp ${detail.level}!` });
+      setPetCaption(
+        `Tuyệt vời! ${detail.companionName || companion.companionName} vừa thăng lên Cấp ${detail.level}!`
+      );
+      heroEmoteResetRef.current = window.setTimeout(() => {
+        const latest = readPetStatus();
+        const rest = resolveRestAppearance(latest.happiness, latest.satiety);
+        setHeroEmote(rest.emote);
+        setActiveStateFx(rest.fx);
+      }, 3600);
+    };
     window.addEventListener(PET_CARE_SYNC_EVENT, onCareSync);
-    return () => window.removeEventListener(PET_CARE_SYNC_EVENT, onCareSync);
-  }, [resolveRestAppearance]);
+    window.addEventListener(PET_LEVEL_UP_EVENT, onLevelUp);
+    return () => {
+      window.removeEventListener(PET_CARE_SYNC_EVENT, onCareSync);
+      window.removeEventListener(PET_LEVEL_UP_EVENT, onLevelUp);
+    };
+  }, [companion.companionName, resolveRestAppearance]);
 
   useEffect(() => {
     const onShortcut = (ev: Event) => {
@@ -460,7 +485,7 @@ export function CompanionHabitatSection({
           setHeroEmote('celebrate');
           setHeroReactionNonce((n) => n + 1);
           setPetCaption('Nhảy cao xoay vòng nào!');
-          playAssistantChime('celebrate', false);
+          playAssistantChime('celebrate');
           scheduleReset(2200);
           break;
         case 'reset-pose': {
@@ -477,7 +502,7 @@ export function CompanionHabitatSection({
           setHeroEmote('wave');
           setActiveStateFx('wave');
           setPetCaption('Xin chào cậu!');
-          playAssistantChime('greet', false);
+          playAssistantChime('greet');
           scheduleReset(2600);
           break;
         case 'emote-dance':
@@ -485,34 +510,34 @@ export function CompanionHabitatSection({
           setActiveStateFx('dance');
           setHeroReactionNonce((n) => n + 1);
           setPetCaption('Nhún nhảy cùng nhau nào!');
-          playAssistantChime('dance', false);
+          playAssistantChime('dance');
           scheduleReset(3200);
           break;
         case 'emote-celebrate':
           setHeroEmote('celebrate');
           setHeroReactionNonce((n) => n + 1);
           setPetCaption('Tuyệt vời quá!');
-          playAssistantChime('celebrate', false);
+          playAssistantChime('celebrate');
           scheduleReset(2800);
           break;
         case 'emote-think':
           setHeroEmote('think');
           setPetCaption('Để mình suy nghĩ chút nhé...');
-          playAssistantChime('think', false);
+          playAssistantChime('think');
           scheduleReset(2600);
           break;
         case 'emote-sulky':
           setHeroEmote('sulky');
           setActiveStateFx('sulky');
           setPetCaption('Hứ! Đang làm mặt giận dỗi nè!');
-          playAssistantChime('sulky', false);
+          playAssistantChime('sulky');
           scheduleReset(3200);
           break;
         case 'emote-happy':
           setHeroEmote('happy');
           setHeroReactionNonce((n) => n + 1);
           setPetCaption('Vui ơi là vui!');
-          playAssistantChime('happy', false);
+          playAssistantChime('happy');
           scheduleReset(2600);
           break;
       }
@@ -560,7 +585,7 @@ export function CompanionHabitatSection({
         nextEmote = 'eat';
         badgeText = '🍪 Măm măm!';
         caption = `${companion.companionName} ăn bánh sao no bụng và tỉnh táo hẳn!`;
-        playAssistantChime('happy', false);
+        playAssistantChime('feed');
       } else if (action === 'pet') {
         nextPats = Math.max(0, nextPats - 1);
         nextHappiness = Math.min(100, happiness + (isSulky || isDozing ? 42 : 24));
@@ -570,7 +595,7 @@ export function CompanionHabitatSection({
         caption = isSulky
           ? 'Được xoa đầu là hết giận ngay, học tiếp nha!'
           : `${companion.companionName} nheo mắt cạ đầu thích thú!`;
-        playAssistantChime('celebrate', false);
+        playAssistantChime('celebrate');
       } else if (action === 'dance') {
         nextDances = Math.max(0, nextDances - 1);
         nextHappiness = Math.min(100, happiness + (isDozing ? 26 : 18));
@@ -579,13 +604,13 @@ export function CompanionHabitatSection({
         badgeText = '♪ Nhảy vui!';
         caption = `${companion.companionName} xoay vòng nhảy múa tưng bừng!`;
         shouldJumpSpin = true;
-        playAssistantChime('dance', false);
+        playAssistantChime('dance');
       } else {
         nextHappiness = Math.min(28, Math.max(22, happiness - 38));
         nextEmote = 'sulky';
         badgeText = '☁ Dỗi rồi!';
         caption = 'Hứ! Học từ hoặc thắng Thách đố để dỗ mình nha!';
-        playAssistantChime('sulky', false);
+        playAssistantChime('sulky');
       }
 
       setHappiness(nextHappiness);
@@ -645,7 +670,7 @@ export function CompanionHabitatSection({
         ? `${companion.companionName} đang dưới 20% nên buồn ngủ quá... Cho ăn hoặc xoa đầu để hồi sức nha!`
         : `${companion.companionName} vẫy tay chào cậu đó! Nhấn đúp để xoay vòng hoặc bấm các cổng 3D nhé!`
     );
-    playAssistantChime('greet', false);
+    playAssistantChime('greet');
     heroEmoteResetRef.current = window.setTimeout(() => {
       const latest = readPetStatus();
       const rest = resolveRestAppearance(latest.happiness, latest.satiety);
@@ -703,7 +728,7 @@ export function CompanionHabitatSection({
         },
       });
       setHeroEmote('shake_head');
-      playAssistantChime('think', false);
+      playAssistantChime('think');
       setPetCaption(`Chưa đúng rồi! "${quickChallenge.target.en}" = "${quickChallenge.target.vi}".`);
       challengeNextTimerRef.current = window.setTimeout(() => {
         launchChallenge(nextForAction);
@@ -749,7 +774,9 @@ export function CompanionHabitatSection({
       text: `✨ ${CHALLENGE_ACTION_LABEL[awardedAction]}!`,
     });
     setPetCaption(rewardCaption);
-    playAssistantChime('celebrate', false);
+    playAssistantChime(
+      rewardTreats > 0 ? 'reward' : awardedAction === 'dance' ? 'dance' : 'celebrate'
+    );
     onAwardChallengeXp?.(5, `hero-challenge-${getLocalDateKey()}-${Date.now()}`);
 
     setQuickChallenge({
@@ -767,7 +794,7 @@ export function CompanionHabitatSection({
 
   const handlePortalSelect = useCallback(
     (portalId: SanctuaryPortalId) => {
-      playAssistantChime('greet', false);
+      playAssistantChime('greet');
       if (portalId === 'classroom') {
         onSwitchTab('classroom');
       } else if (portalId === 'grammar') {
@@ -1256,8 +1283,8 @@ export function CompanionHabitatSection({
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              {(['owl', 'fox', 'dragon'] as CompanionType[]).map((typeKey) => {
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {(['owl', 'fox', 'dragon', 'bird', 'fish', 'frog'] as CompanionType[]).map((typeKey) => {
                 const info = COMPANION_CATALOG[typeKey];
                 const selected = draftBuddyType === typeKey;
                 return (

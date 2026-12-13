@@ -17,11 +17,13 @@ import {
   List,
   Plus,
   RotateCcw,
+  Trophy,
   Volume2,
 } from 'lucide-react';
 import { VocabDeck, VocabItem } from '../data/flyersDecks';
 import {
   AssignmentMode,
+  ClassLeaderboardEntry,
   ClassLesson,
   ClassWorksheet,
   CloudCompanionState,
@@ -29,6 +31,7 @@ import {
   UserRole,
   WorksheetSubmission,
 } from '../utils/firestoreSync';
+import { ClassroomLeaderboard } from './ClassroomLeaderboard';
 import { StudentClassroomTodoItem } from '../utils/googleClassroom';
 import { CompanionGuidance, readLearningSignals, sanitizeClassroomCopy } from '../utils/companion';
 import { GrammarTopic, matchGrammarTopicForLessonText } from '../data/flyersGrammarData';
@@ -76,9 +79,18 @@ interface ClassroomQuestMapProps {
   uid?: string;
   onOpenDeck?: (deck: VocabDeck, initialMode?: PracticeMode) => void;
   srsRevision?: number;
+  leaderboardEntries?: ClassLeaderboardEntry[];
+  leaderboardLoading?: boolean;
+  leaderboardPermissionDenied?: boolean;
+  currentStudentFallback?: {
+    studentName: string;
+    companion: CloudCompanionState;
+    masteredWordsCount: number;
+  } | null;
+  onRefreshLeaderboard?: () => void;
 }
 
-type HybridViewMode = 'flow' | 'list';
+type HybridViewMode = 'flow' | 'list' | 'leaderboard';
 type FlowPhase = 'offline' | 'practice' | 'test';
 
 interface FlatActivityItem {
@@ -175,6 +187,11 @@ export function ClassroomQuestMap({
   uid,
   onOpenDeck,
   srsRevision = 0,
+  leaderboardEntries = [],
+  leaderboardLoading = false,
+  leaderboardPermissionDenied = false,
+  currentStudentFallback = null,
+  onRefreshLeaderboard,
 }: ClassroomQuestMapProps) {
   const [viewMode, setViewMode] = useState<HybridViewMode>('flow');
   const [selectedUnitIndex, setSelectedUnitIndex] = useState<number | null>(null);
@@ -934,11 +951,35 @@ export function ClassroomQuestMap({
               <List className="w-3.5 h-3.5" />
               <span>Danh sách ({allActivities.length})</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setViewMode('leaderboard')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition-all whitespace-nowrap ${
+                viewMode === 'leaderboard'
+                  ? 'bg-gradient-to-r from-[#F59E0B] to-[#D97706] text-white shadow-xs'
+                  : 'text-[#334155] hover:text-[#B45309] hover:bg-white/75'
+              }`}
+            >
+              <Trophy className="w-3.5 h-3.5" />
+              <span>Bảng xếp hạng</span>
+            </button>
           </div>
         </div>
       </div>
 
-      {classContentLoading ? (
+      {viewMode === 'leaderboard' ? (
+        <ClassroomLeaderboard
+          classId={classInfo.id}
+          className={classInfo.name}
+          entries={leaderboardEntries}
+          loading={leaderboardLoading}
+          permissionDenied={leaderboardPermissionDenied}
+          currentUserUid={uid}
+          currentStudentFallback={currentStudentFallback}
+          onRefresh={onRefreshLeaderboard}
+        />
+      ) : classContentLoading ? (
         <p className="text-sm text-[#64748B] py-6">Đang tải lộ trình học của lớp...</p>
       ) : allActivities.length === 0 ? (
         <div className="py-6 space-y-3">

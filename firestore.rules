@@ -121,7 +121,7 @@ service cloud.firestore {
         && data.userId == userId
         && data.userId == request.auth.uid
         && isValidId(data.userId)
-        && data.companionType is string && (data.companionType == 'owl' || data.companionType == 'fox' || data.companionType == 'dragon')
+        && data.companionType is string && (data.companionType == 'owl' || data.companionType == 'fox' || data.companionType == 'dragon' || data.companionType == 'bird' || data.companionType == 'fish' || data.companionType == 'frog')
         && data.companionName is string && data.companionName.size() >= 1 && data.companionName.size() <= 40
         && data.xp is int && data.xp >= 0 && data.xp <= 1000000
         && data.streak is int && data.streak >= 0 && data.streak <= 3650
@@ -403,6 +403,23 @@ service cloud.firestore {
         && data.updatedBy is string
         && data.updatedBy == request.auth.uid
         && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClassLeaderboardEntry(data, classId, studentUid) {
+      return data.keys().hasAll(['classId', 'studentId', 'studentName', 'companionType', 'companionName', 'xp', 'level', 'streak', 'bestStreak', 'masteredWordsCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['classId', 'studentId', 'studentName', 'companionType', 'companionName', 'xp', 'level', 'streak', 'bestStreak', 'masteredWordsCount', 'createdAt', 'updatedAt'])
+        && data.classId is string && data.classId == classId && isValidId(data.classId)
+        && data.studentId is string && data.studentId == studentUid && data.studentId == request.auth.uid && isValidId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100
+        && data.companionType is string && (data.companionType == 'owl' || data.companionType == 'fox' || data.companionType == 'dragon' || data.companionType == 'bird' || data.companionType == 'fish' || data.companionType == 'frog')
+        && data.companionName is string && data.companionName.size() >= 1 && data.companionName.size() <= 40
+        && data.xp is int && data.xp >= 0 && data.xp <= 1000000
+        && data.level is int && data.level >= 1 && data.level <= 50
+        && data.streak is int && data.streak >= 0 && data.streak <= 3650
+        && data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 3650 && data.bestStreak >= data.streak
+        && data.masteredWordsCount is int && data.masteredWordsCount >= 0 && data.masteredWordsCount <= 5000
+        && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
@@ -790,6 +807,46 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'masteredIds', 'masteredCount', 'totalItems', 'bestScore', 'completed', 'lastPracticedAt', 'updatedAt']);
           allow delete: if isTeacher() && isValidId(classId) && isValidId(assignmentId) && isValidId(studentUid);
         }
+      }
+
+      match /leaderboard/{studentUid} {
+        allow get: if isValidId(classId)
+          && isValidId(studentUid)
+          && (isTeacher() || isActiveClassMember(classId));
+        allow list: if isValidId(classId)
+          && (isTeacher() || isActiveClassMember(classId));
+        allow create: if isVerifiedUser()
+          && isValidId(classId)
+          && isValidId(studentUid)
+          && isOwner(studentUid)
+          && isValidClassLeaderboardEntry(incoming(), classId, studentUid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/classes/$(classId))
+          && (isActiveClassMember(classId) || isTeacher());
+        allow update: if isVerifiedUser()
+          && isValidId(classId)
+          && isValidId(studentUid)
+          && isOwner(studentUid)
+          && isValidClassLeaderboardEntry(incoming(), classId, studentUid)
+          && incoming().classId == existing().classId
+          && incoming().studentId == existing().studentId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/classes/$(classId))
+          && (isActiveClassMember(classId) || isTeacher())
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentName',
+            'companionType',
+            'companionName',
+            'xp',
+            'level',
+            'streak',
+            'bestStreak',
+            'masteredWordsCount',
+            'updatedAt'
+          ]);
+        allow delete: if isTeacher() && isValidId(classId) && isValidId(studentUid);
       }
     }
 

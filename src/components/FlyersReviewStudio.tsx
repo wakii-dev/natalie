@@ -653,7 +653,7 @@ export function FlyersReviewStudio({
   }, [useClassScopedReview]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
       {/* Top Bar (Hidden when printing) */}
       <header className="no-print bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5] sticky top-0 z-30">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, RotateCcw, Volume2, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, RotateCcw, Sparkles, Trophy, Volume2, XCircle } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
 import {
   ASSISTANT_COACH_COMMAND_EVENT,
   AssistantCoachCommandDetail,
+  emitDeckCelebration,
   emitLiveActivityEvent,
 } from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
@@ -74,6 +75,7 @@ export function MultipleChoiceQuiz({
   const [eliminatedIds, setEliminatedIds] = useState<string[]>([]);
   const [hintShown, setHintShown] = useState(false);
   const nextBtnRef = useRef<HTMLButtonElement>(null);
+  const celebratedRunRef = useRef(false);
 
   const isCompleted = currentIndex >= items.length;
   const currentItem = !isCompleted ? items[currentIndex] : null;
@@ -126,6 +128,20 @@ export function MultipleChoiceQuiz({
       });
     } else if (isCompleted && items.length > 0) {
       const accuracy = Math.round((score / items.length) * 100);
+      const isPerfect = score === items.length;
+      if (!celebratedRunRef.current) {
+        celebratedRunRef.current = true;
+        emitDeckCelebration({
+          deckTitle,
+          score,
+          total: items.length,
+          isPerfect,
+          headline: isPerfect ? 'Hoàn thành xuất sắc 100%!' : 'Hoàn thành bộ từ vựng!',
+          subtitle: isPerfect
+            ? `Xuất sắc! Hoàn thành 100% (${score}/${items.length}) Trắc nghiệm từ vựng!`
+            : `Chúc mừng! Hoàn thành ${score}/${items.length} từ (${accuracy}%) Trắc nghiệm từ vựng!`,
+        });
+      }
       emitLiveActivityEvent({
         activityKind: 'flashcards',
         title: activityTitle,
@@ -137,7 +153,10 @@ export function MultipleChoiceQuiz({
         message: `Hoàn thành trắc nghiệm ${score}/${items.length} câu! Thử sang Đua Tốc Độ 60s cùng mình nhé!`,
       });
     }
-  }, [currentIndex, currentItem?.id, direction, autoSpeak, isCompleted, items.length, score, activityTitle]);
+    if (!isCompleted) {
+      celebratedRunRef.current = false;
+    }
+  }, [currentIndex, currentItem?.id, direction, autoSpeak, isCompleted, items.length, score, activityTitle, deckTitle]);
 
   useEffect(() => {
     return () => {
@@ -293,16 +312,32 @@ export function MultipleChoiceQuiz({
   if (isCompleted) {
     const missedItems = items.filter((item) => answeredIds[item.id] !== 'correct');
     const accuracy = Math.round((score / items.length) * 100);
+    const isPerfect = score === items.length;
 
     return (
-      <section className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-6 sm:p-10 shadow-sm">
+      <section
+        className={`rounded-3xl p-6 sm:p-10 shadow-sm border-2 ${
+          isPerfect
+            ? 'bg-gradient-to-br from-[#FFFBEB] via-[#FFFFFF] to-[#EFF6FF] border-[#FACC15]'
+            : 'bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-[#BFDBFE]'
+        }`}
+      >
         <div className="max-w-lg mx-auto text-center">
+          {isPerfect && (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF3C7] border border-[#FCD34D] text-[#B45309] text-xs font-extrabold mb-3">
+              <Trophy className="w-3.5 h-3.5 text-[#D97706]" />
+              <span>100% Xuất sắc!</span>
+              <Sparkles className="w-3.5 h-3.5 text-[#F59E0B]" />
+            </div>
+          )}
           <p className="text-sm font-bold text-[#0284C7]">{deckTitle}</p>
           <h1 className="mt-2 font-display text-3xl font-extrabold text-[#0F2744]">
-            Hoàn thành trắc nghiệm
+            {isPerfect ? 'Hoàn thành xuất sắc 100%!' : 'Hoàn thành trắc nghiệm'}
           </h1>
           <p className="mt-2 text-[#5A6577]">
-            Bạn đã trả lời xong toàn bộ câu hỏi trắc nghiệm.
+            {isPerfect
+              ? 'Tuyệt vời! Bạn đã trả lời đúng toàn bộ 100% câu hỏi trắc nghiệm!'
+              : 'Bạn đã trả lời xong toàn bộ câu hỏi trắc nghiệm.'}
           </p>
 
           <div className="mt-8 grid grid-cols-3 gap-4 border-y border-[#DCE7F5] py-6">

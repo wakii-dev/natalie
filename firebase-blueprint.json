@@ -186,7 +186,7 @@
         },
         "companionType": {
           "type": "string",
-          "enum": ["owl", "fox", "dragon"],
+          "enum": ["owl", "fox", "dragon", "bird", "fish", "frog"],
           "description": "Selected virtual companion mascot."
         },
         "companionName": {
@@ -1300,6 +1300,88 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ClassLeaderboardEntry": {
+      "title": "ClassLeaderboardEntry",
+      "description": "PII-free per-classroom student leaderboard entry tracking XP, level, study streak, and mastered word count.",
+      "type": "object",
+      "properties": {
+        "classId": {
+          "type": "string",
+          "description": "Parent classroom ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Student Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Student display name for classroom ranking (non-PII).",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "companionType": {
+          "type": "string",
+          "enum": ["owl", "fox", "dragon", "bird", "fish", "frog"],
+          "description": "Student's chosen companion species."
+        },
+        "companionName": {
+          "type": "string",
+          "description": "Student's companion mascot name.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Companion experience points used for class score ranking (0 to 1000000)."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Current companion level (1 to 50)."
+        },
+        "streak": {
+          "type": "integer",
+          "description": "Current consecutive study days streak (0 to 3650)."
+        },
+        "bestStreak": {
+          "type": "integer",
+          "description": "All-time longest consecutive study days streak (0 to 3650)."
+        },
+        "masteredWordsCount": {
+          "type": "integer",
+          "description": "Total mastered vocabulary words count (0 to 5000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when leaderboard entry was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when leaderboard entry was last updated."
+        }
+      },
+      "required": [
+        "classId",
+        "studentId",
+        "studentName",
+        "companionType",
+        "companionName",
+        "xp",
+        "level",
+        "streak",
+        "bestStreak",
+        "masteredWordsCount",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1366,6 +1448,10 @@
     "/classes/{classId}/assignments/{assignmentId}/submissions/{studentUid}": {
       "schema": { "$ref": "#/entities/AssignmentSubmission" },
       "description": "Student mastery and score submissions for a class-scoped vocabulary assignment."
+    },
+    "/classes/{classId}/leaderboard/{studentUid}": {
+      "schema": { "$ref": "#/entities/ClassLeaderboardEntry" },
+      "description": "Per-classroom student leaderboard entries ranked by companion XP and study streak."
     },
     "/assignments/{assignmentId}": {
       "schema": { "$ref": "#/entities/Assignment" },

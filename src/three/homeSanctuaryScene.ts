@@ -67,6 +67,48 @@ export interface SanctuaryPortalNode {
   hoverAmount: number;
 }
 
+export interface SanctuaryFishNode {
+  root: THREE.Group;
+  bodyGroup: THREE.Group;
+  tailPivot: THREE.Group;
+  leftFinPivot: THREE.Group;
+  rightFinPivot: THREE.Group;
+  radiusX: number;
+  radiusZ: number;
+  centerX: number;
+  centerZ: number;
+  baseY: number;
+  speed: number;
+  phase: number;
+  direction: 1 | -1;
+}
+
+export interface SanctuaryFrogNode {
+  root: THREE.Group;
+  bodyGroup: THREE.Group;
+  throatMesh: THREE.Mesh;
+  padMesh: THREE.Mesh;
+  baseY: number;
+  padBaseY: number;
+  phase: number;
+}
+
+export interface SanctuaryBirdNode {
+  root: THREE.Group;
+  bodyGroup: THREE.Group;
+  headGroup: THREE.Group;
+  leftWingPivot: THREE.Group;
+  rightWingPivot: THREE.Group;
+  tailPivot: THREE.Group;
+  mode: 'perched' | 'flying';
+  basePos: THREE.Vector3;
+  radiusX: number;
+  radiusZ: number;
+  speed: number;
+  phase: number;
+  flapPhase: number;
+}
+
 export interface StudySanctuaryWorld {
   worldGroup: THREE.Group;
   skyDomeMat: THREE.ShaderMaterial;
@@ -83,6 +125,9 @@ export interface StudySanctuaryWorld {
   pondWaterNormal: THREE.CanvasTexture;
   waterfallStream: THREE.Mesh;
   pondFoamRing: THREE.Mesh;
+  pondFish: SanctuaryFishNode[];
+  pondFrog: SanctuaryFrogNode;
+  sanctuaryBirds: SanctuaryBirdNode[];
   floatingBookGroup: THREE.Group;
   deskArmillary: THREE.Group;
   lanternOrb: THREE.Mesh;
@@ -1853,6 +1898,388 @@ function createGlassBollardLantern(
 }
 
 // ============================================================================
+// LIVING WILDLIFE: KOI FISH, POND FROG & SANCTUARY SONGBIRDS
+// ============================================================================
+
+function createPondKoiFish(options: {
+  primaryHex: number;
+  spotHex: number;
+  finHex: number;
+  scale: number;
+  radiusX: number;
+  radiusZ: number;
+  centerX: number;
+  centerZ: number;
+  baseY: number;
+  speed: number;
+  phase: number;
+  direction: 1 | -1;
+}): SanctuaryFishNode {
+  const root = new THREE.Group();
+  root.scale.setScalar(options.scale);
+
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color: options.primaryHex,
+    roughness: 0.16,
+    metalness: 0.04,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.08,
+  });
+  const spotMat = new THREE.MeshPhysicalMaterial({
+    color: options.spotHex,
+    roughness: 0.2,
+    clearcoat: 0.85,
+  });
+  const finMat = new THREE.MeshPhysicalMaterial({
+    color: options.finHex,
+    roughness: 0.28,
+    clearcoat: 0.6,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
+  });
+  const eyeMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0f172a,
+    roughness: 0.08,
+    clearcoat: 1.0,
+  });
+
+  // Streamlined fish torso + head cap
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), bodyMat);
+  torso.scale.set(0.78, 0.82, 1.85);
+  bodyGroup.add(torso);
+
+  const saddleSpot = new THREE.Mesh(new THREE.SphereGeometry(0.023, 10, 8), spotMat);
+  saddleSpot.scale.set(0.84, 0.72, 1.05);
+  saddleSpot.position.set(0, 0.006, 0.008);
+  bodyGroup.add(saddleSpot);
+
+  const headSpot = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), spotMat);
+  headSpot.scale.set(0.9, 0.65, 0.95);
+  headSpot.position.set(0, 0.011, 0.03);
+  bodyGroup.add(headSpot);
+
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0046, 8, 8), eyeMat);
+    eye.position.set(sx * 0.015, 0.007, 0.036);
+    bodyGroup.add(eye);
+  }
+
+  // Dorsal crest fin
+  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.036, 4), finMat);
+  dorsal.rotation.x = -Math.PI * 0.56;
+  dorsal.scale.set(0.35, 1, 1.25);
+  dorsal.position.set(0, 0.022, -0.004);
+  bodyGroup.add(dorsal);
+
+  // Articulated pectoral fins
+  const finGeo = new THREE.ConeGeometry(0.013, 0.032, 4);
+  const leftFinPivot = new THREE.Group();
+  leftFinPivot.position.set(-0.019, -0.004, 0.014);
+  const leftFin = new THREE.Mesh(finGeo, finMat);
+  leftFin.rotation.z = Math.PI * 0.56;
+  leftFin.rotation.y = -0.35;
+  leftFin.scale.set(0.32, 1, 0.85);
+  leftFin.position.set(-0.012, -0.004, -0.004);
+  leftFinPivot.add(leftFin);
+  bodyGroup.add(leftFinPivot);
+
+  const rightFinPivot = new THREE.Group();
+  rightFinPivot.position.set(0.019, -0.004, 0.014);
+  const rightFin = new THREE.Mesh(finGeo, finMat);
+  rightFin.rotation.z = -Math.PI * 0.56;
+  rightFin.rotation.y = 0.35;
+  rightFin.scale.set(0.32, 1, 0.85);
+  rightFin.position.set(0.012, -0.004, -0.004);
+  rightFinPivot.add(rightFin);
+  bodyGroup.add(rightFinPivot);
+
+  // Articulated forked tail fin pivot
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0, -0.046);
+  const tailUpper = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.044, 4), finMat);
+  tailUpper.rotation.x = Math.PI * 0.42;
+  tailUpper.scale.set(0.28, 1, 1);
+  tailUpper.position.set(0, 0.008, -0.018);
+  tailPivot.add(tailUpper);
+
+  const tailLower = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.038, 4), finMat);
+  tailLower.rotation.x = Math.PI * 0.58;
+  tailLower.scale.set(0.28, 1, 1);
+  tailLower.position.set(0, -0.008, -0.016);
+  tailPivot.add(tailLower);
+  bodyGroup.add(tailPivot);
+
+  return {
+    root,
+    bodyGroup,
+    tailPivot,
+    leftFinPivot,
+    rightFinPivot,
+    radiusX: options.radiusX,
+    radiusZ: options.radiusZ,
+    centerX: options.centerX,
+    centerZ: options.centerZ,
+    baseY: options.baseY,
+    speed: options.speed,
+    phase: options.phase,
+    direction: options.direction,
+  };
+}
+
+function createPondFrog(padMesh: THREE.Mesh): SanctuaryFrogNode {
+  const root = new THREE.Group();
+  const baseY = 0.035;
+  root.position.set(0.28, baseY, 0.14);
+  root.rotation.y = -0.78;
+
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const skinMat = new THREE.MeshPhysicalMaterial({
+    color: 0x22c55e,
+    roughness: 0.24,
+    metalness: 0.02,
+    clearcoat: 0.78,
+    clearcoatRoughness: 0.14,
+  });
+  const bellyMat = new THREE.MeshPhysicalMaterial({
+    color: 0xdcfce7,
+    roughness: 0.34,
+    clearcoat: 0.4,
+  });
+  const eyeScleraMat = new THREE.MeshPhysicalMaterial({
+    color: 0xfef08a,
+    roughness: 0.12,
+    clearcoat: 0.9,
+  });
+  const pupilMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.1,
+  });
+
+  // Plump frog torso (bottom-center grounded at y = 0)
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.044, 14, 12), skinMat);
+  torso.scale.set(1.06, 0.82, 1.18);
+  torso.position.set(0, 0.032, -0.004);
+  torso.castShadow = true;
+  bodyGroup.add(torso);
+
+  // Cream chest & inflatable vocal sac
+  const throatMesh = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 10), bellyMat);
+  throatMesh.scale.set(1.05, 0.78, 0.95);
+  throatMesh.position.set(0, 0.028, 0.034);
+  bodyGroup.add(throatMesh);
+
+  // Broad frog head
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.034, 12, 10), skinMat);
+  head.scale.set(1.16, 0.72, 0.98);
+  head.position.set(0, 0.056, 0.028);
+  head.castShadow = true;
+  bodyGroup.add(head);
+
+  // Bulbous frog eyes perched high on brow
+  for (const sx of [-1, 1]) {
+    const brow = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 8), skinMat);
+    brow.position.set(sx * 0.02, 0.075, 0.036);
+    bodyGroup.add(brow);
+
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), eyeScleraMat);
+    eye.position.set(sx * 0.021, 0.078, 0.043);
+    bodyGroup.add(eye);
+
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 8), pupilMat);
+    pupil.scale.set(1.1, 0.72, 0.85);
+    pupil.position.set(sx * 0.022, 0.079, 0.051);
+    bodyGroup.add(pupil);
+  }
+
+  // Folded hind thighs & front prop legs
+  for (const sx of [-1, 1]) {
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.028, 4, 8), skinMat);
+    thigh.rotation.set(0.65, sx * 0.42, sx * 0.35);
+    thigh.position.set(sx * 0.042, 0.02, -0.022);
+    bodyGroup.add(thigh);
+
+    const hindFoot = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), skinMat);
+    hindFoot.scale.set(1.05, 0.32, 1.55);
+    hindFoot.position.set(sx * 0.048, 0.005, -0.002);
+    hindFoot.rotation.y = sx * 0.32;
+    bodyGroup.add(hindFoot);
+
+    const foreLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.024, 4, 8), skinMat);
+    foreLeg.rotation.set(-0.26, 0, sx * 0.16);
+    foreLeg.position.set(sx * 0.026, 0.018, 0.034);
+    bodyGroup.add(foreLeg);
+  }
+
+  return {
+    root,
+    bodyGroup,
+    throatMesh,
+    padMesh,
+    baseY,
+    padBaseY: padMesh.position.y,
+    phase: 0.4,
+  };
+}
+
+function createSanctuarySongbird(options: {
+  plumageHex: number;
+  breastHex: number;
+  wingTipHex: number;
+  scale: number;
+  mode: 'perched' | 'flying';
+  basePos: THREE.Vector3;
+  radiusX?: number;
+  radiusZ?: number;
+  speed?: number;
+  phase?: number;
+  flapPhase?: number;
+}): SanctuaryBirdNode {
+  const root = new THREE.Group();
+  root.position.copy(options.basePos);
+  root.scale.setScalar(options.scale);
+
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const featherMat = new THREE.MeshStandardMaterial({
+    color: options.plumageHex,
+    roughness: 0.52,
+    metalness: 0.02,
+  });
+  const breastMat = new THREE.MeshStandardMaterial({
+    color: options.breastHex,
+    roughness: 0.56,
+  });
+  const wingTipMat = new THREE.MeshStandardMaterial({
+    color: options.wingTipHex,
+    roughness: 0.48,
+  });
+  const beakMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    roughness: 0.32,
+  });
+  const eyeMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0f172a,
+    roughness: 0.08,
+    clearcoat: 1.0,
+  });
+  const clawMat = new THREE.MeshStandardMaterial({
+    color: 0xb45309,
+    roughness: 0.48,
+  });
+
+  // Perched legs so claws sit grounded at y = 0 when perched
+  const bodyCenterY = options.mode === 'perched' ? 0.068 : 0;
+  if (options.mode === 'perched') {
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.034, 6), clawMat);
+      leg.position.set(sx * 0.014, 0.017, 0.002);
+      bodyGroup.add(leg);
+
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.005, 0.022), clawMat);
+      foot.position.set(sx * 0.014, 0.0025, 0.006);
+      bodyGroup.add(foot);
+    }
+  }
+
+  // Plump songbird torso
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), featherMat);
+  torso.scale.set(0.92, 0.88, 1.32);
+  torso.position.set(0, bodyCenterY, 0);
+  torso.castShadow = true;
+  bodyGroup.add(torso);
+
+  const breast = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), breastMat);
+  breast.scale.set(0.86, 0.82, 0.94);
+  breast.position.set(0, bodyCenterY - 0.005, 0.02);
+  bodyGroup.add(breast);
+
+  // Head + crown tuft + beak + eyes
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, bodyCenterY + 0.034, 0.034);
+  bodyGroup.add(headGroup);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.029, 12, 10), featherMat);
+  headGroup.add(head);
+
+  const crest = new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.026, 5), wingTipMat);
+  crest.position.set(0, 0.028, -0.008);
+  crest.rotation.x = -0.45;
+  headGroup.add(crest);
+
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.009, 0.025, 5), beakMat);
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, -0.002, 0.033);
+  headGroup.add(beak);
+
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 8, 8), eyeMat);
+    eye.position.set(sx * 0.018, 0.006, 0.018);
+    headGroup.add(eye);
+  }
+
+  // Left & Right Articulated Wing Pivots
+  const buildWing = (sx: -1 | 1): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(sx * 0.034, bodyCenterY + 0.012, 0.006);
+
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), featherMat);
+    inner.scale.set(1.38, 0.24, 0.72);
+    inner.position.set(sx * 0.028, 0, -0.004);
+    inner.castShadow = true;
+    pivot.add(inner);
+
+    const outer = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.062, 5), wingTipMat);
+    outer.rotation.z = sx * (Math.PI / 2);
+    outer.scale.set(0.32, 1, 0.78);
+    outer.position.set(sx * 0.068, 0, -0.012);
+    pivot.add(outer);
+
+    return pivot;
+  };
+
+  const leftWingPivot = buildWing(-1);
+  const rightWingPivot = buildWing(1);
+  if (options.mode === 'perched') {
+    leftWingPivot.rotation.z = 1.05;
+    rightWingPivot.rotation.z = -1.05;
+  }
+  bodyGroup.add(leftWingPivot, rightWingPivot);
+
+  // Articulated fan tail
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, bodyCenterY + 0.004, -0.048);
+  const tailMain = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.068, 5), wingTipMat);
+  tailMain.rotation.x = Math.PI * 0.42;
+  tailMain.scale.set(1.25, 1, 0.28);
+  tailMain.position.set(0, 0.006, -0.026);
+  tailPivot.add(tailMain);
+  bodyGroup.add(tailPivot);
+
+  return {
+    root,
+    bodyGroup,
+    headGroup,
+    leftWingPivot,
+    rightWingPivot,
+    tailPivot,
+    mode: options.mode,
+    basePos: options.basePos.clone(),
+    radiusX: options.radiusX ?? 0,
+    radiusZ: options.radiusZ ?? 0,
+    speed: options.speed ?? 0,
+    phase: options.phase ?? 0,
+    flapPhase: options.flapPhase ?? 0,
+  };
+}
+
+// ============================================================================
 // REALISTIC WATERFALL POND + WOODEN BRIDGE
 // ============================================================================
 
@@ -1869,6 +2296,9 @@ function buildSunlitPond(
   waterNormal: THREE.CanvasTexture;
   waterfallStream: THREE.Mesh;
   pondFoamRing: THREE.Mesh;
+  pondFish: SanctuaryFishNode[];
+  pondFrog: SanctuaryFrogNode;
+  bridgeBird: SanctuaryBirdNode;
 } {
   const pond = new THREE.Group();
   pond.position.set(0.92, 0.018, 1.88);
@@ -2125,7 +2555,82 @@ function buildSunlitPond(
   }
   pond.add(bridge);
 
-  return { group: pond, waterDisc, waterBump, waterNormal, waterfallStream, pondFoamRing };
+  // 3 Animated Koi Fish swimming gently beneath & along the translucent pond surface
+  const pondFish: SanctuaryFishNode[] = [
+    createPondKoiFish({
+      primaryHex: 0xf97316,
+      spotHex: 0xffffff,
+      finHex: 0xfdba74,
+      scale: 1.05,
+      radiusX: 0.38,
+      radiusZ: 0.24,
+      centerX: -0.06,
+      centerZ: -0.02,
+      baseY: 0.004,
+      speed: 0.58,
+      phase: 0.2,
+      direction: 1,
+    }),
+    createPondKoiFish({
+      primaryHex: 0xfbbf24,
+      spotHex: 0xfef3c7,
+      finHex: 0xfde68a,
+      scale: 0.9,
+      radiusX: 0.28,
+      radiusZ: 0.19,
+      centerX: -0.14,
+      centerZ: 0.04,
+      baseY: 0.002,
+      speed: 0.72,
+      phase: 2.35,
+      direction: -1,
+    }),
+    createPondKoiFish({
+      primaryHex: 0xfff7ed,
+      spotHex: 0xef4444,
+      finHex: 0xfecaca,
+      scale: 0.85,
+      radiusX: 0.34,
+      radiusZ: 0.21,
+      centerX: 0.04,
+      centerZ: -0.06,
+      baseY: 0.005,
+      speed: 0.5,
+      phase: 4.1,
+      direction: 1,
+    }),
+  ];
+  for (const fish of pondFish) {
+    pond.add(fish.root);
+  }
+
+  // Animated Green Pond Frog perched on lily pad B
+  const pondFrog = createPondFrog(padB);
+  pond.add(pondFrog.root);
+
+  // Curious Perched Songbird resting on the front-left wooden bridge post
+  const bridgeBird = createSanctuarySongbird({
+    plumageHex: 0x38bdf8,
+    breastHex: 0xfef08a,
+    wingTipHex: 0x0284c7,
+    scale: 1.05,
+    mode: 'perched',
+    basePos: new THREE.Vector3(-0.32, 0.18, -0.19),
+    phase: 0.7,
+  });
+  bridge.add(bridgeBird.root);
+
+  return {
+    group: pond,
+    waterDisc,
+    waterBump,
+    waterNormal,
+    waterfallStream,
+    pondFoamRing,
+    pondFish,
+    pondFrog,
+    bridgeBird,
+  };
 }
 
 // ============================================================================
@@ -2203,6 +2708,9 @@ function buildIslandPlateau(
   pondWaterNormal: THREE.CanvasTexture;
   waterfallStream: THREE.Mesh;
   pondFoamRing: THREE.Mesh;
+  pondFish: SanctuaryFishNode[];
+  pondFrog: SanctuaryFrogNode;
+  bridgeBird: SanctuaryBirdNode;
 } {
   const island = new THREE.Group();
 
@@ -2583,6 +3091,9 @@ function buildIslandPlateau(
     waterNormal: pondWaterNormal,
     waterfallStream,
     pondFoamRing,
+    pondFish,
+    pondFrog,
+    bridgeBird,
   } = buildSunlitPond(maxAnisotropy, softwareGl, timberMat, stoneMat, rockStrataTex);
   island.add(pondGroup);
 
@@ -2769,7 +3280,17 @@ function buildIslandPlateau(
   flowerInst.computeBoundingSphere();
   island.add(flowerInst);
 
-  return { group: island, pondWaterDisc, pondWaterBump, pondWaterNormal, waterfallStream, pondFoamRing };
+  return {
+    group: island,
+    pondWaterDisc,
+    pondWaterBump,
+    pondWaterNormal,
+    waterfallStream,
+    pondFoamRing,
+    pondFish,
+    pondFrog,
+    bridgeBird,
+  };
 }
 
 // ============================================================================
@@ -3780,6 +4301,9 @@ export function buildStudySanctuaryWorld(options: {
     pondWaterNormal,
     waterfallStream,
     pondFoamRing,
+    pondFish,
+    pondFrog,
+    bridgeBird,
   } = buildIslandPlateau(options.maxAnisotropy, options.softwareGl, contactShadowTex);
   worldGroup.add(island);
 
@@ -3885,6 +4409,36 @@ export function buildStudySanctuaryWorld(options: {
   rig.root.position.set(0, ISLAND_CENTER_Y + 0.03, 0);
   worldGroup.add(rig.root);
 
+  // Cheerful Flying Sanctuary Songbirds gliding above the canopy & meadow
+  const flyerA = createSanctuarySongbird({
+    plumageHex: 0x0ea5e9,
+    breastHex: 0xfef3c7,
+    wingTipHex: 0x0369a1,
+    scale: 1.0,
+    mode: 'flying',
+    basePos: new THREE.Vector3(0, 2.38, -0.4),
+    radiusX: 3.15,
+    radiusZ: 2.35,
+    speed: 0.34,
+    phase: 0.4,
+    flapPhase: 0,
+  });
+  const flyerB = createSanctuarySongbird({
+    plumageHex: 0xfb7185,
+    breastHex: 0xfffbeb,
+    wingTipHex: 0xe11d48,
+    scale: 0.92,
+    mode: 'flying',
+    basePos: new THREE.Vector3(0, 2.55, -0.6),
+    radiusX: 2.65,
+    radiusZ: 2.05,
+    speed: -0.4,
+    phase: 3.5,
+    flapPhase: 1.8,
+  });
+  worldGroup.add(flyerA.root, flyerB.root);
+  const sanctuaryBirds: SanctuaryBirdNode[] = [bridgeBird, flyerA, flyerB];
+
   const hitProxies: THREE.Object3D[] = [rig.hitProxy, ...portals.map((p) => p.hitProxy)];
 
   return {
@@ -3903,6 +4457,9 @@ export function buildStudySanctuaryWorld(options: {
     pondWaterNormal,
     waterfallStream,
     pondFoamRing,
+    pondFish,
+    pondFrog,
+    sanctuaryBirds,
     floatingBookGroup,
     deskArmillary,
     lanternOrb,
@@ -3972,6 +4529,77 @@ export function updateStudySanctuaryWorld(
   world.pondFoamRing.scale.setScalar(foamPulse);
   const foamMat = world.pondFoamRing.material as THREE.MeshBasicMaterial;
   foamMat.opacity = 0.48 * (1 - ((elapsed * 1.15) % 1) * 0.75);
+
+  // Animate 3 Koi Fish gliding along elliptical / figure-8 paths in the pond (zero GC)
+  for (let i = 0; i < world.pondFish.length; i += 1) {
+    const fish = world.pondFish[i];
+    const t = elapsed * fish.speed * fish.direction + fish.phase;
+    const x = fish.centerX + Math.cos(t) * fish.radiusX;
+    const z = fish.centerZ + Math.sin(t * 2) * fish.radiusZ * 0.55;
+    const dx = -Math.sin(t) * fish.radiusX * fish.speed * fish.direction;
+    const dz = Math.cos(t * 2) * fish.radiusZ * 1.1 * fish.speed * fish.direction;
+
+    fish.root.position.set(x, fish.baseY + Math.sin(elapsed * 2.2 + fish.phase) * 0.0025, z);
+    fish.root.rotation.y = Math.atan2(dx, dz);
+    fish.tailPivot.rotation.y = Math.sin(elapsed * 9.5 + fish.phase) * 0.42;
+    fish.bodyGroup.rotation.y = Math.sin(elapsed * 9.5 + fish.phase - 0.6) * 0.08;
+    fish.leftFinPivot.rotation.y = Math.sin(elapsed * 5.2 + fish.phase) * 0.28;
+    fish.rightFinPivot.rotation.y = -Math.sin(elapsed * 5.2 + fish.phase) * 0.28;
+  }
+
+  // Animate Pond Frog (breathing throat puff + periodic joyful hops on lily pad B)
+  const frogCycle = (elapsed + world.pondFrog.phase) % 5.6;
+  let frogHopY = 0;
+  let frogPitch = 0;
+  if (frogCycle < 0.9) {
+    const hopPhase = Math.sin((frogCycle / 0.9) * Math.PI * 2);
+    frogHopY = Math.max(0, hopPhase) * 0.048;
+    frogPitch = -Math.sin((frogCycle / 0.9) * Math.PI * 2) * 0.16;
+  }
+  world.pondFrog.root.position.y = world.pondFrog.baseY + frogHopY;
+  world.pondFrog.bodyGroup.rotation.x = frogPitch;
+  const croakPulse = frogCycle > 1.8 && frogCycle < 3.4 ? Math.abs(Math.sin(elapsed * 7.5)) : 0;
+  world.pondFrog.throatMesh.scale.set(
+    1.05 + croakPulse * 0.26,
+    0.78 + croakPulse * 0.34,
+    0.95 + croakPulse * 0.22
+  );
+  world.pondFrog.padMesh.position.y =
+    world.pondFrog.padBaseY - Math.sin(elapsed * 2.4) * 0.002 - (frogHopY > 0.002 ? 0.004 : 0);
+
+  // Animate Sanctuary Songbirds (perched bridge look-around + gliding canopy flyers)
+  for (let i = 0; i < world.sanctuaryBirds.length; i += 1) {
+    const bird = world.sanctuaryBirds[i];
+    if (bird.mode === 'perched') {
+      const chirpCycle = (elapsed * 0.65 + bird.phase) % 4.5;
+      const hop = chirpCycle < 0.38 ? Math.sin((chirpCycle / 0.38) * Math.PI) * 0.018 : 0;
+      bird.root.position.y = bird.basePos.y + hop;
+      bird.headGroup.rotation.y = Math.sin(elapsed * 1.45 + bird.phase) * 0.42;
+      bird.headGroup.rotation.x = -0.06 + Math.sin(elapsed * 2.9 + bird.phase) * 0.1;
+      bird.tailPivot.rotation.x = Math.sin(elapsed * 4.2 + bird.phase) * 0.14;
+      const flutter = chirpCycle < 0.5 ? Math.sin(elapsed * 24) * 0.28 : 0;
+      bird.leftWingPivot.rotation.z = 1.05 - Math.abs(flutter);
+      bird.rightWingPivot.rotation.z = -1.05 + Math.abs(flutter);
+    } else {
+      const t = elapsed * bird.speed + bird.phase;
+      const x = bird.basePos.x + Math.cos(t) * bird.radiusX;
+      const z = bird.basePos.z + Math.sin(t * 1.25) * bird.radiusZ;
+      const y = bird.basePos.y + Math.sin(elapsed * 1.15 + bird.phase) * 0.16;
+      const dx = -Math.sin(t) * bird.radiusX * bird.speed;
+      const dz = Math.cos(t * 1.25) * bird.radiusZ * 1.25 * bird.speed;
+
+      bird.root.position.set(x, y, z);
+      bird.root.rotation.y = Math.atan2(dx, dz);
+      bird.bodyGroup.rotation.z = -Math.sign(bird.speed) * 0.16;
+
+      // Alternate crisp wing beats with brief graceful soaring glides
+      const glideCycle = (elapsed * 0.45 + bird.flapPhase) % 1;
+      const flapAmp = glideCycle < 0.66 ? Math.sin(elapsed * 14.5 + bird.flapPhase) * 0.68 : 0.08;
+      bird.leftWingPivot.rotation.z = flapAmp;
+      bird.rightWingPivot.rotation.z = -flapAmp;
+      bird.tailPivot.rotation.x = Math.sin(elapsed * 3.1 + bird.flapPhase) * 0.08;
+    }
+  }
 
   // Cozy desk book, armillary & warm lantern flicker
   world.floatingBookGroup.position.y = 0.82 + Math.sin(elapsed * 2.1) * 0.028;

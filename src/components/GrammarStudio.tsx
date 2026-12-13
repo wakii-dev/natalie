@@ -116,7 +116,7 @@ function renderHighlightedSentence(sentence: string, highlight: string) {
       return (
         <span>
           {before}
-          <mark className="px-1.5 py-0.5 rounded-md bg-[#FEF3DE] text-[#9A4B04] font-bold">
+          <mark className="px-1.5 py-0.5 rounded-md bg-[#E0F2FE] text-[#0369A1] font-bold">
             {match}
           </mark>
           {after}
@@ -359,7 +359,7 @@ export function GrammarStudio({
 
   if (!activeTopic) {
     return (
-      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
         <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
             <button
@@ -425,7 +425,7 @@ export function GrammarStudio({
       : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
       {/* Sticky 3-Zone Header */}
       <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">

@@ -13,6 +13,7 @@
    - Submitting `/classes/{classId}/worksheets/{worksheetId}/submissions/{studentUid}` requires `isOwner(studentUid)`, `isActiveClassMember(classId)`, parent worksheet `status == 'published'`, and students cannot modify `teacherFeedback` or set `status: 'reviewed'`.
    - Assignments with a specific `classId` (`!= 'all'`) restrict `get` and `submissions` writes to `isActiveClassMember(classId)`.
 6. **Immutable Ownership & Timestamps**: `uid`, `userId`, `teacherId`, `studentId`, `classId`, `lessonId`/`worksheetId`/`assignmentId`, `createdAt`, and `joinedAt` cannot change after creation; timestamps must equal `request.time`.
+7. **Per-Class Leaderboard Isolation**: `/classes/{classId}/leaderboard/{studentUid}` stores only non-PII ranking stats (`studentName`, `companionType`, `companionName`, `xp`, `level`, `streak`, `bestStreak`, `masteredWordsCount`). Only `isTeacher()` or `isActiveClassMember(classId)` may read (`get`/`list`) entries within that class. Writes (`create`/`update`) require `isVerifiedUser()`, `isOwner(studentUid)`, `isActiveClassMember(classId)` (or `isTeacher()`), strict numeric bounds, and `updatedAt == request.time`.
 
 ## 2. The "Dirty Dozen" Payloads (Expected: PERMISSION_DENIED)
 1. **Self-Assigned Teacher Privilege**: Student attempts to create `/teachers/{studentUid}`.
@@ -27,3 +28,6 @@
 10. **Submitting Vocab Assignment to Closed or Foreign Class**: Student outside `cls-a` writes `/assignments/hw-cls-a/submissions/{studentUid}`.
 11. **Shadow Field Injection on Lesson/Worksheet**: Teacher writes `/classes/{classId}/worksheets/{wId}` with extra field `bypassGrade: true`.
 12. **Unverified Teacher Email Spoofing**: Request with teacher email and `email_verified: false`.
+13. **Cross-Student Leaderboard Score Tampering**: Student A attempts to create or update `/classes/{classId}/leaderboard/{studentB}`.
+14. **Non-Member Leaderboard Scraping**: Student outside `cls-a` attempts `get` or `list` on `/classes/cls-a/leaderboard`.
+15. **Leaderboard Out-of-Bounds / Poisoned Score**: Student writes `xp: 999999999` or `bestStreak < streak` or injects `email` into `/classes/{classId}/leaderboard/{studentUid}`.

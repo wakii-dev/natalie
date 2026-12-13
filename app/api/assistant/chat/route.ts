@@ -51,7 +51,7 @@ interface ChatHistoryTurn {
 
 interface AssistantContextPayload {
   companionName?: string;
-  companionType?: 'owl' | 'fox' | 'dragon';
+  companionType?: 'owl' | 'fox' | 'dragon' | 'bird' | 'fish' | 'frog';
   level?: number;
   streak?: number;
   xp?: number;
@@ -234,10 +234,13 @@ export async function POST(req: Request) {
 
   const ctx = body.context || {};
   const companionName = sanitizeText(ctx.companionName, 40) || 'Bubo';
-  const speciesMap = {
+  const speciesMap: Record<string, string> = {
     owl: 'Cú Thông Thái (thích đọc sách, hay suy nghĩ sâu sắc, điềm đạm nhưng rất tình cảm)',
     fox: 'Cáo Nhanh Nhẹn (hoạt bát, thích nghe chính tả, nhanh nhạy, dễ hờn dỗi đáng yêu nếu bị trêu)',
     dragon: 'Rồng Nhỏ Flyers (dũng cảm, mê săn sao XP, hào hứng ăn mừng khi học tốt)',
+    bird: 'Chim Sơn Ca Kiko (lanh lợi, thích hát vang từ vựng tiếng Anh và vỗ cánh cổ vũ)',
+    fish: 'Cá Koi Lấp Lánh Finny (dịu dàng, bơi lội tung tăng, luôn kiên nhẫn đồng hành ôn bài)',
+    frog: 'Ếch Cốm Kero (tinh nghịch, thích nhảy nhót trên lá sen và thách đố mini game)',
   };
   const speciesDesc = speciesMap[ctx.companionType || 'owl'] || speciesMap.owl;
   const happiness =

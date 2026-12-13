@@ -11,7 +11,7 @@ import {
 import { VocabItem } from '../data/flyersDecks';
 import { splitExampleHighlights } from '../utils/highlightExample';
 import { speakEnglishPromise, stopSpeaking } from '../utils/speech';
-import { emitLiveActivityEvent } from '../utils/petBridge';
+import { emitDeckCelebration, emitLiveActivityEvent } from '../utils/petBridge';
 
 interface VocabVideoPlayerProps {
   items: VocabItem[];
@@ -106,6 +106,14 @@ export function VocabVideoPlayer({
       } else {
         setIsPlaying(false);
         setStagePhase('ended');
+        emitDeckCelebration({
+          deckTitle,
+          score: items.length,
+          total: items.length,
+          isPerfect: false,
+          headline: 'Hoàn thành bộ từ vựng!',
+          subtitle: `Đã xem trọn vẹn video ${items.length}/${items.length} từ vựng!`,
+        });
         emitLiveActivityEvent({
           activityKind: 'video',
           title: `Video · ${deckTitle}`,

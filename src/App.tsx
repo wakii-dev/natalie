@@ -54,7 +54,6 @@ import {
   loadClassWorksheetById,
   loadClassWorksheets,
   loadCompanionStateFromCloud,
-  syncCompanionMemoryWithCloud,
   loadMyClassWorksheetSubmissions,
   loadStudentMemberships,
   loadTeacherClasses,
@@ -94,7 +93,6 @@ import {
   recordSrsReview,
   seedLessonVocabIntoSrs,
 } from './utils/vocabSrs';
-import { recordErrorMiss } from './utils/companionErrorMemory';
 import { Assistant3DEmote } from './three/companionBuilder';
 import { AssistantPulseEvent, VirtualAssistant3D } from './components/VirtualAssistant3D';
 import { speakEnglish } from './utils/speech';
@@ -413,11 +411,6 @@ export default function App() {
 
         const mergedCompanion = mergeCompanionStates(snapshot.companion, cloudCompanion);
         setCompanion(mergedCompanion);
-
-        // Memory 2.0: gộp companion memory (nickname/preferences/digest) cloud ↔ local lúc login.
-        void syncCompanionMemoryWithCloud(nextUser.uid).catch((memoryErr) => {
-          console.warn('Companion memory sync skipped:', memoryErr);
-        });
 
         const mergedDecksMap = new Map<string, VocabDeck>();
         for (const d of cloudDecks) {
@@ -1551,7 +1544,7 @@ export default function App() {
     [rewardCompanion]
   );
 
-  const handleResult = (itemId: string, isCorrect: boolean, pickedAnswer?: string) => {
+  const handleResult = (itemId: string, isCorrect: boolean) => {
     if (!activeDeck) return;
     setAnsweredIds((prev) => ({
       ...prev,
@@ -1564,10 +1557,6 @@ export default function App() {
         mode === 'dictation' ? 'dictation' : mode === 'choice' ? 'choice' : 'typing';
       recordVocabSignal(user?.uid, item, isCorrect, skillMode);
       recordSrsReview(user?.uid, item, isCorrect ? (skillMode === 'choice' ? 4 : 5) : 1);
-      // Memory 2.0: ghi pattern lỗi — sai có chọn = nhầm, sai bỏ trống/skip/gõ = quên nghĩa.
-      if (!isCorrect) {
-        recordErrorMiss(item.en, pickedAnswer);
-      }
     }
 
     if (isCorrect) {

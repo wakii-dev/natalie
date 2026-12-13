@@ -26,44 +26,9 @@ import { Assistant3DEmote } from '../three/companionBuilder';
 import {
   AssistantSoundKind,
   playAssistantChime,
-  canSpeakVietnamese,
   speakVietnameseOrMixed,
-  primeSpeechSynthesis,
-  voiceDiagnostics,
-  formatVoiceDiagnostics,
 } from '../utils/assistantAudio';
 import { COMPANION_CATALOG, CompanionGuidance, getCompanionStage } from '../utils/companion';
-import {
-  createProactivityEngine,
-  type ProactiveMessage,
-  type ProactivityEngine,
-} from '../utils/companionProactivity';
-import {
-  LESSON_STEP_LABELS,
-  STEP_COUNT,
-  TEASE_TEMPLATES,
-  advanceStep,
-  buboAccuracyForLevel,
-  checkDuelDebt,
-  collectPlanInputs,
-  currentPlanWords,
-  duelOutcomeOf,
-  orderedStepIndexes,
-  readTutorSession,
-  rollBuboAnswer,
-  settleDuel,
-  setStepOrder,
-  shouldTriggerFeynman,
-  startSession,
-  type SessionPlan,
-  type TutorSessionState,
-} from '../utils/companionTutor';
-import { readCompanionMemory, resolveNickname } from '../utils/companionMemory';
-import { buildErrorPatternContext, topErrorPatternBoosts } from '../utils/companionErrorMemory';
-import {
-  createSpeechRecognizer,
-  isSpeechRecognitionSupported,
-} from '../utils/speechInput';
 import { CloudCompanionState, CompanionType, UserRole } from '../utils/firestoreSync';
 import { PracticeMode } from './Header';
 import { Companion3DCanvas } from './Companion3DCanvas';
@@ -138,7 +103,7 @@ interface VirtualAssistant3DProps {
   onGoHome: () => void;
 }
 
-const PREF_KEY = 'flyers_3d_assistant_prefs_v2';
+const PREF_KEY = 'flyers_3d_assistant_prefs_v1';
 const MOOD_STORAGE_KEY = PET_MOOD_STORAGE_KEY;
 const HUNGER_STORAGE_KEY = PET_HUNGER_STORAGE_KEY;
 
@@ -156,7 +121,7 @@ function loadPrefs(): StoredPrefs {
     minimized: false,
     roamEnabled: false,
     muted: false,
-    voiceReply: true,
+    voiceReply: false,
     posXRatio: 0.97,
     posYRatio: 0.96,
   };
@@ -168,7 +133,7 @@ function loadPrefs(): StoredPrefs {
       minimized: Boolean(parsed.minimized),
       roamEnabled: Boolean(parsed.roamEnabled),
       muted: Boolean(parsed.muted),
-      voiceReply: parsed.voiceReply === undefined ? true : Boolean(parsed.voiceReply),
+      voiceReply: Boolean(parsed.voiceReply),
       posXRatio: 0.97,
       posYRatio: 0.96,
     };
@@ -245,22 +210,6 @@ interface AssistantChatResponsePayload {
   suggestedActionLabel?: string;
   code?: string;
   error?: string;
-}
-
-// Proactivity 2.0: LLM viết lời nhắc chủ động — dùng chung route chat; lỗi/sai shape → engine fallback template.
-async function generateProactiveLine(prompt: string): Promise<string> {
-  const res = await fetch('/api/assistant/chat', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: prompt, history: [], context: {} }),
-  });
-  if (!res.ok) throw new Error(`proactive llm HTTP ${res.status}`);
-  const data = (await res.json()) as { replyVi?: unknown; englishPhrase?: unknown };
-  if (typeof data.replyVi !== 'string' || !data.replyVi.trim()) throw new Error('proactive llm empty reply');
-  return JSON.stringify({
-    text: data.replyVi,
-    englishPhrase: typeof data.englishPhrase === 'string' ? data.englishPhrase : undefined,
-  });
 }
 
 const NAV_ACTION_DEFAULT_LABEL: Record<AssistantNavTarget, string> = {
@@ -342,7 +291,6 @@ export function VirtualAssistant3D({
   const [muted, setMuted] = useState(initialPrefs.muted);
   const [voiceReply, setVoiceReply] = useState(initialPrefs.voiceReply);
   const [showShortcuts, setShowShortcuts] = useState(false);
-  const [voiceDiagText, setVoiceDiagText] = useState<string | null>(null);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
@@ -448,28 +396,14 @@ export function VirtualAssistant3D({
   const chatInputRef = useRef<HTMLInputElement | null>(null);
   const chatAbortRef = useRef<AbortController | null>(null);
   const speechRecRef = useRef<{ stop: () => void } | null>(null);
-  // Spec A proactivity engine (thuần logic) + activity tracking cho snapshot
-  const proactivityRef = useRef<ProactivityEngine | null>(null);
-  if (!proactivityRef.current) proactivityRef.current = createProactivityEngine({ llmGenerate: generateProactiveLine });
-  const lastActivityAtRef = useRef<number>(Date.now());
-  const awaySinceRef = useRef<number | null>(null);
-
-  // Spec B: gia sư — state buổi học + mirror ref cho event closures
-  const [tutorSession, setTutorSession] = useState<TutorSessionState>(() => readTutorSession());
-  const tutorSessionRef = useRef(tutorSession);
-  useEffect(() => {
-    tutorSessionRef.current = tutorSession;
-  }, [tutorSession]);
-  const [duelScore, setDuelScore] = useState({ user: 0, bubo: 0 });
-  const duelScoreRef = useRef(duelScore);
-  const offPlanCommentedRef = useRef(false);
-  const [feynmanQuiz, setFeynmanQuiz] = useState<{ word: VocabItem; options: VocabItem[]; done: boolean } | null>(null);
-  const tutorStepDoneRef = useRef<number>(-1);
-  const duelSoftTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      setSpeechSupported(isSpeechRecognitionSupported());
+      const w = window as unknown as {
+        SpeechRecognition?: unknown;
+        webkitSpeechRecognition?: unknown;
+      };
+      setSpeechSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
     }
     return () => {
       if (miniNextTimerRef.current) window.clearTimeout(miniNextTimerRef.current);
@@ -790,7 +724,6 @@ export function VirtualAssistant3D({
         sound?: 'greet' | 'happy' | 'celebrate' | 'dance' | 'sulky' | 'think' | 'talk' | 'step';
         line?: string;
         speakLine?: boolean;
-        followUp?: { text: string; rate?: number };
         moodDelta?: number;
         satietyDelta?: number;
         autoReset?: boolean;
@@ -824,30 +757,12 @@ export function VirtualAssistant3D({
           source: 'floating',
         });
       }
-      // Mirror emote về habitat canvas (trang chủ hero slot vẽ pet riêng) qua event 'chat'
-      writePetStatus({
-        happiness: nextHappiness,
-        satiety: nextSatiety,
-        lastAction: 'chat',
-        emote: nextEmote,
-        jumpSpin: options?.jumpSpin,
-        source: 'floating',
-      });
       if (options?.line) {
         showFloatingLine(options.line, options.durationMs ? Math.max(3200, options.durationMs) : 4600);
         if (options.speakLine) {
-          if (canSpeakVietnamese()) {
-            speakVietnameseOrMixed(options.line, {
-              muted: snap.muted || !snap.voiceReply,
-              followUp: options.followUp,
-            });
-          } else if (options.followUp?.text) {
-            // Máy KHÔNG có giọng vi nào: nói English thay vì đọc vi kiểu Anh.
-            // Bubble text vẫn tiếng Việt.
-            speakVietnameseOrMixed(options.followUp.text, {
-              muted: snap.muted || !snap.voiceReply,
-            });
-          }
+          speakVietnameseOrMixed(options.line, {
+            muted: snap.muted || !snap.voiceReply,
+          });
         }
       }
 
@@ -869,35 +784,6 @@ export function VirtualAssistant3D({
     },
     [resolveRestEmote, showFloatingLine]
   );
-
-  // Hiển thị message engine: bubble + emote + TTS qua pipeline có sẵn, markFired tại đây
-  const displayProactiveMessage = useCallback(
-    (msg: ProactiveMessage) => {
-      const now = Date.now();
-      proactivityRef.current?.markFired(msg.trigger, now);
-      proactiveCooldownRef.current = now; // giữ idle scheduler 14s sau message engine
-      setProactivePrompt({
-        id: `pro-${now}`,
-        text: msg.text,
-        primary: msg.suggestedAction
-          ? {
-              label: msg.chips?.[0] || NAV_ACTION_DEFAULT_LABEL[msg.suggestedAction],
-              action: msg.suggestedAction,
-            }
-          : undefined,
-      });
-      triggerEmoteAction(msg.emote, {
-        line: msg.text,
-        speakLine: true,
-        sound: mapEmoteToSound(msg.emote),
-        autoReset: true,
-      });
-    },
-    [triggerEmoteAction]
-  );
-  // Ref giữ callback mới nhất cho interval 45s — interval không bị reset khi displayProactiveMessage đổi identity
-  const displayProactiveMsgRef = useRef(displayProactiveMessage);
-  displayProactiveMsgRef.current = displayProactiveMessage;
 
   // Clear live activity banner when back on home pet habitat tab
   useEffect(() => {
@@ -1040,19 +926,11 @@ export function VirtualAssistant3D({
         satietyDelta: ev.careReward ? undefined : ev.satietyDelta,
         autoReset: true,
       });
-
-      // Spec A: comment trận game (chỉ khi đang focus, engine tự giữ cooldown + cap)
-      const gameOutcome =
-        ev.phase === 'win' ? 'win' : ev.outcome === 'combo' ? 'combo' : ev.outcome === 'miss' ? 'miss' : null;
-      if (gameOutcome) {
-        const comment = proactivityRef.current?.evaluateGameComment(gameOutcome);
-        if (comment) displayProactiveMessage(comment);
-      }
     };
 
     window.addEventListener(LIVE_ACTIVITY_EVENT, onLiveActivity);
     return () => window.removeEventListener(LIVE_ACTIVITY_EVENT, onLiveActivity);
-  }, [clampToViewport, displayProactiveMessage, triggerEmoteAction]);
+  }, [clampToViewport, triggerEmoteAction]);
 
   // Initial welcome wave
   useEffect(() => {
@@ -1719,317 +1597,6 @@ export function VirtualAssistant3D({
     [currentItem, onNavigateAction, onSpeakWord, onTriggerGuidanceAction, triggerEmoteAction]
   );
 
-  // — Spec B: gia sư lesson runner —
-  const commitTutor = useCallback((next: TutorSessionState) => {
-    tutorSessionRef.current = next;
-    setTutorSession(next);
-  }, []);
-
-  const driveTutorStep = useCallback(
-    (state: TutorSessionState, stepIdx: number) => {
-      if (!state.plan) return;
-      tutorStepDoneRef.current = -1; // bước mới: mở khoá completion
-      const step = orderedStepIndexes(state)[stepIdx];
-      if (step === 0) {
-        const w = state.plan.warmup.word;
-        triggerEmoteAction('talk', {
-          line: `Khởi động nhé: '${w.en}' nghĩa là '${w.vi}'. Mình đọc cùng cậu nè!`,
-          speakLine: true,
-          sound: 'greet',
-          autoReset: true,
-        });
-        onSpeakWord(w.en);
-      } else if (step === 1) {
-        triggerEmoteAction('happy', {
-          line: 'Giờ học từ mới, mình mở thẻ ghi nhớ cho cậu nè!',
-          speakLine: true,
-          sound: 'greet',
-          autoReset: true,
-        });
-        executeNavOrCare('flashcards');
-      } else if (step === 2) {
-        triggerEmoteAction('happy', {
-          line: 'Tới phần Luyện, mình mở bài cho cậu nè!',
-          speakLine: true,
-          sound: 'greet',
-          autoReset: true,
-        });
-        executeNavOrCare(state.plan.practice.tool === 'part1' ? 'part1' : 'dictation');
-      } else if (step === 3) {
-        duelScoreRef.current = { user: 0, bubo: 0 };
-        setDuelScore({ user: 0, bubo: 0 });
-        // Feynman teach (spec §6a): mỗi 3 buổi — Bubo "giả quên" 1 từ yếu, chip chọn nghĩa, không LLM
-        const weak =
-          state.plan.review.weakWords[1] || state.plan.review.weakWords[0] || null;
-        if (shouldTriggerFeynman(state.completedSessions) && weak) {
-          const distractors = vocabPool
-            .filter((w) => w.en !== weak.en)
-            .sort(() => Math.random() - 0.5)
-            .slice(0, 2);
-          setFeynmanQuiz({
-            word: weak,
-            options: [weak, ...distractors].sort(() => Math.random() - 0.5),
-            done: false,
-          });
-          triggerEmoteAction('think', {
-            line: `Ủa mình quên mất '${weak.en}' rồi... Nghĩa là gì nhỉ? Chọn giúp mình với!`,
-            speakLine: true,
-            sound: 'think',
-            autoReset: true,
-          });
-        } else {
-          setFeynmanQuiz(null);
-          triggerEmoteAction('cheer', {
-            line: 'Đấu trí thôi! Thắng mình thử xem 😏',
-            speakLine: true,
-            sound: 'celebrate',
-            autoReset: true,
-          });
-        }
-        executeNavOrCare('minigame');
-        // 10 phút không thấy LIVE_ACTIVITY → hỏi chơi tiếp không (soft timeout)
-        if (duelSoftTimerRef.current) window.clearTimeout(duelSoftTimerRef.current);
-        duelSoftTimerRef.current = window.setTimeout(() => {
-          duelSoftTimerRef.current = null;
-          const cur = tutorSessionRef.current;
-          if (cur.plan && orderedStepIndexes(cur)[cur.stepIndex] === 3) {
-            triggerEmoteAction('think', {
-              line: 'Chơi tiếp không hay mình chốt buổi học nè? Chốt thì mở khung chat bấm "Xong bước" nha.',
-              speakLine: true,
-              sound: 'think',
-              autoReset: true,
-            });
-          }
-        }, 10 * 60 * 1000);
-      } else if (step === 4) {
-        triggerEmoteAction('happy', {
-          line: 'Sắp đến rồi, chỉ còn chốt thôi! Bấm "Xong bước" để mình chốt buổi học nè.',
-          speakLine: true,
-          sound: 'happy',
-          autoReset: true,
-        });
-      }
-    },
-    [executeNavOrCare, onSpeakWord, triggerEmoteAction, vocabPool]
-  );
-
-  const startTutorPlan = useCallback(() => {
-    try {
-      const patternBoost = topErrorPatternBoosts(); // Autonomy: tự chèn từ hay sai vào buổi học
-      const inputs = collectPlanInputs({
-        uid: user?.uid,
-        poolItems: vocabPool,
-        masteryMap: {},
-        patternBoost,
-      });
-      const boosted = patternBoost.length > 0;
-      const next = startSession(tutorSessionRef.current, inputs, Date.now());
-      commitTutor(next);
-      offPlanCommentedRef.current = false;
-      tutorStepDoneRef.current = -1;
-      triggerEmoteAction('cheer', {
-        line: boosted
-          ? 'Mình để ý cậu hay sai mấy từ cũ nên chèn vào buổi này luôn — coi như ôn lại nha!'
-          : checkDuelDebt(next)
-            ? 'Còn nợ mình một trận đó nha! Buổi này trả nợ thôi, mình dẫn đường nhé.'
-            : 'Bắt đầu buổi học nè! Mình dẫn đường nhé.',
-        speakLine: true,
-        sound: 'celebrate',
-        autoReset: true,
-      });
-      driveTutorStep(next, 0);
-    } catch {
-      triggerEmoteAction('sad', {
-        line: 'Hôm nay chưa đủ từ để lập buổi học, mình học Flashcard trước nha?',
-        speakLine: true,
-        sound: 'sulky',
-        autoReset: true,
-      });
-    }
-  }, [commitTutor, driveTutorStep, triggerEmoteAction, user?.uid, vocabPool]);
-
-  const completeTutorStep = useCallback(() => {
-    const state = tutorSessionRef.current;
-    if (!state.plan) return;
-    if (tutorStepDoneRef.current === state.stepIndex) return; // chống advance đôi (event + chip)
-    tutorStepDoneRef.current = state.stepIndex;
-    const step = orderedStepIndexes(state)[state.stepIndex];
-    if (step === 3 && duelSoftTimerRef.current) {
-      window.clearTimeout(duelSoftTimerRef.current);
-      duelSoftTimerRef.current = null;
-    }
-    // thưởng mỗi bước + variable reward ~20% ×2 bánh sau bước 2/3
-    const double = (step === 1 || step === 2) && Math.random() < 0.2;
-    const updated = grantPetCareRewards({
-      treats: double ? 2 : 1,
-      happinessDelta: 5,
-      satietyDelta: 3,
-      caption: double ? 'Thưởng bước học — nhân đôi bánh!' : `Hoàn thành "${LESSON_STEP_LABELS[step]}"!`,
-      source: 'study',
-    });
-    setTreats(updated.treats);
-    setPats(updated.pats);
-    setDances(updated.dances);
-    setHappiness(updated.happiness);
-    setSatiety(updated.satiety);
-    // Spec B: bước đấu trí xong → chốt tỷ số (Bubo thắng ghi nợ, user thắng ở buổi sau xoá nợ) + tease
-    let base = state;
-    let teaseSpoken = false;
-    if (step === 3) {
-      const settle = settleDuel(state, {
-        userScore: duelScoreRef.current.user,
-        buboScore: duelScoreRef.current.bubo,
-        now: Date.now(),
-      });
-      base = settle.state;
-      if (settle.outcome !== 'draw') {
-        const won = settle.outcome === 'user-win';
-        const templates = TEASE_TEMPLATES[won ? 'user-win' : 'bubo-win'];
-        triggerEmoteAction(won ? 'sulky' : 'cheer', {
-          line: templates[Math.floor(Math.random() * templates.length)],
-          speakLine: true,
-          sound: won ? 'sulky' : 'celebrate',
-          autoReset: true,
-        });
-        teaseSpoken = true;
-      }
-    }
-    const donePlan = base.plan;
-    const doneScore = { ...duelScoreRef.current };
-    const next = advanceStep(base, Date.now());
-    commitTutor(next);
-    if (next.plan) {
-      const nextStep = orderedStepIndexes(next)[next.stepIndex];
-      if (!teaseSpoken) {
-        triggerEmoteAction('cheer', {
-          line:
-            next.stepIndex === STEP_COUNT - 1
-              ? 'Xong bước này, chỉ còn chốt thôi! Cố lên nè.'
-              : `Xong bước "${LESSON_STEP_LABELS[step]}"! Sang "${LESSON_STEP_LABELS[nextStep]}" nè.`,
-          speakLine: true,
-          sound: 'celebrate',
-          autoReset: true,
-        });
-      }
-      driveTutorStep(next, next.stepIndex);
-    } else {
-      // peak-end: kết buổi — recap bằng dữ liệu thật của buổi vừa xong
-      let recapLine = `Buổi học hoàn thành! Cậu vừa xong ${next.completedSessions} buổi rồi đó. Nghỉ tí rồi học tiếp nha!`;
-      if (donePlan) {
-        const newCount = donePlan.newWords.length;
-        const weak = donePlan.review.weakWords.slice(0, 2).map((w) => `'${w.en}'`);
-        const outcome = duelOutcomeOf(doneScore.user, doneScore.bubo);
-        const duelPart =
-          outcome === 'draw' || (doneScore.user === 0 && doneScore.bubo === 0)
-            ? ''
-            : outcome === 'user-win'
-              ? ` Trận đấu cậu thắng ${doneScore.user}–${doneScore.bubo} luôn, đỉnh quá!`
-              : ` Trận đấu mình thắng ${doneScore.bubo}–${doneScore.user} nè, trả gươm buổi sau nha!`;
-        const weakPart = weak.length ? ` Từ cần nhớ lại: ${weak.join(', ')}.` : '';
-        recapLine = `Buổi học hoàn thành! Cậu học ${newCount} từ mới.${weakPart}${duelPart} Nghỉ tí rồi học tiếp nha!`;
-      }
-      triggerEmoteAction('dance', {
-        line: recapLine,
-        speakLine: true,
-        sound: 'dance',
-        jumpSpin: true,
-        autoReset: true,
-      });
-    }
-  }, [commitTutor, driveTutorStep, triggerEmoteAction]);
-
-  const swapTutorSteps = useCallback(
-    (swap: boolean) => {
-      commitTutor(setStepOrder(tutorSessionRef.current, swap));
-    },
-    [commitTutor]
-  );
-
-  // Spec B §6a: Feynman teach — user chọn nghĩa cho từ Bubo "quên", đúng → khen, sai → reveal
-  const handleFeynmanAnswer = useCallback(
-    (option: VocabItem) => {
-      if (!feynmanQuiz || feynmanQuiz.done) return;
-      setFeynmanQuiz((q) => (q && !q.done ? { ...q, done: true } : q));
-      if (option.en === feynmanQuiz.word.en) {
-        triggerEmoteAction('cheer', {
-          line: `Chuẩn luôn! '${option.en}' là '${option.vi}'. Cảm ơn cậu nha!`,
-          speakLine: true,
-          sound: 'celebrate',
-          autoReset: true,
-        });
-      } else {
-        triggerEmoteAction('happy', {
-          line: `À đúng rồi, '${feynmanQuiz.word.en}' là '${feynmanQuiz.word.vi}'! Mình nhớ rồi đó.`,
-          speakLine: true,
-          sound: 'happy',
-          autoReset: true,
-        });
-      }
-    },
-    [feynmanQuiz, triggerEmoteAction]
-  );
-
-  // Spec B: LIVE_ACTIVITY → cộng điểm đấu + completion event + nhận xét off-plan (1×/buổi)
-  useEffect(() => {
-    const onTutorLiveActivity = (eventObj: Event) => {
-      const ev = (eventObj as CustomEvent<LiveActivityEvent>).detail;
-      const tutor = tutorSessionRef.current;
-      if (!tutor.plan) return;
-      const step = orderedStepIndexes(tutor)[tutor.stepIndex];
-      const isGameKind =
-        ev.activityKind === 'memory' ||
-        ev.activityKind === 'boss' ||
-        ev.activityKind === 'blitz' ||
-        ev.activityKind === 'rain' ||
-        ev.activityKind === 'scramble' ||
-        ev.activityKind === 'game-hub';
-      const expectedKind =
-        step === 1
-          ? ev.activityKind === 'flashcards'
-            // Luyện dùng dictation/part1 — không emit LIVE_ACTIVITY nên mọi event lúc này là off-plan
-          : step === 3
-            ? isGameKind
-            : false;
-
-      if (!expectedKind && (ev.phase === 'playing' || ev.phase === 'win')) {
-        // off-plan: user mở tool khác khi buổi dở — nhận xét đúng 1 lần/buổi
-        if (!offPlanCommentedRef.current) {
-          offPlanCommentedRef.current = true;
-          triggerEmoteAction('think', {
-            line: 'Công cụ đó cũng hay, mà buổi học của mình đang dở nè. Xong bước này rồi chơi tiếp nha?',
-            speakLine: true,
-            sound: 'think',
-            autoReset: true,
-          });
-        }
-        return;
-      }
-
-      if (step === 3) {
-        if (
-          isGameKind &&
-          (ev.outcome === 'good' || ev.outcome === 'great' || ev.outcome === 'combo')
-        ) {
-          // model KHÔNG bịa tỷ số — client tự tính: user +1, Bubo roll theo accuracy level
-          const buboPoint = rollBuboAnswer(buboAccuracyForLevel(stageInfo.stage.level)) ? 1 : 0;
-          const nextScore = {
-            user: duelScoreRef.current.user + 1,
-            bubo: duelScoreRef.current.bubo + buboPoint,
-          };
-          duelScoreRef.current = nextScore;
-          setDuelScore(nextScore);
-        }
-        if (isGameKind && (ev.phase === 'win' || ev.phase === 'lose' || ev.phase === 'exit')) {
-          completeTutorStep();
-        }
-      } else if (expectedKind && (ev.phase === 'win' || ev.phase === 'exit')) {
-        completeTutorStep();
-      }
-    };
-    window.addEventListener(LIVE_ACTIVITY_EVENT, onTutorLiveActivity);
-    return () => window.removeEventListener(LIVE_ACTIVITY_EVENT, onTutorLiveActivity);
-  }, [completeTutorStep, stageInfo, triggerEmoteAction]);
-
   const sendChatMessage = useCallback(
     async (rawText: string, options?: { isRetry?: boolean }) => {
       const trimmed = rawText.trim().slice(0, 600);
@@ -2066,11 +1633,6 @@ export function VirtualAssistant3D({
             ? 'sulky'
             : 'happy';
 
-        // Máy không có giọng vi nào → xin LLM bản dịch tiếng Anh đầy đủ,
-        // bubble + speech dùng bản dịch đó. Chrome có Google Tiếng Việt remote
-        // thì canSpeakVietnamese() đã true → đọc tiếng Việt thật.
-        const voiceEnglish = !canSpeakVietnamese();
-
         const response = await fetch('/api/assistant/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2078,7 +1640,6 @@ export function VirtualAssistant3D({
           body: JSON.stringify({
             message: trimmed,
             history: historyPayload,
-            voiceEnglish,
             context: {
               companionName: companion.companionName,
               companionType: companion.companionType,
@@ -2100,41 +1661,6 @@ export function VirtualAssistant3D({
                     example: currentItem.example,
                   }
                 : null,
-              memory: (() => {
-                const mem = readCompanionMemory();
-                return {
-                  nickname: resolveNickname(mem.nickname, user?.displayName),
-                  preferences: mem.preferences.length ? mem.preferences : undefined,
-                  digest: mem.chatDigest.length
-                    ? mem.chatDigest.slice(-3)
-                    : undefined,
-                };
-              })(),
-              journey: {
-                srsDueCount: guidance?.srsSummary?.dueCount ?? 0,
-                weakWords: guidance?.weakness?.weakVocabItems?.length
-                  ? guidance.weakness.weakVocabItems
-                      .slice(0, 3)
-                      .map((w) => ({ en: w.en, vi: w.vi }))
-                  : undefined,
-                deckSummary: activeDeck?.title,
-                errorPatterns: buildErrorPatternContext(),
-              },
-              tutor: (() => {
-                const t = tutorSessionRef.current;
-                if (!t.plan) return undefined;
-                return {
-                  lessonStep: LESSON_STEP_LABELS[orderedStepIndexes(t)[t.stepIndex]],
-                  stepProgress: `Bước ${t.stepIndex + 1}/5`,
-                  currentWords: currentPlanWords(t.plan)
-                    .slice(0, 6)
-                    .map((w) => ({ en: w.en, vi: w.vi })),
-                  duel: {
-                    userScore: duelScoreRef.current.user,
-                    buboScore: duelScoreRef.current.bubo,
-                  },
-                };
-              })(),
             },
           }),
         });
@@ -2154,10 +1680,6 @@ export function VirtualAssistant3D({
 
         const replyText =
           (data.replyVi || '').trim() || 'Mình nghe rõ rồi nè! Cậu muốn học tiếp phần nào?';
-        // voiceEnglish: englishPhrase là bản dịch đầy đủ → bubble + speech dùng nó,
-        // tắt chip luyện ngắn (nội dung trùng bubble), vẫn giữ followUp để client nói.
-        const englishText = data.englishPhrase?.trim() || '';
-        const displayText = voiceEnglish && englishText ? englishText : replyText;
         const nextEmote = (data.action || data.emotion || 'talk') as Assistant3DEmote;
         const delta =
           typeof data.moodDelta === 'number' && Number.isFinite(data.moodDelta)
@@ -2177,8 +1699,8 @@ export function VirtualAssistant3D({
         const assistantMsg: ChatMessage = {
           id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           sender: 'assistant',
-          text: displayText,
-          englishPhrase: !voiceEnglish && englishText ? englishText : undefined,
+          text: replyText,
+          englishPhrase: data.englishPhrase?.trim() || undefined,
           suggestedAction,
           suggestedActionLabel: data.suggestedActionLabel?.trim() || undefined,
         };
@@ -2191,7 +1713,7 @@ export function VirtualAssistant3D({
           lastAction: 'chat',
           emote: nextEmote,
           jumpSpin: shouldJump,
-          caption: displayText,
+          caption: replyText,
           source: 'floating',
         });
 
@@ -2199,11 +1721,8 @@ export function VirtualAssistant3D({
           durationMs: nextEmote === 'dance' || nextEmote === 'sulky' ? 3600 : 2800,
           jumpSpin: shouldJump,
           sound: mapEmoteToSound(nextEmote),
-          line: displayText,
+          line: replyText,
           speakLine: liveStatusRef.current.voiceReply,
-          // Khi voiceEnglish, speech chỉ chạy qua followUp (branch !canSpeakVietnamese
-          // không đọc line) — không được bỏ followUp dù bubble đã là tiếng Anh.
-          followUp: englishText ? { text: englishText } : undefined,
         });
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return;
@@ -2244,35 +1763,45 @@ export function VirtualAssistant3D({
       setIsListening(false);
       return;
     }
-    const rec = createSpeechRecognizer({
-      onInterim: (text) => {
-        setChatInput(text);
-        chatInputRef.current?.focus();
-      },
-      onFinal: (text) => {
-        // JARVIS: nghe xong tự gửi luôn, không cần bấm nút
-        void sendChatMessage(text);
-      },
-      onError: (code) => {
-        if (code === 'not-allowed' || code === 'service-not-allowed') {
-          showFloatingLine('Cậu ơi, mình cần quyền microphone để nghe cậu. Cho phép mic rồi thử lại nhé!');
-        } else if (code === 'no-speech') {
-          showFloatingLine('Mình không nghe rõ — cậu thử nói lại giúp mình nhé!');
-        }
-        setIsListening(false);
-      },
-      onEnd: () => setIsListening(false),
-    });
-    if (!rec) return;
+    if (typeof window === 'undefined') return;
+    type RecInstance = {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+    };
+    const w = window as unknown as {
+      SpeechRecognition?: new () => RecInstance;
+      webkitSpeechRecognition?: new () => RecInstance;
+    };
+    const RecCtor = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!RecCtor) return;
 
-    // Ngừng TTS đang phát để không chồng tiếng khi nói
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+    try {
+      const rec = new RecCtor();
+      rec.lang = 'vi-VN';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      rec.onresult = (ev) => {
+        const transcript = ev.results?.[0]?.[0]?.transcript?.trim() || '';
+        if (transcript) {
+          setChatInput((prev) => (prev ? `${prev.trim()} ${transcript}` : transcript));
+          chatInputRef.current?.focus();
+        }
+      };
+      rec.onerror = () => setIsListening(false);
+      rec.onend = () => setIsListening(false);
+      speechRecRef.current = rec;
+      setIsListening(true);
+      rec.start();
+    } catch {
+      setIsListening(false);
     }
-    speechRecRef.current = rec;
-    setIsListening(true);
-    rec.start();
-  }, [isListening, sendChatMessage, showFloatingLine]);
+  }, [isListening]);
 
   const starterPrompts = useMemo(() => {
     const name = companion.companionName || 'Bubo';
@@ -2459,9 +1988,6 @@ export function VirtualAssistant3D({
       triggerEmoteAction,
     ]
   );
-  // Ref giữ callback mới nhất cho interval 32s — satiety/treats churn (decay poller ~8s/lần) không được reset timer
-  const launchProactiveSuggestionRef = useRef(launchProactiveSuggestion);
-  launchProactiveSuggestionRef.current = launchProactiveSuggestion;
 
   // Dismiss stale proactive prompt when switching tabs/routes or auth state; only run periodic check-ins on Pet tab
   useEffect(() => {
@@ -2470,12 +1996,12 @@ export function VirtualAssistant3D({
       return;
     }
     const interval = window.setInterval(() => {
-      launchProactiveSuggestionRef.current('idle');
+      launchProactiveSuggestion('idle');
     }, 32000);
     return () => {
       window.clearInterval(interval);
     };
-  }, [routeView, homeTab, user?.uid]);
+  }, [routeView, homeTab, user?.uid, launchProactiveSuggestion]);
 
   // Auto-dismiss proactive prompt after 9.5s if untouched
   useEffect(() => {
@@ -2496,98 +2022,11 @@ export function VirtualAssistant3D({
     const wordId = currentItem.id;
     const pauseTimer = window.setTimeout(() => {
       if (lastWordIdRef.current === wordId) {
-        launchProactiveSuggestionRef.current('word-pause');
+        launchProactiveSuggestion('word-pause');
       }
     }, 18000);
     return () => window.clearTimeout(pauseTimer);
-  }, [inVocabPractice, currentItem]);
-
-  // Spec A: focus/away tracking — engine cần biết user còn nhìn tab không
-  useEffect(() => {
-    const syncFocus = () => {
-      const now = Date.now();
-      const focused = document.visibilityState === 'visible' && document.hasFocus();
-      if (!focused) {
-        if (awaySinceRef.current === null) awaySinceRef.current = now;
-      } else {
-        awaySinceRef.current = null;
-      }
-      proactivityRef.current?.setFocus(focused, now);
-      if (focused) {
-        const engine = proactivityRef.current;
-        if (engine) void engine.pendingFocusMessage().then((msg) => { if (msg) displayProactiveMessage(msg); });
-      }
-    };
-    const onUserActivity = () => {
-      const now = Date.now();
-      lastActivityAtRef.current = now;
-      proactivityRef.current?.noteActivity(now);
-    };
-    document.addEventListener('visibilitychange', syncFocus);
-    window.addEventListener('focus', syncFocus);
-    window.addEventListener('blur', syncFocus);
-    window.addEventListener('pointerdown', onUserActivity, true);
-    window.addEventListener('keydown', onUserActivity, true);
-    syncFocus();
-    return () => {
-      document.removeEventListener('visibilitychange', syncFocus);
-      window.removeEventListener('focus', syncFocus);
-      window.removeEventListener('blur', syncFocus);
-      window.removeEventListener('pointerdown', onUserActivity, true);
-      window.removeEventListener('keydown', onUserActivity, true);
-    };
-  }, [displayProactiveMessage]);
-
-  // Spec A: snapshot cho engine + tick 45s evaluateScheduled (welcome/srs/care/check-in/streak-save)
-  useEffect(() => {
-    proactivityRef.current?.setChatPanelOpen(expanded && activeTab === 'chat');
-    const syncSnapshot = () => {
-      const now = Date.now();
-      let duelDebtOwed = false;
-      let planInProgress = false;
-      let remainingSteps = 0;
-      let studiedToday = true;
-      try {
-        const tutor = readTutorSession();
-        duelDebtOwed = tutor.duelDebtOwedAt !== null;
-        planInProgress = tutor.plan !== null;
-        remainingSteps = tutor.plan ? Math.max(0, STEP_COUNT - tutor.stepIndex) : 0;
-        if (tutor.lastCompletedAt > 0) {
-          const doneDay = new Date(tutor.lastCompletedAt);
-          const today = new Date(now);
-          studiedToday =
-            doneDay.getFullYear() === today.getFullYear() &&
-            doneDay.getMonth() === today.getMonth() &&
-            doneDay.getDate() === today.getDate();
-        } else {
-          studiedToday = false;
-        }
-      } catch {
-        // storage chặn (private mode) — giữ default
-      }
-      proactivityRef.current?.setSnapshot({
-        srsDueCount: guidance?.srsSummary?.dueCount ?? 0,
-        happiness: liveStatusRef.current.happiness,
-        satiety: liveStatusRef.current.satiety,
-        streak,
-        duelDebtOwed,
-        planInProgress,
-        remainingSteps,
-        minutesIdle: Math.floor((now - lastActivityAtRef.current) / 60000),
-        minutesAway:
-          awaySinceRef.current === null ? 0 : Math.floor((now - awaySinceRef.current) / 60000),
-        studiedToday,
-        topConfusion: buildErrorPatternContext(1)[0],
-      });
-    };
-    syncSnapshot();
-    const tick = window.setInterval(() => {
-      syncSnapshot();
-      const engine = proactivityRef.current;
-      if (engine) void engine.evaluateScheduled(Date.now()).then((msg) => { if (msg) displayProactiveMsgRef.current(msg); });
-    }, 45000);
-    return () => window.clearInterval(tick);
-  }, [activeTab, expanded, guidance?.srsSummary, streak]);
+  }, [inVocabPractice, currentItem, launchProactiveSuggestion]);
 
   const revealedHintText = useMemo(() => {
     if (!currentItem || revealedHintWordId !== currentItem.id) return null;
@@ -2637,25 +2076,6 @@ export function VirtualAssistant3D({
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (voiceDiagText !== null) {
-                  setVoiceDiagText(null);
-                  return;
-                }
-                speakVietnameseOrMixed('Bubo thử giọng nói đây. Bạn nghe rõ không?');
-                setVoiceDiagText(formatVoiceDiagnostics(voiceDiagnostics()));
-              }}
-              title={voiceDiagText !== null ? 'Ẩn kiểm tra giọng nói' : 'Kiểm tra giọng nói (bấm để nghe thử + xem báo cáo)'}
-              className={`p-1.5 rounded-lg border transition-colors ${
-                voiceDiagText !== null
-                  ? 'bg-amber-50 border-amber-300 text-amber-700'
-                  : 'bg-[#F8FBFF] border-[#DCE7F5] text-[#5A6577] hover:text-[#0284C7]'
-              }`}
-            >
-              <HelpCircle className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
               onClick={() => setRoamEnabled((r) => !r)}
               title={roamEnabled ? 'Tự dạo quanh màn hình: Bật' : 'Tự dạo: Tắt'}
               className={`p-1.5 rounded-lg border transition-colors ${
@@ -2699,13 +2119,6 @@ export function VirtualAssistant3D({
             </button>
           </div>
         </div>
-
-        {voiceDiagText !== null && (
-          <div className="bg-[#FFFBEB] border border-[#FCD34D] rounded-xl p-2.5 text-[11px] text-[#334155]">
-            <div className="font-bold text-[#92400E] mb-1">Kiểm tra giọng nói — chụp màn hình / copy gửi lại thầy nếu vẫn không nghe được</div>
-            <pre className="whitespace-pre-wrap font-mono leading-relaxed max-h-32 overflow-y-auto">{voiceDiagText}</pre>
-          </div>
-        )}
 
         {showShortcuts && (
           <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl p-2.5 text-[11px] text-[#334155] grid grid-cols-2 gap-x-2.5 gap-y-1">
@@ -2879,79 +2292,6 @@ export function VirtualAssistant3D({
                 <Volume2 className="w-3 h-3" />
               </button>
             </div>
-          )}
-
-          {/* Spec B: thanh buổi học gia sư — tiến độ + chip hoàn tất bước */}
-          {tutorSession.plan ? (
-            <div className="shrink-0 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="font-bold text-[#0F2744]">
-                Buổi học: {LESSON_STEP_LABELS[orderedStepIndexes(tutorSession)[tutorSession.stepIndex]]}{' '}
-                <span className="text-[#0284C7]">Bước {tutorSession.stepIndex + 1}/5</span>
-              </span>
-              <span className="flex items-center gap-0.5">
-                {Array.from({ length: STEP_COUNT }, (_, i) => (
-                  <span
-                    key={i}
-                    className={`w-1.5 h-1.5 rounded-full ${i < tutorSession.stepIndex ? 'bg-[#0284C7]' : 'bg-[#BFDBFE]'}`}
-                  />
-                ))}
-              </span>
-              {tutorSession.stepIndex === 1 && !tutorSession.swap34 && (
-                <button
-                  type="button"
-                  onClick={() => swapTutorSteps(true)}
-                  className="px-2 py-0.5 rounded-lg bg-white border border-[#BFDBFE] text-[#0369A1] hover:bg-[#E0F2FE] font-bold"
-                >
-                  Đấu luôn
-                </button>
-              )}
-              {tutorSession.stepIndex === 1 && tutorSession.swap34 && (
-                <button
-                  type="button"
-                  onClick={() => swapTutorSteps(false)}
-                  className="px-2 py-0.5 rounded-lg bg-white border border-[#BFDBFE] text-[#0369A1] hover:bg-[#E0F2FE] font-bold"
-                >
-                  Học từ mới trước
-                </button>
-              )}
-              {tutorSession.stepIndex === 3 &&
-                (feynmanQuiz && !feynmanQuiz.done ? (
-                  <span className="flex items-center gap-1 flex-wrap">
-                    <span className="text-[#92400E] font-bold">
-                      Bubo quên '{feynmanQuiz.word.en}' — nghĩa là?
-                    </span>
-                    {feynmanQuiz.options.map((opt) => (
-                      <button
-                        key={opt.en}
-                        type="button"
-                        onClick={() => handleFeynmanAnswer(opt)}
-                        className="px-2 py-0.5 rounded-lg bg-white border border-[#BFDBFE] text-[#0369A1] hover:bg-[#E0F2FE] font-bold"
-                      >
-                        {opt.vi}
-                      </button>
-                    ))}
-                  </span>
-                ) : (
-                  <span className="px-2 py-0.5 rounded-lg bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] font-bold">
-                    Cậu {duelScore.user} — Bubo {duelScore.bubo}
-                  </span>
-                ))}
-              <button
-                type="button"
-                onClick={completeTutorStep}
-                className="ml-auto px-2.5 py-0.5 rounded-lg bg-[#0284C7] text-white font-bold hover:bg-[#0369A1]"
-              >
-                Xong bước!
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={startTutorPlan}
-              className="shrink-0 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-[#0F2744] hover:bg-[#E0F2FE] self-start"
-            >
-              🦉 Học cùng Bubo
-            </button>
           )}
 
           {/* Conversation Scroll Area */}
@@ -3332,9 +2672,6 @@ export function VirtualAssistant3D({
           <button
             type="button"
             onClick={() => {
-              // Gesture đầu tiên của trợ lý: mở khóa speechSynthesis cho Safari
-              // (speak sau await fetch không nằm trong gesture → bị im lặng).
-              primeSpeechSynthesis();
               setMinimized(false);
               setExpanded(true);
               setProactivePrompt(null);

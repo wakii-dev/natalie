@@ -104,121 +104,9 @@ export function playAssistantChime(kind: AssistantSoundKind, muted = false): voi
   scheduleTone(587.33, 0, 0.11, 0.04, 'sine');
 }
 
-export type LangSegment = { lang: 'vi' | 'en'; text: string };
-
-const VI_CHAR_RE =
-  /[À-ÃÈ-ÊÌ-ÍÒ-ÕÙ-ÚÝà-ãè-êì-íò-õù-úýĂăĐđĨĩŨũƠơƯưẠ-ỹ]/;
-
-// Phát hiện ngôn ngữ mức CÂU: có dấu tiếng Việt → vi (từ vựng en lồng trong câu vi
-// được giọng vi đọc kèm — không thể phân từ vi/en chính xác mà không cần từ điển).
-// Câu thuần ASCII → en.
-export function splitLangSegments(text: string): LangSegment[] {
-  if (!text) return [];
-  return [{ lang: VI_CHAR_RE.test(text) ? 'vi' : 'en', text }];
-}
-
-// "Có tiếng Việt" theo nghĩa ĐỌC ĐÚNG ĐƯỢC: chỉ cần có voice vi trong danh sách.
-// Chrome có Google remote voices bỏ qua utterance.voice nhưng route theo
-// utterance.lang → runPart luôn set lang vi-VN để Chrome dùng đúng Google Tiếng Việt.
-export function canSpeakVietnamese(): boolean {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
-  const voices = window.speechSynthesis.getVoices();
-  return voices.some((v) => v.lang.toLowerCase().startsWith('vi'));
-}
-
-export interface VoiceDiagnostics {
-  synthSupported: boolean;
-  voicesCount: number;
-  voices: string[]; // "Name @ lang [local|remote]"
-  hasVi: boolean;
-  hasGoogleRemote: boolean;
-  canSpeakVi: boolean;
-  viVoiceName: string | null;
-  enVoiceName: string | null;
-}
-
-// Chẩn đoán môi trường giọng nói: bấm nút trong drawer → user paste verdict
-// về cho dev thay vì đoán mò tại sao không nghe được tiếng.
-export function voiceDiagnostics(): VoiceDiagnostics {
-  const supported =
-    typeof window !== 'undefined' && 'speechSynthesis' in window && !!window.speechSynthesis;
-  if (!supported) {
-    return {
-      synthSupported: false,
-      voicesCount: 0,
-      voices: [],
-      hasVi: false,
-      hasGoogleRemote: false,
-      canSpeakVi: false,
-      viVoiceName: null,
-      enVoiceName: null,
-    };
-  }
-  const voices = window.speechSynthesis.getVoices();
-  const viVoice = voices.find((v) => v.lang.toLowerCase().startsWith('vi'));
-  const enVoice =
-    voices.find((v) => v.lang.toLowerCase().startsWith('en-gb')) ||
-    voices.find((v) => v.lang.toLowerCase().startsWith('en'));
-  return {
-    synthSupported: true,
-    voicesCount: voices.length,
-    voices: voices.map(
-      (v) => `${v.name} @ ${v.lang} [${v.localService ? 'local' : 'remote'}]`
-    ),
-    hasVi: !!viVoice,
-    hasGoogleRemote: voices.some((v) => v.name.startsWith('Google')),
-    canSpeakVi: canSpeakVietnamese(),
-    viVoiceName: viVoice?.name ?? null,
-    enVoiceName: enVoice?.name ?? null,
-  };
-}
-
-export function formatVoiceDiagnostics(d: VoiceDiagnostics): string {
-  if (!d.synthSupported) {
-    return 'Trình duyệt không hỗ trợ giọng đọc (speechSynthesis). Thử Chrome/Safari mới hơn.';
-  }
-  const lines: string[] = [];
-  if (d.voicesCount === 0) {
-    lines.push('Trình duyệt không nạp được giọng nào → khởi động lại browser rồi mở lại trang.');
-  } else if (d.canSpeakVi) {
-    lines.push(
-      d.hasGoogleRemote
-        ? `Mọi thứ bình thường — Chrome sẽ đọc tiếng Việt qua Google Tiếng Việt (remote); máy có giọng vi local: ${d.viVoiceName}.`
-        : `Mọi thứ bình thường — giọng vi: ${d.viVoiceName}.`
-    );
-  } else {
-    lines.push('Không có giọng tiếng Việt nào → app sẽ đọc tiếng Anh.');
-  }
-  lines.push('Danh sách giọng (paste lại cho dev nếu vẫn im lặng):');
-  lines.push(...(d.voices.length ? d.voices : ['(rỗng)']));
-  return lines.join('\n');
-}
-
-// Safari chặn speechSynthesis.speak() nếu lượt gọi không nằm trong user gesture:
-// speak sau await fetch bị im lặng hoàn toàn. Gọi hàm này TRONG gesture đầu tiên
-// (click mở drawer / nút chat) để "mở khóa" synth cho các lượt speak async sau đó.
-// Utterance volume 0, rỗng tiếng → không phát âm thanh gì.
-export function primeSpeechSynthesis(): void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    const utterance = new SpeechSynthesisUtterance(' ');
-    utterance.volume = 0;
-    window.speechSynthesis.speak(utterance);
-  } catch {
-    // môi trường không có SpeechSynthesisUtterance — bỏ qua
-  }
-}
-
 export function speakVietnameseOrMixed(
   text: string,
-  options?: {
-    muted?: boolean;
-    onStart?: () => void;
-    onEnd?: () => void;
-    pitch?: number;
-    rate?: number;
-    followUp?: { text: string; rate?: number };
-  }
+  options?: { muted?: boolean; onStart?: () => void; onEnd?: () => void }
 ): void {
   if (
     options?.muted ||
@@ -231,46 +119,21 @@ export function speakVietnameseOrMixed(
   }
 
   try {
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    const startSpeaking = () => {
-    const voices = synth.getVoices();
-    // JARVIS-style: ưu tiên giọng nam trầm (macOS vi voice "Nam Minh") khi có.
-    // KHÔNG fallback giọng en cho đoạn vi — nguyên nhân lỗi đọc tiếng Việt kiểu Anh.
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices();
     const viVoice =
-      voices.find((v) => v.lang.toLowerCase().startsWith('vi') && /nam|male/i.test(v.name)) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith('vi'));
+      voices.find((v) => v.lang.toLowerCase().startsWith('vi')) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('en'));
 
-    const runPart = (partText: string, lang: 'vi' | 'en', partRate: number, onPartEnd: () => void) => {
-      const utterance = new SpeechSynthesisUtterance(partText);
-      if (lang === 'en') {
-        const enVoice =
-          voices.find((v) => v.lang.toLowerCase().startsWith('en-gb')) ||
-          voices.find((v) => v.lang.toLowerCase().startsWith('en'));
-        if (enVoice) {
-          utterance.voice = enVoice;
-          utterance.lang = enVoice.lang;
-        } else {
-          utterance.lang = 'en-GB';
-        }
-      } else if (viVoice) {
-        // Set CẢ voice (Safari/macOS dùng local voice) VÀ lang: Chrome có Google
-        // remote voices bỏ qua utterance.voice nhưng route theo utterance.lang
-        // → chọn đúng Google Tiếng Việt thay vì đọc tiếng Việt kiểu Anh.
-        utterance.voice = viVoice;
-        utterance.lang = viVoice.lang;
-      } else {
-        utterance.lang = 'vi-VN';
-      }
-      utterance.rate = partRate;
-      utterance.pitch = options?.pitch ?? 0.95;
-      utterance.onstart = () => options?.onStart?.();
-      utterance.onend = onPartEnd;
-      utterance.onerror = () => {
-        onPartEnd();
-      };
-      window.speechSynthesis.speak(utterance);
-    };
+    if (viVoice) {
+      utterance.voice = viVoice;
+      utterance.lang = viVoice.lang;
+    } else {
+      utterance.lang = 'vi-VN';
+    }
+    utterance.rate = 1.02;
+    utterance.pitch = 1.08;
 
     let finished = false;
     const finish = () => {
@@ -279,53 +142,12 @@ export function speakVietnameseOrMixed(
       window.clearTimeout(safetyTimer);
       options?.onEnd?.();
     };
-    const speakFollowUp = () => {
-      const fu = options?.followUp;
-      if (!fu || !fu.text.trim()) {
-        finish();
-        return;
-      }
-      runPart(fu.text, 'en', fu.rate ?? 0.92, finish);
-    };
-    const followUpMs = options?.followUp ? Math.max(2500, options.followUp.text.length * 95) : 0;
-    const safetyTimer = window.setTimeout(
-      finish,
-      Math.max(2500, text.length * 95) + followUpMs
-    );
+    const safetyTimer = window.setTimeout(finish, Math.max(2500, text.length * 95));
 
-    // Nói từng đoạn theo ngôn ngữ: vi giọng vi 1.15× (giọng Google Tiếng Việt
-    // đọc 1.0 hơi chậm), en giữ 0.92× như cũ.
-    const segments = splitLangSegments(text);
-    const baseRate = options?.rate ?? 1.0;
-    const speakSegment = (idx: number) => {
-      if (idx >= segments.length) {
-        speakFollowUp();
-        return;
-      }
-      const seg = segments[idx];
-      const rate = seg.lang === 'en' ? baseRate * 0.92 : baseRate * 1.15;
-      runPart(seg.text, seg.lang, rate, () => speakSegment(idx + 1));
-    };
-    speakSegment(0);
-    };
-
-    // Chrome nạp voices BẤT ĐỒNG BỘ: getVoices() lần đầu có thể rỗng → nếu nói ngay,
-    // utterance rơi vào giọng mặc định (en) dù máy có giọng vi. Chờ voiceschanged
-    // (tối đa 500ms) trước khi chọn giọng.
-    let voices = synth.getVoices();
-    if (voices.length === 0 && typeof synth.addEventListener === 'function') {
-      let started = false;
-      const startOnce = () => {
-        if (started) return;
-        started = true;
-        synth.removeEventListener('voiceschanged', startOnce);
-        startSpeaking();
-      };
-      synth.addEventListener('voiceschanged', startOnce);
-      window.setTimeout(startOnce, 500);
-    } else {
-      startSpeaking();
-    }
+    utterance.onstart = () => options?.onStart?.();
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    window.speechSynthesis.speak(utterance);
   } catch {
     options?.onEnd?.();
   }

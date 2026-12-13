@@ -29,12 +29,6 @@ import {
   recordVocabSignal,
 } from '../utils/companion';
 import {
-  UNLOCK_DRAGON_SESSIONS,
-  UNLOCK_FOX_SESSIONS,
-  readTutorSession,
-  unlockedSpecies,
-} from '../utils/companionTutor';
-import {
   pickSrsWeightedChallengeTarget,
   recordSrsReview,
 } from '../utils/vocabSrs';
@@ -252,8 +246,6 @@ export function CompanionHabitatSection({
   const companionMeta = COMPANION_CATALOG[companion.companionType];
   const isDozing = happiness < PET_DOZE_THRESHOLD || satiety < PET_DOZE_THRESHOLD;
   const isSulky = !isDozing && happiness < 35;
-  // Species unlock dựa trên số buổi học tutor hoàn thành — re-read khi mở editor
-  const tutorSessionsDone = useMemo(() => readTutorSession().completedSessions, [editingBuddy]);
 
   const effectiveChallengePool = useMemo(() => {
     const classPool = (vocabPool || []).filter((item) => item.en.trim() && item.vi.trim());
@@ -846,18 +838,10 @@ export function CompanionHabitatSection({
               {(['owl', 'fox', 'dragon'] as CompanionType[]).map((typeKey) => {
                 const info = COMPANION_CATALOG[typeKey];
                 const selected = draftBuddyType === typeKey;
-                const locked = !unlockedSpecies(tutorSessionsDone).includes(typeKey);
-                const milestone =
-                  typeKey === 'fox'
-                    ? UNLOCK_FOX_SESSIONS
-                    : typeKey === 'dragon'
-                      ? UNLOCK_DRAGON_SESSIONS
-                      : 0;
                 return (
                   <button
                     key={typeKey}
                     type="button"
-                    disabled={locked}
                     onClick={() => {
                       setDraftBuddyType(typeKey);
                       if (
@@ -868,11 +852,9 @@ export function CompanionHabitatSection({
                       }
                     }}
                     className={`p-3 rounded-2xl border-2 flex flex-col items-center text-center gap-2 transition-all ${
-                      locked
-                        ? 'bg-[#F8FAFC] border-[#E2E8F0] opacity-60 cursor-not-allowed'
-                        : selected
-                          ? `${info.softBgClass} border-[#0284C7] text-[#0F2744] shadow-xs scale-[1.02]`
-                          : 'bg-white border-[#E2E8F0] hover:border-[#7DD3FC]'
+                      selected
+                        ? `${info.softBgClass} border-[#0284C7] text-[#0F2744] shadow-xs scale-[1.02]`
+                        : 'bg-white border-[#E2E8F0] hover:border-[#7DD3FC]'
                     }`}
                   >
                     <CompanionMascot
@@ -884,11 +866,6 @@ export function CompanionHabitatSection({
                     <span className="font-display text-xs sm:text-sm font-bold text-[#0F2744]">
                       {info.speciesLabel}
                     </span>
-                    {locked && (
-                      <span className="text-[10px] font-bold text-[#94A3B8]">
-                        🔒 Hoàn thành {milestone} buổi học
-                      </span>
-                    )}
                   </button>
                 );
               })}

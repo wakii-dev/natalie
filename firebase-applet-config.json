@@ -1,12 +1,12 @@
 {
-  "projectId": "chromatic-airline-76t0w",
-  "appId": "1:175816593100:web:0df7ac86f438a94776bc69",
-  "apiKey": "AIzaSyBG8sXbzHas8AkgZFy_DN4oQ2EGErjQwHA",
-  "authDomain": "chromatic-airline-76t0w.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-natalie-eac73f0c-2170-4959-8a74-7b0560a9b101",
-  "storageBucket": "chromatic-airline-76t0w.firebasestorage.app",
-  "messagingSenderId": "175816593100",
+  "projectId": "gen-lang-client-0713123884",
+  "appId": "1:526241400019:web:6d2ede1781762467c50026",
+  "apiKey": "AIzaSyDaNL6qEWs7w4t-3n2aPZ86d70DvUKb4xw",
+  "authDomain": "gen-lang-client-0713123884.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-natalie-8accee2f-4489-46bb-8f7b-326f3dbc5a2d",
+  "storageBucket": "gen-lang-client-0713123884.firebasestorage.app",
+  "messagingSenderId": "526241400019",
   "measurementId": "",
-  "oAuthClientId": "175816593100-cigb5nvlnjgg4cc9e6tm2huv3ht1r34q.apps.googleusercontent.com",
+  "oAuthClientId": "526241400019-et5picsl5p5non1bor4mb6ihh5ej0ocd.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

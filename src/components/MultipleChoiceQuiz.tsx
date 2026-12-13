@@ -14,7 +14,7 @@ interface MultipleChoiceQuizProps {
   score: number;
   answeredIds: Record<string, 'correct' | 'wrong'>;
   onIndexChange: (index: number) => void;
-  onResult: (itemId: string, isCorrect: boolean, pickedAnswer?: string) => void;
+  onResult: (itemId: string, isCorrect: boolean) => void;
   onRestart: () => void;
   onRetryMissed: (missedItems: VocabItem[]) => void;
 }
@@ -88,7 +88,7 @@ export function MultipleChoiceQuiz({
 
     const isCorrect = option.id === currentItem.id;
     if (answeredIds[currentItem.id] === undefined) {
-      onResult(currentItem.id, isCorrect, option.en);
+      onResult(currentItem.id, isCorrect);
     }
 
     if (autoSpeak) {

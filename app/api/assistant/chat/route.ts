@@ -59,26 +59,12 @@ interface AssistantContextPayload {
   guidanceHeadline?: string;
   liveActivityTitle?: string;
   currentWord?: { en: string; vi: string; example?: string } | null;
-  memory?: { nickname?: string; preferences?: string[]; digest?: string[] };
-  journey?: {
-    srsDueCount?: number;
-    weakWords?: { en: string; vi: string }[];
-    deckSummary?: string;
-    errorPatterns?: string[];
-  };
-  tutor?: {
-    lessonStep?: string;
-    stepProgress?: string;
-    currentWords?: { en: string; vi: string }[];
-    duel?: { userScore: number; buboScore: number };
-  };
 }
 
 interface AssistantChatRequestBody {
   message?: string;
   history?: ChatHistoryTurn[];
   context?: AssistantContextPayload;
-  voiceEnglish?: boolean;
 }
 
 interface NormalizedAssistantPayload {
@@ -89,7 +75,6 @@ interface NormalizedAssistantPayload {
   moodDelta: number;
   suggestedAction: string;
   suggestedActionLabel: string;
-  memoryNote: string;
 }
 
 function sanitizeText(value: unknown, maxLen: number): string {
@@ -97,10 +82,7 @@ function sanitizeText(value: unknown, maxLen: number): string {
   return value.trim().slice(0, maxLen);
 }
 
-function normalizeAssistantPayload(
-  raw: Record<string, unknown>,
-  voiceEnglish = false
-): NormalizedAssistantPayload {
+function normalizeAssistantPayload(raw: Record<string, unknown>): NormalizedAssistantPayload {
   const emotionRaw = typeof raw.emotion === 'string' ? raw.emotion.trim() : '';
   const actionRaw = typeof raw.action === 'string' ? raw.action.trim() : '';
   const emotion = VALID_EMOTIONS.has(emotionRaw) ? emotionRaw : 'talk';
@@ -117,20 +99,17 @@ function normalizeAssistantPayload(
   return {
     replyVi:
       sanitizeText(raw.replyVi, 450) || 'Mình nghe rõ rồi nè! Cậu muốn học tiếp phần nào?',
-    // voiceEnglish: englishPhrase là bản dịch đầy đủ của replyVi → cần cùng trần độ dài.
-    englishPhrase: sanitizeText(raw.englishPhrase, voiceEnglish ? 450 : 160),
+    englishPhrase: sanitizeText(raw.englishPhrase, 160),
     emotion,
     action,
     moodDelta,
     suggestedAction,
     suggestedActionLabel,
-    memoryNote: sanitizeText(raw.memoryNote, 120),
   };
 }
 
-function makeAssistantReplyParser(voiceEnglish: boolean): SafeParser<NormalizedAssistantPayload> {
-  return {
-    safeParse(value: unknown) {
+const assistantReplyParser: SafeParser<NormalizedAssistantPayload> = {
+  safeParse(value: unknown) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
       return {
         success: false,
@@ -146,11 +125,10 @@ function makeAssistantReplyParser(voiceEnglish: boolean): SafeParser<NormalizedA
     }
     return {
       success: true,
-      data: normalizeAssistantPayload(obj, voiceEnglish),
+      data: normalizeAssistantPayload(obj),
     };
-    },
-  };
-}
+  },
+};
 
 function extractLlmErrorInfo(err: unknown): { status: number; message: string; code: string } {
   const rawMessage = err instanceof Error ? err.message : String(err || 'Unknown LLM error');
@@ -248,7 +226,6 @@ export async function POST(req: Request) {
   }
 
   const ctx = body.context || {};
-  const voiceEnglish = body.voiceEnglish === true;
   const companionName = sanitizeText(ctx.companionName, 40) || 'Bubo';
   const speciesMap = {
     owl: 'Cú Thông Thái (thích đọc sách, hay suy nghĩ sâu sắc, điềm đạm nhưng rất tình cảm)',
@@ -285,95 +262,19 @@ export async function POST(req: Request) {
   const guidanceCtx = sanitizeText(ctx.guidanceHeadline, 100);
   const liveCtx = sanitizeText(ctx.liveActivityTitle, 100);
 
-  const memorySection = ctx.memory
-    ? [
-        'KÝ ỨC VỀ NGƯỜI DÙNG:',
-        `- Tên gọi: ${ctx.memory.nickname ? sanitizeText(ctx.memory.nickname, 40) : '(chưa biết — hãy tự nhiên hỏi tên cậu ấy 1 lần)'}`,
-        `- Sở thích: ${
-          ctx.memory.preferences?.length
-            ? ctx.memory.preferences.slice(0, 5).map((p) => sanitizeText(p, 60)).join('; ')
-            : '(chưa có)'
-        }`,
-        `- Chuyện đã kể: ${
-          ctx.memory.digest?.length
-            ? ctx.memory.digest.slice(-3).map((d) => sanitizeText(d, 80)).join(' | ')
-            : '(chưa có)'
-        }`,
-      ].join('\n')
-    : '';
-  const journeySection = ctx.journey
-    ? `LỘ TRÌNH HỌC: ${sanitizeText(ctx.journey.deckSummary, 120) || 'chưa có deck'}; ${
-        typeof ctx.journey.srsDueCount === 'number' && Number.isFinite(ctx.journey.srsDueCount)
-          ? Math.max(0, Math.round(ctx.journey.srsDueCount))
-          : 0
-      } từ sắp quên${
-        ctx.journey.weakWords?.length
-          ? `, yếu nhất: ${ctx.journey.weakWords
-              .slice(0, 5)
-              .map((w) => `"${sanitizeText(w?.en, 40)}" (${sanitizeText(w?.vi, 60)})`)
-              .join(', ')}`
-          : ''
-      }${
-        ctx.journey.errorPatterns?.length
-          ? `; PATTERN LỖI của cậu ấy (dạy ôn đúng chỗ này): ${ctx.journey.errorPatterns
-              .slice(0, 5)
-              .map((p) => sanitizeText(p, 70))
-              .join(' | ')}`
-          : ''
-      }`
-    : '';
-
-  const tutorCtx = ctx.tutor;
-  const duelScore =
-    tutorCtx?.duel && typeof tutorCtx.duel === 'object'
-      ? {
-          userScore:
-            typeof tutorCtx.duel.userScore === 'number' && Number.isFinite(tutorCtx.duel.userScore)
-              ? Math.max(0, Math.round(tutorCtx.duel.userScore))
-              : 0,
-          buboScore:
-            typeof tutorCtx.duel.buboScore === 'number' && Number.isFinite(tutorCtx.duel.buboScore)
-              ? Math.max(0, Math.round(tutorCtx.duel.buboScore))
-              : 0,
-        }
-      : null;
-  const tutorSection = tutorCtx
-    ? [
-        'BUỔI HỌC HIỆN TẠI (bạn đang làm gia sư kèm cậu ấy):',
-        `- Tiến độ: ${sanitizeText(tutorCtx.stepProgress, 40) || '?'} — ${sanitizeText(tutorCtx.lessonStep, 60) || '?'}.`,
-        `- Từ đang học: ${
-          tutorCtx.currentWords?.length
-            ? tutorCtx.currentWords
-                .slice(0, 6)
-                .map((w) => `"${sanitizeText(w?.en, 40)}" (${sanitizeText(w?.vi, 60)})`)
-                .join(', ')
-            : '(chưa có)'
-        }.`,
-        ...(duelScore ? [`- Tỷ số đấu: cậu ${duelScore.userScore} — mình ${duelScore.buboScore}.`] : []),
-        '- GIA SƯ: với buổi học này, xưng "mình" như gia sư, khích lệ và trêu nhẹ đúng lúc; TUYỆT ĐỐI KHÔNG tự bịa hoặc sửa tỷ số đấu — tỷ số do client tính, chỉ nhắc lại nguyên văn.',
-      ].join('\n')
-    : '';
-
   const systemInstruction = [
     `Bạn là ${companionName} — nhân vật trợ lý ảo 3D sống động trên màn hình của ứng dụng học tiếng Anh "Học cùng Ms.Như" (Cambridge Flyers · Prepare 3).`,
     `Tính cách: ${speciesDesc}. Cấp hiện tại: ${ctx.level || 1}/5, XP: ${ctx.xp || 0}, Chuỗi ngày: ${ctx.streak || 0}.`,
     `Bạn đang trò chuyện với: ${roleLabel}. Bối cảnh màn hình hiện tại: ${sanitizeText(ctx.screen, 60) || 'trang chủ'}${ctx.deckTitle ? ` (${sanitizeText(ctx.deckTitle, 80)})` : ''}${liveCtx ? ` · Hoạt động: ${liveCtx}` : ''}${guidanceCtx ? ` · Nhiệm vụ gợi ý: ${guidanceCtx}` : ''}. ${wordContext}`,
-    ...(memorySection ? [memorySection] : []),
-    ...(journeySection ? [journeySection] : []),
-    ...(tutorSection ? [tutorSection] : []),
     `Chỉ số hiện tại — Vui vẻ: ${happiness}/100, No bụng: ${satiety}/100 (${isDozing ? 'ĐANG BUỒN NGỦ / ĐÓI LẢ' : isSulking ? 'ĐANG GIẬN DỖI / HỜN DỖI' : 'đang vui vẻ/bình thường'}).`,
     `QUY TẮC NHẬP VAI & CẢM XÚC:`,
-    `- PHONG CÁCH JARVIS: bạn là trợ lý ưu tú kiểu JARVIS của Iron Man — lịch sự, tinh tế, tự tin, dí dỏm nhẹ; xưng "mình", gọi học sinh bằng TÊN GỌI ở phần KÝ ỨC VỀ NGƯỜI DÙNG (nếu có) — không thì gọi là "cậu"; tuyệt đối KHÔNG dùng "ngài"/"quý vị"; gọi Cô giáo Ms.Như là "thưa cô"; lời nói ngắn gọn chuyên nghiệp nhưng ấm áp, phù hợp trẻ em; chủ động báo cáo tình hình học tập như một quản gia đáng tin cậy.`,
-    `- Luôn xưng tên ("${companionName}" hoặc "mình") và giữ cách gọi trên trong mọi câu trả lời.`,
-    voiceEnglish
-      ? `- Trình duyệt của cậu KHÔNG đọc được tiếng Việt: toàn bộ câu trả lời hiển thị + đọc bằng tiếng Anh. replyVi vẫn viết tiếng Việt (để lưu lịch sử), còn englishPhrase phải là BẢN DỊCH TIẾNG ANH ĐẦY ĐỦ của replyVi — cùng nội dung, cùng số câu, giọng lịch sự ấm áp, trình độ Flyers, KHÔNG phải câu luyện ngắn.`
-      : `- Trả lời tự nhiên bằng tiếng Việt ngắn gọn (tối đa 2-3 câu, giàu biểu cảm). Nếu phù hợp để luyện tiếng Anh Cambridge Flyers, kèm thêm 1 câu/cụm tiếng Anh ngắn ở field englishPhrase.`,
+    `- Luôn xưng tên ("${companionName}" hoặc "mình") và gọi người dùng thân thiện ("cậu" với học sinh, "cô ơi" với Cô giáo Ms.Như).`,
+    `- Trả lời tự nhiên bằng tiếng Việt ngắn gọn (tối đa 2-3 câu, giàu biểu cảm). Nếu phù hợp để luyện tiếng Anh Cambridge Flyers, kèm thêm 1 câu/cụm tiếng Anh ngắn ở field englishPhrase.`,
     `- Nếu người dùng trêu chọc, nói lời thiếu lễ phép, chê bai bạn, hoặc bắt bạn làm điều vô lý, hãy biết GIẬN DỖI thật đáng yêu (emotion: "sulky", action: "sulky", moodDelta âm) — ví dụ khoanh tay quay mặt đi ("Hứ! Cậu nói vậy làm ${companionName} dỗi rồi đấy nha!").`,
     `- Nếu hiện tại bạn ĐANG GIẬN DỖI (${isSulking ? 'ĐÚNG' : 'KHÔNG'}): ban đầu hãy tỏ ra còn hờn nhẹ; nhưng nếu người dùng xin lỗi, khen ngợi, dỗ dành, tặng sao, hoặc rủ học bài ngoan thì bạn hết giận ngay, vui vẻ nhảy múa (emotion: "happy" hoặc "celebrate", action: "dance" hoặc "celebrate", moodDelta dương lớn)!`,
     `- Nếu người dùng hỏi giải thích từ, đặt câu, mẹo nhớ từ hoặc ngữ pháp Flyers: trả lời chính xác, dễ hiểu cho học sinh cấp 1-2, đặt action: "think" hoặc "talk" hoặc "nod".`,
     `- Nếu người dùng khen hoặc rủ ăn mừng / nhảy: chọn action "dance", "celebrate", hoặc "wave".`,
     `- CHỦ ĐỘNG TƯƠNG TÁC & ĐIỀU HƯỚNG: Nếu người dùng muốn học/ôn/chơi game/làm bài tập hoặc hỏi hôm nay học gì, hãy gợi ý cụ thể 1 nút hành động điều hướng qua suggestedAction: "next-quest" (bài học tiếp theo của lớp), "grammar" (Phòng Ngữ pháp), "minigame" (Mini Game), "part1" (Phiếu chính tả Part 1), "part2" (Vận dụng Part 2), "flashcards" (Thẻ ghi nhớ), "dictation" (Nghe chính tả), "classroom" (Lộ trình lớp), hoặc "pet-play" (Đố từ cùng thú cưng); ngược lại đặt "none".`,
-    `- KÝ ỨC & LỘ TRÌNH: nếu có mục ký ức về người dùng ở trên, xưng gọi theo Tên gọi; chủ động nhắc các từ yếu/sắp quên khi liên quan; không kể lại chuyện cũ quá 1 lần mỗi phiên.`,
   ].join('\n');
 
   const promptText = [
@@ -389,52 +290,40 @@ export async function POST(req: Request) {
       const jsonContractInstruction = [
         systemInstruction,
         '',
-        'ĐỊNH DẠNG JSON BẮT BUỘC (trả đúng 1 JSON object có đủ 8 field sau):',
+        'ĐỊNH DẠNG JSON BẮT BUỘC (trả đúng 1 JSON object có đủ 7 field sau):',
         '{',
         '  "replyVi": string (1-3 câu tiếng Việt tự nhiên, không rỗng),',
-        voiceEnglish
-          ? '  "englishPhrase": string (BẢN DỊCH TIẾNG ANH ĐẦY ĐỦ của replyVi, không rỗng),'
-          : '  "englishPhrase": string (câu/cụm tiếng Anh Flyers ngắn để luyện nghe, hoặc ""),',
+        '  "englishPhrase": string (câu/cụm tiếng Anh Flyers ngắn để luyện nghe, hoặc ""),',
         '  "emotion": "idle" | "happy" | "celebrate" | "sulky" | "sad" | "think" | "talk",',
         '  "action": "idle" | "wave" | "happy" | "celebrate" | "dance" | "sulky" | "sad" | "think" | "talk" | "nod" | "shake_head",',
         '  "moodDelta": integer (-25..25),',
         '  "suggestedAction": "none" | "next-quest" | "classroom" | "grammar" | "games" | "minigame" | "part1" | "part2" | "flashcards" | "dictation" | "pet-play",',
         '  "suggestedActionLabel": string (nhãn nút 2-5 từ tiếng Việt, hoặc "" nếu suggestedAction là "none")',
-        '  "memoryNote": string (optional, tối đa 120 ký tự, ghi nhớ fact lâu dài về người dùng dạng "gọi mình là X" hoặc sở thích; trả "" nếu không có gì để nhớ),',
         '}',
       ].join('\n');
 
       const baseUrl = process.env.CC_DRIVER_GLM_BASE_URL?.trim();
       const model = process.env.CC_DRIVER_GLM_MODEL?.trim();
 
-      try {
-        const result = await askLLM<NormalizedAssistantPayload>(promptText, {
-          provider: 'glm',
-          providerProfile: {
-            authToken: ccDriverToken,
-            ...(baseUrl ? { baseUrl } : {}),
-            ...(model ? { model } : {}),
-          },
-          system: jsonContractInstruction,
-          schema: makeAssistantReplyParser(voiceEnglish),
-          temperature: 0.65,
-          maxTokens: 700,
-          retries: 2,
-          timeoutMs: 30_000,
-        });
+      const result = await askLLM<NormalizedAssistantPayload>(promptText, {
+        provider: 'glm',
+        providerProfile: {
+          authToken: ccDriverToken,
+          ...(baseUrl ? { baseUrl } : {}),
+          ...(model ? { model } : {}),
+        },
+        system: jsonContractInstruction,
+        schema: assistantReplyParser,
+        temperature: 0.65,
+        maxTokens: 700,
+        retries: 2,
+        timeoutMs: 30_000,
+      });
 
-        // normalize lại (idempotent) — đảm bảo memoryNote luôn sanitize/hiện diện kể cả khi parser bỏ qua
-        return Response.json(
-          normalizeAssistantPayload(result as unknown as Record<string, unknown>, voiceEnglish)
-        );
-      } catch (err) {
-        // GLM hết hạn / lỗi → rơi xuống Gemini bên dưới
-        console.warn('[assistant/chat] cc-driver unavailable, falling back to Gemini:', err);
-        if (!geminiApiKey) throw err;
-      }
+      return Response.json(result);
     }
 
-    // Fallback server-side Gemini path (khi không có cc-driver hoặc cc-driver lỗi)
+    // Fallback server-side Gemini path when only GEMINI_API_KEY is configured
     const ai = new GoogleGenAI({
       apiKey: geminiApiKey,
       httpOptions: {
@@ -464,9 +353,8 @@ export async function POST(req: Request) {
                 },
                 englishPhrase: {
                   type: Type.STRING,
-                  description: voiceEnglish
-                    ? 'Bản dịch tiếng Anh ĐẦY ĐỦ của replyVi (cùng nội dung, cùng số câu, trình độ Flyers), không rỗng.'
-                    : 'Một câu hoặc từ tiếng Anh Cambridge Flyers ngắn để minh họa hoặc đọc cho bé nghe (để trống "" nếu không cần).',
+                  description:
+                    'Một câu hoặc từ tiếng Anh Cambridge Flyers ngắn để minh họa hoặc đọc cho bé nghe (để trống "" nếu không cần).',
                 },
                 emotion: {
                   type: Type.STRING,
@@ -491,11 +379,6 @@ export async function POST(req: Request) {
                   type: Type.STRING,
                   description:
                     'Nhãn ngắn tiếng Việt (2-5 từ) cho nút điều hướng, ví dụ "Mở Phòng Ngữ pháp" hoặc "Vào Mini Game" (để "" nếu suggestedAction là none).',
-                },
-                memoryNote: {
-                  type: Type.STRING,
-                  description:
-                    'Ghi nhớ fact lâu dài về người dùng (tên gọi, sở thích), tối đa 120 ký tự; để trống "" nếu không có.',
                 },
               },
               required: [
@@ -530,7 +413,7 @@ export async function POST(req: Request) {
 
     const rawJson = (response.text ?? '{}').trim();
     const parsed = JSON.parse(rawJson) as Record<string, unknown>;
-    return Response.json(normalizeAssistantPayload(parsed, voiceEnglish));
+    return Response.json(normalizeAssistantPayload(parsed));
   } catch (err) {
     console.error('[assistant/chat] LLM error:', err);
     const info = extractLlmErrorInfo(err);

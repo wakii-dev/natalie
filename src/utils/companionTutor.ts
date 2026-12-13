@@ -290,3 +290,78 @@ export function checkDuelDebt(state: TutorSessionState): boolean {
 export function clearDuelDebt(state: TutorSessionState): TutorSessionState {
   return { ...state, duelDebtOwedAt: null };
 }
+
+// Duel: Bubo virtual opponent — accuracy theo level, khoảng 60–75% (spec §5)
+export const BUBO_ACCURACY_MIN = 0.6;
+export const BUBO_ACCURACY_MAX = 0.75;
+
+export function buboAccuracyForLevel(level: number): number {
+  const t = Math.max(0, Math.min(1, (level - 1) / 4));
+  return BUBO_ACCURACY_MIN + (BUBO_ACCURACY_MAX - BUBO_ACCURACY_MIN) * t;
+}
+
+export function rollBuboAnswer(accuracy: number, rng: () => number = Math.random): boolean {
+  return rng() < accuracy;
+}
+
+export type DuelOutcome = 'user-win' | 'bubo-win' | 'draw';
+
+// Chốt trận khi exit/thắng/thua: Bubo thắng → ghi nợ trận, user thắng ở buổi sau → trả nợ
+export function settleDuel(
+  state: TutorSessionState,
+  input: { userScore: number; buboScore: number; now: number }
+): { state: TutorSessionState; outcome: DuelOutcome } {
+  const outcome: DuelOutcome =
+    input.userScore > input.buboScore
+      ? 'user-win'
+      : input.userScore < input.buboScore
+        ? 'bubo-win'
+        : 'draw';
+  let next = state;
+  if (outcome === 'bubo-win') {
+    next = { ...state, duelDebtOwedAt: input.now };
+  } else if (outcome === 'user-win' && state.duelDebtOwedAt !== null) {
+    next = { ...state, duelDebtOwedAt: null };
+  }
+  if (next !== state) writeTutorSession(next);
+  return { state: next, outcome };
+}
+
+// Tease bucket theo hành vi (spec §7) — caller tự thay {word}/{spelled} trong template
+export type TeaseBucketKey = 'complete' | 'stuck' | 'miss' | 'user-win' | 'bubo-win';
+export const TEASE_TEMPLATES: Record<TeaseBucketKey, string[]> = {
+  complete: [
+    'Nhanh quá! Làm mình chưa kịp nghĩ hết ấy.',
+    'Cậu xong rồi còn mình đang lúng túng nữa.',
+  ],
+  stuck: [
+    "Lại '{word}' hả... Thôi mình đọc chậm cho nè: '{spelled}'~",
+    'Từ này cứ bám theo cậu ấy. Nhìn mặt nó kỹ lại nha!',
+  ],
+  miss: [
+    'Ai nha, cậu cố tình nhường mình đúng không đó?',
+    'Ui, trượt gần rồi! Thử lại phát nữa đi.',
+  ],
+  'user-win': [
+    'Được lắm! Mình xin thua... Lần sau MÌNH sẽ thắng đó nha!',
+    'Ôi thắng mình rồi! Coi bộ mình phải luyện thêm đây.',
+  ],
+  'bubo-win': [
+    'Hê hê mình thắng rồi nè! Nhưng cho cậu một cơ hội trả nợ đó 😏',
+    'Mình thắng vòng này! Vậy là cậu còn nợ mình một trận đó nha.',
+  ],
+};
+
+// Feynman teach trigger (spec §6a): buổi thứ 3, 6, 9...
+export function shouldTriggerFeynman(completedSessions: number): boolean {
+  return completedSessions % 3 === 2;
+}
+
+export type CompanionSpecies = 'owl' | 'fox' | 'dragon';
+
+export function unlockedSpecies(completedSessions: number): CompanionSpecies[] {
+  const out: CompanionSpecies[] = ['owl'];
+  if (completedSessions >= UNLOCK_FOX_SESSIONS) out.push('fox');
+  if (completedSessions >= UNLOCK_DRAGON_SESSIONS) out.push('dragon');
+  return out;
+}

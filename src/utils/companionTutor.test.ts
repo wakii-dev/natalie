@@ -1,17 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  BUBO_ACCURACY_MAX,
+  BUBO_ACCURACY_MIN,
   NEW_WORDS_MAX,
+  TEASE_TEMPLATES,
   TUTOR_STORAGE_KEY,
+  UNLOCK_DRAGON_SESSIONS,
+  UNLOCK_FOX_SESSIONS,
+  TEASE_CAP_PER_SESSION,
   advanceStep,
+  addTeaseToBucket,
+  buboAccuracyForLevel,
   buildSessionPlan,
   collectPlanInputs,
   currentPlanWords,
   defaultTutorSession,
+  getRandomTeaseFromBucket,
   orderedStepIndexes,
   readTutorSession,
   recordWrongAnswer,
+  rollBuboAnswer,
   setStepOrder,
+  settleDuel,
+  shouldTriggerFeynman,
   startSession,
+  unlockedSpecies,
+  writeTutorSession,
   type TutorDueWord,
 } from './companionTutor';
 import type { VocabItem } from '../data/flyersDecks';
@@ -188,5 +202,116 @@ describe('session state', () => {
     state = recordWrongAnswer(state, item('garden', 'vườn')); // trùng key → bỏ qua
 
     expect(state.plan?.review.weakWords.filter((w) => w.en.toLowerCase() === 'garden')).toHaveLength(1);
+  });
+});
+
+describe('duel + tease + unlock', () => {
+  it('buboAccuracyForLevel nằm 60–75%, tăng theo level, clamp ngoài 1–5', () => {
+    expect(BUBO_ACCURACY_MIN).toBe(0.6);
+    expect(BUBO_ACCURACY_MAX).toBe(0.75);
+    expect(buboAccuracyForLevel(1)).toBe(0.6);
+    expect(buboAccuracyForLevel(5)).toBe(0.75);
+    expect(buboAccuracyForLevel(3)).toBeCloseTo(0.675);
+    expect(buboAccuracyForLevel(0)).toBe(0.6);
+    expect(buboAccuracyForLevel(9)).toBe(0.75);
+  });
+
+  it('rollBuboAnswer: rng dưới accuracy → đúng, trên → sai', () => {
+    expect(rollBuboAnswer(0.6, () => 0.59)).toBe(true);
+    expect(rollBuboAnswer(0.6, () => 0.61)).toBe(false);
+  });
+
+  it('rollBuboAnswer seed level 3: 1000 round → tỉ lệ đúng trong khoảng 60–75%', () => {
+    let s = 42;
+    const lcg = () => {
+      s = (s * 1664525 + 1013904223) % 4294967296;
+      return s / 4294967296;
+    };
+    const accuracy = buboAccuracyForLevel(3);
+    let correct = 0;
+    for (let i = 0; i < 1000; i += 1) {
+      if (rollBuboAnswer(accuracy, lcg)) correct += 1;
+    }
+    expect(correct / 1000).toBeGreaterThanOrEqual(0.55);
+    expect(correct / 1000).toBeLessThanOrEqual(0.8);
+  });
+
+  it('settleDuel user thắng → xoá nợ trận, persist', () => {
+    const fresh = Array.from({ length: 4 }, (_, i) => item(`new${i}`, `mới ${i}`));
+    let state = startSession(readTutorSession(), { dueEntries: [], newItems: fresh }, NOW);
+    state = { ...state, duelDebtOwedAt: NOW - 86_400_000 };
+    writeTutorSession(state);
+
+    const result = settleDuel(state, { userScore: 7, buboScore: 4, now: NOW });
+
+    expect(result.outcome).toBe('user-win');
+    expect(result.state.duelDebtOwedAt).toBeNull();
+    expect(readTutorSession().duelDebtOwedAt).toBeNull();
+  });
+
+  it('settleDuel Bubo thắng → ghi nợ trận, persist', () => {
+    const fresh = Array.from({ length: 4 }, (_, i) => item(`new${i}`, `mới ${i}`));
+    const state = startSession(readTutorSession(), { dueEntries: [], newItems: fresh }, NOW);
+
+    const result = settleDuel(state, { userScore: 3, buboScore: 5, now: NOW });
+
+    expect(result.outcome).toBe('bubo-win');
+    expect(result.state.duelDebtOwedAt).toBe(NOW);
+    expect(readTutorSession().duelDebtOwedAt).toBe(NOW);
+  });
+
+  it('settleDuel hoà → không đổi nợ', () => {
+    const fresh = Array.from({ length: 4 }, (_, i) => item(`new${i}`, `mới ${i}`));
+    const state = startSession(readTutorSession(), { dueEntries: [], newItems: fresh }, NOW);
+
+    const result = settleDuel(state, { userScore: 4, buboScore: 4, now: NOW });
+
+    expect(result.outcome).toBe('draw');
+    expect(result.state.duelDebtOwedAt).toBeNull();
+  });
+
+  it('tease bucket: cap 2/buổi, random pick xoá phần tử đã lấy', () => {
+    let state = readTutorSession();
+    state = addTeaseToBucket(state, 'tease-1');
+    state = addTeaseToBucket(state, 'tease-2');
+    state = addTeaseToBucket(state, 'tease-3'); // vượt cap → bỏ qua
+
+    expect(state.teaseBucket).toEqual(['tease-1', 'tease-2']);
+    expect(state.teaseBucket).toHaveLength(TEASE_CAP_PER_SESSION);
+
+    const pick = getRandomTeaseFromBucket(state);
+    expect(['tease-1', 'tease-2']).toContain(pick);
+    expect(readTutorSession().teaseBucket).toHaveLength(1);
+  });
+
+  it('TEASE_TEMPLATES đủ 5 bucket theo hành vi', () => {
+    expect(Object.keys(TEASE_TEMPLATES).sort()).toEqual([
+      'bubo-win',
+      'complete',
+      'miss',
+      'stuck',
+      'user-win',
+    ]);
+    for (const list of Object.values(TEASE_TEMPLATES)) {
+      expect(list.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('unlock mốc: 0 buổi chỉ owl, 3 buổi + fox, 7 buổi + dragon', () => {
+    expect(UNLOCK_FOX_SESSIONS).toBe(3);
+    expect(UNLOCK_DRAGON_SESSIONS).toBe(7);
+    expect(unlockedSpecies(0)).toEqual(['owl']);
+    expect(unlockedSpecies(2)).toEqual(['owl']);
+    expect(unlockedSpecies(3)).toEqual(['owl', 'fox']);
+    expect(unlockedSpecies(6)).toEqual(['owl', 'fox']);
+    expect(unlockedSpecies(7)).toEqual(['owl', 'fox', 'dragon']);
+  });
+
+  it('Feynman kích buổi thứ 3, 6, 9 (completedSessions % 3 === 2)', () => {
+    expect(shouldTriggerFeynman(0)).toBe(false);
+    expect(shouldTriggerFeynman(2)).toBe(true);
+    expect(shouldTriggerFeynman(3)).toBe(false);
+    expect(shouldTriggerFeynman(5)).toBe(true);
+    expect(shouldTriggerFeynman(8)).toBe(true);
   });
 });

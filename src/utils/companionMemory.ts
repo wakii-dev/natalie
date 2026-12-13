@@ -28,6 +28,10 @@ export function defaultCompanionMemory(): CompanionMemory {
 }
 
 function isValidMemory(value: unknown): value is CompanionMemory {
+  return isValidCompanionMemory(value);
+}
+
+export function isValidCompanionMemory(value: unknown): value is CompanionMemory {
   if (!value || typeof value !== 'object') return false;
   const v = value as Partial<CompanionMemory>;
   return (
@@ -37,6 +41,61 @@ function isValidMemory(value: unknown): value is CompanionMemory {
     Array.isArray(v.chatDigest) &&
     !!v.lastSession && typeof v.lastSession.endedAt === 'number' && typeof v.lastSession.excerpt === 'string'
   );
+}
+
+function clampMemory(m: CompanionMemory): CompanionMemory {
+  return {
+    version: 1,
+    nickname: m.nickname.slice(0, 40),
+    preferences: m.preferences.slice(0, MEMORY_PREFERENCES_CAP),
+    chatDigest: m.chatDigest.slice(-MEMORY_DIGEST_CAP),
+    lastSession: { endedAt: m.lastSession.endedAt, excerpt: m.lastSession.excerpt },
+    updatedAt: m.updatedAt,
+  };
+}
+
+// Dữ liệu cloud/lưu trữ ngoài → CompanionMemory an toàn hoặc null (không throw).
+export function sanitizeCompanionMemory(value: unknown): CompanionMemory | null {
+  return isValidCompanionMemory(value) ? clampMemory(value) : null;
+}
+
+// Gộp memory local + cloud cho sync đa thiết bị: phía nào updatedAt mới hơn thắng toàn bộ;
+// bằng nhau thì gộp từng trường (nickname ưu tiên giá trị không rỗng, union preferences/digest).
+export function mergeCompanionMemory(
+  local: CompanionMemory,
+  cloud: CompanionMemory | null
+): CompanionMemory {
+  if (!cloud) return clampMemory(local);
+  if (cloud.updatedAt > local.updatedAt) return clampMemory(cloud);
+  if (local.updatedAt > cloud.updatedAt) return clampMemory(local);
+
+  const nick = (cloud.nickname.trim() ? cloud.nickname : local.nickname).slice(0, 40);
+  const seen = new Set<string>();
+  const prefs: string[] = [];
+  for (const p of [...local.preferences, ...cloud.preferences]) {
+    const key = p.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    prefs.push(p);
+    if (prefs.length >= MEMORY_PREFERENCES_CAP) break;
+  }
+  const digestSeen = new Set<string>();
+  const digest: string[] = [];
+  for (const line of [...local.chatDigest, ...cloud.chatDigest]) {
+    if (digestSeen.has(line)) continue;
+    digestSeen.add(line);
+    digest.push(line);
+  }
+  const lastSession =
+    cloud.lastSession.endedAt > local.lastSession.endedAt ? cloud.lastSession : local.lastSession;
+  return clampMemory({
+    ...local,
+    nickname: nick,
+    preferences: prefs,
+    chatDigest: digest.slice(-MEMORY_DIGEST_CAP),
+    lastSession,
+    updatedAt: Math.max(local.updatedAt, cloud.updatedAt),
+  });
 }
 
 export function readCompanionMemory(): CompanionMemory {
@@ -76,7 +135,26 @@ export function writeCompanionMemory(
   } catch {
     // storage đầy/hỏng — bỏ qua, không crash
   }
+  syncMemoryToCloudFireAndForget(next);
   return next;
+}
+
+// Push-fire-and-forget lên Firestore per-uid (users/{uid}/companion/memory).
+// Dynamic import để tránh circular import tĩnh (firestoreSync import module này).
+// Lỗi sync không bao giờ crash app — localStorage vẫn là nguồn sự thật.
+function syncMemoryToCloudFireAndForget(memory: CompanionMemory): void {
+  if (typeof window === 'undefined') return;
+  void (async () => {
+    try {
+      const { auth } = await import('../firebase');
+      const uid = auth.currentUser?.uid;
+      if (!uid) return;
+      const { syncCompanionMemoryToCloud } = await import('./firestoreSync');
+      await syncCompanionMemoryToCloud(uid, memory);
+    } catch (error) {
+      console.warn('Companion memory cloud sync failed (local kept):', error);
+    }
+  })();
 }
 
 const NAME_GROUP = '[\\p{L}\\d][\\p{L}\\d\\s]{0,29}';

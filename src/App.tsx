@@ -54,6 +54,7 @@ import {
   loadClassWorksheetById,
   loadClassWorksheets,
   loadCompanionStateFromCloud,
+  syncCompanionMemoryWithCloud,
   loadMyClassWorksheetSubmissions,
   loadStudentMemberships,
   loadTeacherClasses,
@@ -412,6 +413,11 @@ export default function App() {
 
         const mergedCompanion = mergeCompanionStates(snapshot.companion, cloudCompanion);
         setCompanion(mergedCompanion);
+
+        // Memory 2.0: gộp companion memory (nickname/preferences/digest) cloud ↔ local lúc login.
+        void syncCompanionMemoryWithCloud(nextUser.uid).catch((memoryErr) => {
+          console.warn('Companion memory sync skipped:', memoryErr);
+        });
 
         const mergedDecksMap = new Map<string, VocabDeck>();
         for (const d of cloudDecks) {

@@ -15,6 +15,13 @@ import {
 } from 'firebase/firestore';
 import { VocabDeck, VocabItem } from '../data/flyersDecks';
 import {
+  CompanionMemory,
+  mergeCompanionMemory,
+  readCompanionMemory,
+  sanitizeCompanionMemory,
+  writeCompanionMemory,
+} from './companionMemory';
+import {
   ClassGrammarTopic,
   FLYERS_GRAMMAR_TOPICS,
   GrammarExercise,
@@ -2354,6 +2361,91 @@ export async function syncCompanionStateToCloud(
     }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
+}
+
+// ===== Companion memory (nickname/preferences/chatDigest) — đồng bộ per-uid =====
+// Doc giữ numeric updatedAt của client cho merge đa thiết bị; syncedAt là serverTimestamp
+// chỉ để audit (memory updatedAt mới là nguồn sự thật cho merge).
+
+export async function loadCompanionMemoryFromCloud(
+  uid: string
+): Promise<CompanionMemory | null> {
+  if (
+    !auth.currentUser ||
+    auth.currentUser.uid !== uid ||
+    !isValidFirestoreId(uid) ||
+    companionCloudBlockedUid === uid
+  ) {
+    return null;
+  }
+  const path = `users/${uid}/companion/memory`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'companion', 'memory'));
+    if (!snap.exists()) return null;
+    return sanitizeCompanionMemory(snap.data());
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      companionCloudBlockedUid = uid;
+      console.warn('Companion memory cloud sync fell back to local storage:', path);
+      return null;
+    }
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function syncCompanionMemoryToCloud(
+  uid: string,
+  memory: CompanionMemory
+): Promise<void> {
+  if (
+    !auth.currentUser ||
+    auth.currentUser.uid !== uid ||
+    !auth.currentUser.emailVerified ||
+    !isValidFirestoreId(uid) ||
+    companionCloudBlockedUid === uid
+  ) {
+    return;
+  }
+
+  const path = `users/${uid}/companion/memory`;
+  const ref = doc(db, 'users', uid, 'companion', 'memory');
+  const m = sanitizeCompanionMemory(memory);
+  if (!m) return;
+  const payload = {
+    version: m.version,
+    nickname: m.nickname,
+    preferences: m.preferences,
+    chatDigest: m.chatDigest,
+    lastSession: m.lastSession,
+    updatedAt: m.updatedAt,
+  };
+
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        syncedAt: serverTimestamp(),
+      });
+      return;
+    }
+    await updateDoc(ref, { ...payload, syncedAt: serverTimestamp() });
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      companionCloudBlockedUid = uid;
+      console.warn('Companion memory cloud write fell back to local storage:', path);
+      return;
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+// Gọi lúc login: tải cloud → merge với local → ghi lại (write-through tự push lên cloud).
+export async function syncCompanionMemoryWithCloud(uid: string): Promise<void> {
+  const cloud = await loadCompanionMemoryFromCloud(uid);
+  const merged = mergeCompanionMemory(readCompanionMemory(), cloud);
+  writeCompanionMemory(merged);
 }
 
 export async function loadMyClassWorksheetSubmissions(

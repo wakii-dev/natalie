@@ -37,6 +37,10 @@ import {
   WorksheetSubmission,
 } from '../utils/firestoreSync';
 import { computeLearningPathGuidance, sanitizeClassroomCopy } from '../utils/companion';
+import { buildBriefing, shouldSpeakBriefing, markBriefingSpoken } from '../utils/companionBriefing';
+import { topErrorPatternBoosts } from '../utils/companionErrorMemory';
+import { readCompanionMemory } from '../utils/companionMemory';
+import { speakVietnameseOrMixed } from '../utils/assistantAudio';
 import { FLYERS_GRAMMAR_TOPICS, GrammarTopic } from '../data/flyersGrammarData';
 import { GrammarProgressRecord } from './GrammarStudio';
 import { PracticeMode } from './Header';
@@ -474,6 +478,26 @@ export function HomePage({
     return set;
   }, [guidance.srsSummary]);
 
+  // Hero Briefing (GĐ1): Bubo chào + tóm tắt việc cần làm hôm nay, đọc to 1 lần/ngày.
+  const briefing = useMemo(() => {
+    const patternTop = topErrorPatternBoosts(1)[0];
+    return buildBriefing({
+      nickname: readCompanionMemory().nickname || undefined,
+      dueCount: guidance.srsSummary?.dueEntries?.length ?? 0,
+      patternTop,
+      streak: companion.streak ?? 0,
+    });
+  }, [guidance, companion.streak]);
+  const briefingSpokenRef = useRef(false);
+  useEffect(() => {
+    if (briefingSpokenRef.current) return;
+    const now = Date.now();
+    if (!shouldSpeakBriefing(now)) return;
+    briefingSpokenRef.current = true;
+    markBriefingSpoken(now);
+    speakVietnameseOrMixed(briefing.line);
+  }, [briefing.line]);
+
   const prioritizedSpotlightPool = useMemo(() => {
     if (srsDueKeySet.size === 0 || gamesSpotlightPool.length <= 1) return gamesSpotlightPool;
     const due: typeof gamesSpotlightPool = [];
@@ -730,6 +754,25 @@ export function HomePage({
             </div>
           </section>
         )}
+
+        {/* Hero Briefing — Bubo chào + việc cần làm hôm nay */}
+        <section aria-label="Bubo chào buổi học hôm nay">
+          <div className="bg-[#FFFDF8] border border-[#1769AA]/40 rounded-2xl p-4 sm:p-5 shadow-xs flex items-start gap-3">
+            <Sparkles className="h-5 w-5 text-[#1769AA] mt-0.5 shrink-0" aria-hidden="true" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm sm:text-base text-[#0F3A56] leading-relaxed">{briefing.line}</p>
+            </div>
+            {briefing.cta === 'review' && (
+              <button
+                type="button"
+                onClick={() => onOpenReview?.('part1', undefined, activeClassInfo?.id)}
+                className="shrink-0 rounded-full bg-[#1769AA] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F3A56] transition-colors"
+              >
+                Ôn ngay
+              </button>
+            )}
+          </div>
+        </section>
 
         {!user && authReady && routeJoinCode && (
           <section className="bg-[#FFFDF8] border border-[#1769AA]/40 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

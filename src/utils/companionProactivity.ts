@@ -48,6 +48,8 @@ export interface ProactivitySnapshot {
   minutesAway: number;
   studiedToday: boolean;
   chatPanelOpen: boolean;
+  // Memory 2.0: dòng pattern lỗi nổi nhất (nếu có) — LLM nhắc đúng chỗ học trò hay sai.
+  topConfusion?: string;
 }
 
 export function defaultProactivitySnapshot(): ProactivitySnapshot {
@@ -205,7 +207,7 @@ export function createProactivityEngine(options: ProactivityEngineOptions = {}) 
       'Bạn là Bubo — bạn học phong cách JARVIS, xưng "mình", gọi học trò 9-12 tuổi là "cậu" (tiếng Anh Flyers).',
       `Sinh 1 lời nhắc chủ động NGẮN cho trigger "${trigger}" — tối đa 2 câu tiếng Việt, thân thiện, vui, không emoji.`,
       'Chỉ trả về JSON thuần (không markdown): {"kind":"question"|"info"|"cheer"|"comment","text":"...","englishPhrase":"1 câu tiếng Anh ngắn"}',
-      `Dữ liệu hiện tại: ${JSON.stringify({ trigger, snapshot })}`,
+      `Dữ liệu hiện tại: ${JSON.stringify({ trigger, snapshot, topConfusion: snapshot.topConfusion ?? null })}`,
     ].join('\n');
   }
 

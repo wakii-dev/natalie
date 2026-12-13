@@ -141,6 +141,17 @@ describe('companionProactivity', () => {
     expect(await engine.evaluateScheduled(BASE + 5 * 60_000)).toBeNull();
   });
 
+  it('snapshot topConfusion → prompt LLM chứa pattern lỗi', async () => {
+    const { createProactivityEngine } = await import('./companionProactivity');
+    const llmGenerate = vi.fn().mockResolvedValue(JSON.stringify({ text: 'ok' }));
+    const engine = createProactivityEngine({ getNow: () => BASE, llmGenerate });
+    engine.setFocus(true, BASE);
+    engine.noteActivity(BASE);
+    engine.setSnapshot({ srsDueCount: 6, topConfusion: 'backyard: hay nhầm với garden (3 lần)' });
+    await engine.evaluateScheduled(BASE);
+    expect(llmGenerate.mock.calls[0][0]).toContain('backyard: hay nhầm với garden');
+  });
+
   it('streak-save: chưa học hôm nay + <2h tới nửa đêm, gate ngày', async () => {
     const { createProactivityEngine } = await import('./companionProactivity');
     const engine = createProactivityEngine({ getNow: () => BASE });

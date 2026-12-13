@@ -55,6 +55,7 @@ import {
   type TutorSessionState,
 } from '../utils/companionTutor';
 import { readCompanionMemory } from '../utils/companionMemory';
+import { buildErrorPatternContext } from '../utils/companionErrorMemory';
 import {
   createSpeechRecognizer,
   isSpeechRecognitionSupported,
@@ -2086,6 +2087,7 @@ export function VirtualAssistant3D({
                       .map((w) => ({ en: w.en, vi: w.vi }))
                   : undefined,
                 deckSummary: activeDeck?.title,
+                errorPatterns: buildErrorPatternContext(),
               },
               tutor: (() => {
                 const t = tutorSessionRef.current;
@@ -2544,6 +2546,7 @@ export function VirtualAssistant3D({
         minutesAway:
           awaySinceRef.current === null ? 0 : Math.floor((now - awaySinceRef.current) / 60000),
         studiedToday,
+        topConfusion: buildErrorPatternContext(1)[0],
       });
     };
     syncSnapshot();

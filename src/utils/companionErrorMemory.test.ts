@@ -1,0 +1,76 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+class MemoryStorage {
+  private store = new Map<string, string>();
+  getItem(k: string) { return this.store.get(k) ?? null; }
+  setItem(k: string, v: string) { this.store.set(k, v); }
+  removeItem(k: string) { this.store.delete(k); }
+  clear() { this.store.clear(); }
+}
+
+describe('companionErrorMemory', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', new MemoryStorage());
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('ghi nhầm từ: 2 lần chọn garden cho backyard → context nêu confusion', async () => {
+    const { recordErrorMiss, buildErrorPatternContext } = await import('./companionErrorMemory');
+    recordErrorMiss('backyard', 'garden');
+    expect(buildErrorPatternContext()).toEqual([]); // 1 lần = nhiễu, chưa nêu
+    recordErrorMiss('backyard', 'Garden '); // normalize: trim + lowercase
+    const lines = buildErrorPatternContext();
+    expect(lines).toEqual(['backyard: hay nhầm với garden (2 lần)']);
+  });
+
+  it('trống không chọn → quên nghĩa, 2 lần mới nêu', async () => {
+    const { recordErrorMiss, buildErrorPatternContext } = await import('./companionErrorMemory');
+    recordErrorMiss('hedgehog');
+    recordErrorMiss('hedgehog', '');
+    const lines = buildErrorPatternContext();
+    expect(lines).toEqual(['hedgehog: hay quên nghĩa (2 lần)']);
+  });
+
+  it('sắp theo missCount giảm dần, nêu cả confusion lẫn quên nghĩa', async () => {
+    const { recordErrorMiss, buildErrorPatternContext } = await import('./companionErrorMemory');
+    recordErrorMiss('garden', 'backyard');
+    recordErrorMiss('garden', 'backyard');
+    recordErrorMiss('garden', 'park');
+    recordErrorMiss('garden', 'park');
+    recordErrorMiss('garden', 'park');
+    recordErrorMiss('hedgehog');
+    recordErrorMiss('hedgehog');
+    recordErrorMiss('hedgehog');
+    const lines = buildErrorPatternContext();
+    expect(lines[0]).toContain('garden: hay nhầm với park (3 lần)'); // garden 5 miss > hedgehog 3
+    expect(lines[1]).toContain('garden: hay nhầm với backyard (2 lần)');
+    expect(lines[2]).toContain('hedgehog: hay quên nghĩa (3 lần)');
+    expect(lines).toHaveLength(3);
+  });
+
+  it('cap 30 từ: từ ít miss nhất bị đuổi khi tràn', async () => {
+    const { recordErrorMiss, readErrorPatternMemory } = await import('./companionErrorMemory');
+    for (let i = 0; i < 31; i += 1) {
+      recordErrorMiss(`word${i}`, `wrong${i}`);
+      recordErrorMiss(`word${i}`, `wrong${i}`);
+    }
+    const mem = readErrorPatternMemory();
+    const keys = Object.keys(mem.entries);
+    expect(keys).toHaveLength(30);
+    expect(mem.entries['word0']).toBeUndefined(); // ít miss nhất, cũ nhất → đuổi
+    expect(mem.entries['word30']).toBeDefined();
+  });
+
+  it('localStorage hỏng → default, không crash', async () => {
+    const localStorageMock = {
+      getItem: () => { throw new Error('quota'); },
+      setItem: () => { throw new Error('quota'); },
+    };
+    vi.stubGlobal('localStorage', localStorageMock);
+    const { recordErrorMiss, buildErrorPatternContext } = await import('./companionErrorMemory');
+    recordErrorMiss('backyard', 'garden');
+    expect(buildErrorPatternContext()).toEqual([]);
+  });
+});

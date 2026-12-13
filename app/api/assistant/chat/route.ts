@@ -60,7 +60,12 @@ interface AssistantContextPayload {
   liveActivityTitle?: string;
   currentWord?: { en: string; vi: string; example?: string } | null;
   memory?: { nickname?: string; preferences?: string[]; digest?: string[] };
-  journey?: { srsDueCount?: number; weakWords?: { en: string; vi: string }[]; deckSummary?: string };
+  journey?: {
+    srsDueCount?: number;
+    weakWords?: { en: string; vi: string }[];
+    deckSummary?: string;
+    errorPatterns?: string[];
+  };
   tutor?: {
     lessonStep?: string;
     stepProgress?: string;
@@ -307,6 +312,13 @@ export async function POST(req: Request) {
               .slice(0, 5)
               .map((w) => `"${sanitizeText(w?.en, 40)}" (${sanitizeText(w?.vi, 60)})`)
               .join(', ')}`
+          : ''
+      }${
+        ctx.journey.errorPatterns?.length
+          ? `; PATTERN LỖI của cậu ấy (dạy ôn đúng chỗ này): ${ctx.journey.errorPatterns
+              .slice(0, 5)
+              .map((p) => sanitizeText(p, 70))
+              .join(' | ')}`
           : ''
       }`
     : '';

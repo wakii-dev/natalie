@@ -160,6 +160,7 @@ describe('assistant chat memory + journey context', () => {
             srsDueCount: 7,
             weakWords: [{ en: 'backyard', vi: 'sân sau' }],
             deckSummary: 'Deck My place',
+            errorPatterns: ['backyard: hay nhầm với garden (3 lần)'],
           },
         },
       })
@@ -172,6 +173,7 @@ describe('assistant chat memory + journey context', () => {
     expect(capturedSystem).toContain('LỘ TRÌNH HỌC');
     expect(capturedSystem).toContain('7 từ sắp quên');
     expect(capturedSystem).toContain('backyard');
+    expect(capturedSystem).toContain('hay nhầm với garden');
   });
 
   it('thiếu memory/journey → prompt bỏ 2 mục đó, vẫn 200', async () => {

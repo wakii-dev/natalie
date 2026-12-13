@@ -112,11 +112,14 @@ export function buildErrorPatternContext(limit = 10): string[] {
 
 export interface ErrorPatternBoost { wordKey: string; missCount: number }
 
-// Từ hay sai nhất (missCount ≥ ngưỡng nêu) — caller dùng làm patternBoost cho plan.
-export function topErrorPatternBoosts(cap = 3): ErrorPatternBoost[] {
+// Từ hay sai nhất (missCount ≥ ngưỡng nêu, miss trong 14 ngày) — caller dùng làm patternBoost cho plan.
+export function topErrorPatternBoosts(cap = 3, now: number = Date.now()): ErrorPatternBoost[] {
   const memory = readErrorPatternMemory();
   return Object.values(memory.entries)
-    .filter((entry) => entry.missCount >= MENTION_THRESHOLD)
+    .filter(
+      (entry) =>
+        entry.missCount >= MENTION_THRESHOLD && now - entry.lastMissAt <= 14 * 86_400_000
+    )
     .sort((a, b) => b.missCount - a.missCount || b.lastMissAt - a.lastMissAt)
     .slice(0, cap)
     .map((entry) => ({ wordKey: entry.wordKey, missCount: entry.missCount }));

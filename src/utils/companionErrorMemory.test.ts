@@ -101,3 +101,34 @@ describe('companionErrorMemory', () => {
     expect(buildErrorPatternContext()).toEqual([]);
   });
 });
+
+describe('topErrorPatternBoosts decay 14 ngày', () => {
+  const DAY = 86_400_000;
+  let mod: typeof import('./companionErrorMemory');
+
+  beforeEach(async () => {
+    vi.stubGlobal('localStorage', new MemoryStorage());
+    mod = await import('./companionErrorMemory');
+    mod.recordErrorMiss('apple', 'banana');
+    mod.recordErrorMiss('apple', 'cherry');
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('miss mới hơn 14 ngày → còn vào boost', () => {
+    expect(mod.topErrorPatternBoosts(3, Date.now() - 13 * DAY)).toHaveLength(1);
+  });
+
+  it('miss cũ hơn 14 ngày → bị bỏ qua (không xoá entry)', () => {
+    expect(mod.topErrorPatternBoosts(3, Date.now() + 15 * DAY)).toHaveLength(0);
+    // entry vẫn nằm trong memory — chỉ lọc lúc lấy boost
+    expect(Object.keys(mod.readErrorPatternMemory().entries)).toContain('apple');
+  });
+
+  it('đúng 14 ngày → còn vào boost, quá 1ms → bỏ (biên <=)', () => {
+    const lastMissAt = mod.readErrorPatternMemory().entries['apple'].lastMissAt;
+    expect(mod.topErrorPatternBoosts(3, lastMissAt + 14 * DAY)).toHaveLength(1);
+    expect(mod.topErrorPatternBoosts(3, lastMissAt + 14 * DAY + 1)).toHaveLength(0);
+  });
+});

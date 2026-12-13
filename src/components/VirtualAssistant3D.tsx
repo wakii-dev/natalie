@@ -26,6 +26,7 @@ import { Assistant3DEmote } from '../three/companionBuilder';
 import {
   AssistantSoundKind,
   playAssistantChime,
+  canSpeakVietnamese,
   speakVietnameseOrMixed,
 } from '../utils/assistantAudio';
 import { COMPANION_CATALOG, CompanionGuidance, getCompanionStage } from '../utils/companion';
@@ -54,6 +55,10 @@ import {
   type TutorSessionState,
 } from '../utils/companionTutor';
 import { readCompanionMemory } from '../utils/companionMemory';
+import {
+  createSpeechRecognizer,
+  isSpeechRecognitionSupported,
+} from '../utils/speechInput';
 import { CloudCompanionState, CompanionType, UserRole } from '../utils/firestoreSync';
 import { PracticeMode } from './Header';
 import { Companion3DCanvas } from './Companion3DCanvas';
@@ -128,7 +133,7 @@ interface VirtualAssistant3DProps {
   onGoHome: () => void;
 }
 
-const PREF_KEY = 'flyers_3d_assistant_prefs_v1';
+const PREF_KEY = 'flyers_3d_assistant_prefs_v2';
 const MOOD_STORAGE_KEY = PET_MOOD_STORAGE_KEY;
 const HUNGER_STORAGE_KEY = PET_HUNGER_STORAGE_KEY;
 
@@ -146,7 +151,7 @@ function loadPrefs(): StoredPrefs {
     minimized: false,
     roamEnabled: false,
     muted: false,
-    voiceReply: false,
+    voiceReply: true,
     posXRatio: 0.97,
     posYRatio: 0.96,
   };
@@ -158,7 +163,7 @@ function loadPrefs(): StoredPrefs {
       minimized: Boolean(parsed.minimized),
       roamEnabled: Boolean(parsed.roamEnabled),
       muted: Boolean(parsed.muted),
-      voiceReply: Boolean(parsed.voiceReply),
+      voiceReply: parsed.voiceReply === undefined ? true : Boolean(parsed.voiceReply),
       posXRatio: 0.97,
       posYRatio: 0.96,
     };
@@ -442,11 +447,7 @@ export function VirtualAssistant3D({
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const w = window as unknown as {
-        SpeechRecognition?: unknown;
-        webkitSpeechRecognition?: unknown;
-      };
-      setSpeechSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+      setSpeechSupported(isSpeechRecognitionSupported());
     }
     return () => {
       if (miniNextTimerRef.current) window.clearTimeout(miniNextTimerRef.current);
@@ -767,6 +768,7 @@ export function VirtualAssistant3D({
         sound?: 'greet' | 'happy' | 'celebrate' | 'dance' | 'sulky' | 'think' | 'talk' | 'step';
         line?: string;
         speakLine?: boolean;
+        followUp?: { text: string; rate?: number };
         moodDelta?: number;
         satietyDelta?: number;
         autoReset?: boolean;
@@ -812,9 +814,18 @@ export function VirtualAssistant3D({
       if (options?.line) {
         showFloatingLine(options.line, options.durationMs ? Math.max(3200, options.durationMs) : 4600);
         if (options.speakLine) {
-          speakVietnameseOrMixed(options.line, {
-            muted: snap.muted || !snap.voiceReply,
-          });
+          if (canSpeakVietnamese()) {
+            speakVietnameseOrMixed(options.line, {
+              muted: snap.muted || !snap.voiceReply,
+              followUp: options.followUp,
+            });
+          } else if (options.followUp?.text) {
+            // Chrome có Google remote voices (bỏ qua utterance.voice) hoặc thiếu giọng vi:
+            // nói English thay vì đọc vi kiểu Anh. Bubble text vẫn tiếng Việt.
+            speakVietnameseOrMixed(options.followUp.text, {
+              muted: snap.muted || !snap.voiceReply,
+            });
+          }
         }
       }
 
@@ -2132,6 +2143,9 @@ export function VirtualAssistant3D({
           sound: mapEmoteToSound(nextEmote),
           line: replyText,
           speakLine: liveStatusRef.current.voiceReply,
+          followUp: data.englishPhrase?.trim()
+            ? { text: data.englishPhrase.trim() }
+            : undefined,
         });
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return;
@@ -2172,45 +2186,35 @@ export function VirtualAssistant3D({
       setIsListening(false);
       return;
     }
-    if (typeof window === 'undefined') return;
-    type RecInstance = {
-      lang: string;
-      interimResults: boolean;
-      maxAlternatives: number;
-      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-      onerror: (() => void) | null;
-      onend: (() => void) | null;
-      start: () => void;
-      stop: () => void;
-    };
-    const w = window as unknown as {
-      SpeechRecognition?: new () => RecInstance;
-      webkitSpeechRecognition?: new () => RecInstance;
-    };
-    const RecCtor = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!RecCtor) return;
-
-    try {
-      const rec = new RecCtor();
-      rec.lang = 'vi-VN';
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
-      rec.onresult = (ev) => {
-        const transcript = ev.results?.[0]?.[0]?.transcript?.trim() || '';
-        if (transcript) {
-          setChatInput((prev) => (prev ? `${prev.trim()} ${transcript}` : transcript));
-          chatInputRef.current?.focus();
+    const rec = createSpeechRecognizer({
+      onInterim: (text) => {
+        setChatInput(text);
+        chatInputRef.current?.focus();
+      },
+      onFinal: (text) => {
+        // JARVIS: nghe xong tự gửi luôn, không cần bấm nút
+        void sendChatMessage(text);
+      },
+      onError: (code) => {
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          showFloatingLine('Ngài ơi, mình cần quyền microphone để nghe ngài. Cho phép mic rồi thử lại nhé!');
+        } else if (code === 'no-speech') {
+          showFloatingLine('Mình không nghe rõ — ngài thử nói lại giúp mình nhé!');
         }
-      };
-      rec.onerror = () => setIsListening(false);
-      rec.onend = () => setIsListening(false);
-      speechRecRef.current = rec;
-      setIsListening(true);
-      rec.start();
-    } catch {
-      setIsListening(false);
+        setIsListening(false);
+      },
+      onEnd: () => setIsListening(false),
+    });
+    if (!rec) return;
+
+    // Ngừng TTS đang phát để không chồng tiếng khi nói
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
     }
-  }, [isListening]);
+    speechRecRef.current = rec;
+    setIsListening(true);
+    rec.start();
+  }, [isListening, sendChatMessage, showFloatingLine]);
 
   const starterPrompts = useMemo(() => {
     const name = companion.companionName || 'Bubo';

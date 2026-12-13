@@ -87,6 +87,21 @@ describe('assistant chat fallback', () => {
   });
 });
 
+describe('assistant chat JARVIS persona', () => {
+  it('system prompt mang phong cách JARVIS: xưng "mình", gọi "ngài"', async () => {
+    askLLM.mockImplementation((_prompt: string, opts: { system?: string }) => {
+      capturedSystem = opts.system || '';
+      return { ...GEMINI_REPLY };
+    });
+
+    const res = await POST(chatRequest({ message: 'xin chào' }));
+
+    expect(res.status).toBe(200);
+    expect(capturedSystem).toContain('JARVIS');
+    expect(capturedSystem).toContain('ngài');
+  });
+});
+
 describe('assistant chat memory + journey context', () => {
   it('nhét memory + journey vào system prompt khi context có', async () => {
     askLLM.mockImplementation((_prompt: string, opts: { system?: string }) => {

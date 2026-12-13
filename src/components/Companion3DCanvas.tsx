@@ -138,7 +138,7 @@ export function Companion3DCanvas({
     renderer.setPixelRatio(softwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.16;
     renderer.shadowMap.enabled = !softwareGl;
     if (!softwareGl) {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -165,11 +165,11 @@ export function Companion3DCanvas({
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    // Calibrated 3-point lighting (Warm Key + Cool Hemisphere Fill + Rim Accent)
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0xf1e8d6, 0.9);
+    // Calibrated bright 3-point lighting (Warm Key + Cool Hemisphere Fill + Rim Accent)
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0xfef3c7, 1.15);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff5e4, 2.2);
+    const keyLight = new THREE.DirectionalLight(0xfff8e7, 2.45);
     keyLight.position.set(2.8, 4.4, 3.8);
     if (!softwareGl) {
       keyLight.castShadow = true;
@@ -184,7 +184,7 @@ export function Companion3DCanvas({
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.85);
+    const rimLight = new THREE.DirectionalLight(0xe0f2fe, 1.05);
     rimLight.position.set(-3.2, 2.8, -3.0);
     scene.add(rimLight);
 

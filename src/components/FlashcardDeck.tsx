@@ -1,8 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, RotateCw, Volume2, X } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
 import { speakEnglish } from '../utils/speech';
-import { emitLiveActivityEvent } from '../utils/petBridge';
+import {
+  ASSISTANT_COACH_COMMAND_EVENT,
+  AssistantCoachCommandDetail,
+  emitLiveActivityEvent,
+} from '../utils/petBridge';
+import { buildProgressiveCoachCue } from '../utils/studyCoach';
+import { AssistantCoachBar } from './AssistantCoachBar';
 import { Direction } from './TypingQuiz';
 import { ExampleSentence } from './ExampleSentence';
 
@@ -83,7 +89,38 @@ export function FlashcardDeck({
     return () => window.removeEventListener('keydown', handleKey);
   }, [safeIndex, items.length, currentItem, autoSpeak, onIndexChange]);
 
-  if (!currentItem) {
+  const coachCue = useMemo(
+    () =>
+      currentItem
+        ? buildProgressiveCoachCue(currentItem, {
+            mode: 'flashcards',
+            direction,
+            hintLevel: flipped ? 1 : 0,
+            wrongAttempts: 0,
+          })
+        : null,
+    [currentItem, direction, flipped]
+  );
+
+  useEffect(() => {
+    const onCoachCmd = (ev: Event) => {
+      const detail = (ev as CustomEvent<AssistantCoachCommandDetail>).detail;
+      if (!detail || !currentItem) return;
+      if (detail.command === 'hint' || detail.command === 'powerup') {
+        setFlipped(true);
+      } else if (detail.command === 'speak-slow') {
+        speakEnglish(currentItem.en, 0.7);
+      } else if (detail.command === 'speak-normal') {
+        speakEnglish(currentItem.en, 0.96);
+      } else if (detail.command === 'next') {
+        onIndexChange((safeIndex + 1) % items.length);
+      }
+    };
+    window.addEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+    return () => window.removeEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+  }, [currentItem, safeIndex, items.length, onIndexChange]);
+
+  if (!currentItem || !coachCue) {
     return (
       <div className="bg-white border-2 border-[#BFDBFE] rounded-3xl p-8 text-center shadow-sm">
         <p className="text-sm text-[#5A6577]">Chưa có thẻ ghi nhớ nào.</p>
@@ -140,6 +177,21 @@ export function FlashcardDeck({
           <Volume2 className="w-4 h-4 text-[#0284C7]" />
           Phát âm
         </button>
+      </div>
+
+      <div className="mt-4">
+        <AssistantCoachBar
+          headline={coachCue.headline}
+          tip={coachCue.tip}
+          badgeText={coachCue.syllableHint || undefined}
+          tone={isMastered ? 'good' : 'coach'}
+          word={currentItem}
+          hintLabel={flipped ? 'Đang mở thẻ' : 'Lật xem đáp án'}
+          hintDisabled={flipped}
+          onHint={() => setFlipped(true)}
+          quickGameId="memory"
+          quickGameLabel="Ghép thẻ vui"
+        />
       </div>
 
       <div

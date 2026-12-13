@@ -26,6 +26,7 @@ import {
   GrammarTransformCell,
 } from '../data/flyersGrammarData';
 import { OperationType, auth, db, handleFirestoreError } from '../firebase';
+import { CompanionMemory, sanitizeCompanionMemory } from './companionMemory';
 
 export type StudyDirection = 'vi-to-en' | 'en-to-vi';
 
@@ -2351,6 +2352,89 @@ export async function syncCompanionStateToCloud(
     if (isPermissionDeniedError(error)) {
       companionCloudBlockedUid = uid;
       console.warn('Companion cloud write fell back to local storage:', path);
+      return;
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadCompanionMemoryFromCloud(
+  uid: string
+): Promise<CompanionMemory | null> {
+  if (
+    !auth.currentUser ||
+    auth.currentUser.uid !== uid ||
+    !isValidFirestoreId(uid) ||
+    companionCloudBlockedUid === uid
+  ) {
+    return null;
+  }
+  const path = `users/${uid}/companion/memory`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'companion', 'memory'));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return sanitizeCompanionMemory({
+      nickname: data.nickname,
+      preferences: data.preferences,
+      chatTurns: data.chatTurns,
+      updatedAt:
+        typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : 0,
+    });
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      companionCloudBlockedUid = uid;
+      console.warn('Companion memory cloud sync fell back to local storage:', path);
+      return null;
+    }
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function syncCompanionMemoryToCloud(
+  uid: string,
+  memory: CompanionMemory
+): Promise<void> {
+  if (
+    !auth.currentUser ||
+    auth.currentUser.uid !== uid ||
+    !auth.currentUser.emailVerified ||
+    !isValidFirestoreId(uid) ||
+    companionCloudBlockedUid === uid
+  ) {
+    return;
+  }
+
+  const path = `users/${uid}/companion/memory`;
+  const ref = doc(db, 'users', uid, 'companion', 'memory');
+  const clean = sanitizeCompanionMemory(memory);
+
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        userId: uid,
+        nickname: clean.nickname,
+        preferences: clean.preferences,
+        chatTurns: clean.chatTurns,
+        clientUpdatedAt: clean.updatedAt,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return;
+    }
+
+    await updateDoc(ref, {
+      nickname: clean.nickname,
+      preferences: clean.preferences,
+      chatTurns: clean.chatTurns,
+      clientUpdatedAt: clean.updatedAt,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      companionCloudBlockedUid = uid;
+      console.warn('Companion memory cloud write fell back to local storage:', path);
       return;
     }
     handleFirestoreError(error, OperationType.WRITE, path);

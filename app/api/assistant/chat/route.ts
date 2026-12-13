@@ -32,6 +32,11 @@ const VALID_NAV_TARGETS = new Set([
   'grammar',
   'games',
   'minigame',
+  'game-memory',
+  'game-boss',
+  'game-blitz',
+  'game-rain',
+  'game-scramble',
   'part1',
   'part2',
   'flashcards',
@@ -54,6 +59,8 @@ interface AssistantContextPayload {
   satiety?: number;
   currentMood?: string;
   role?: 'teacher' | 'student';
+  learnerNickname?: string;
+  learnerPreferences?: string[];
   screen?: string;
   deckTitle?: string;
   guidanceHeadline?: string;
@@ -244,6 +251,13 @@ export async function POST(req: Request) {
   const isDozing = ctx.currentMood === 'nap' || happiness < 20 || satiety < 20;
   const isSulking = !isDozing && (ctx.currentMood === 'sulky' || happiness < 35);
   const roleLabel = ctx.role === 'teacher' ? 'Cô giáo Ms.Như' : 'bạn học sinh';
+  const learnerNickname = sanitizeText(ctx.learnerNickname, 40);
+  const learnerPreferences = Array.isArray(ctx.learnerPreferences)
+    ? ctx.learnerPreferences
+        .map((p) => sanitizeText(p, 80))
+        .filter(Boolean)
+        .slice(0, 5)
+    : [];
 
   const historyTurns = Array.isArray(body.history)
     ? body.history
@@ -261,11 +275,17 @@ export async function POST(req: Request) {
     : 'Không có từ vựng cụ thể đang mở.';
   const guidanceCtx = sanitizeText(ctx.guidanceHeadline, 100);
   const liveCtx = sanitizeText(ctx.liveActivityTitle, 100);
+  const memoryCtx = [
+    learnerNickname && ctx.role !== 'teacher' ? `Tên gọi thân mật của bạn học: "${learnerNickname}"` : '',
+    learnerPreferences.length > 0 ? `Sở thích/ghi nhớ về bạn học: ${learnerPreferences.join('; ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('. ');
 
   const systemInstruction = [
     `Bạn là ${companionName} — nhân vật trợ lý ảo 3D sống động trên màn hình của ứng dụng học tiếng Anh "Học cùng Ms.Như" (Cambridge Flyers · Prepare 3).`,
     `Tính cách: ${speciesDesc}. Cấp hiện tại: ${ctx.level || 1}/5, XP: ${ctx.xp || 0}, Chuỗi ngày: ${ctx.streak || 0}.`,
-    `Bạn đang trò chuyện với: ${roleLabel}. Bối cảnh màn hình hiện tại: ${sanitizeText(ctx.screen, 60) || 'trang chủ'}${ctx.deckTitle ? ` (${sanitizeText(ctx.deckTitle, 80)})` : ''}${liveCtx ? ` · Hoạt động: ${liveCtx}` : ''}${guidanceCtx ? ` · Nhiệm vụ gợi ý: ${guidanceCtx}` : ''}. ${wordContext}`,
+    `Bạn đang trò chuyện với: ${roleLabel}${memoryCtx ? ` (${memoryCtx})` : ''}. Bối cảnh màn hình hiện tại: ${sanitizeText(ctx.screen, 60) || 'trang chủ'}${ctx.deckTitle ? ` (${sanitizeText(ctx.deckTitle, 80)})` : ''}${liveCtx ? ` · Hoạt động: ${liveCtx}` : ''}${guidanceCtx ? ` · Nhiệm vụ gợi ý: ${guidanceCtx}` : ''}. ${wordContext}`,
     `Chỉ số hiện tại — Vui vẻ: ${happiness}/100, No bụng: ${satiety}/100 (${isDozing ? 'ĐANG BUỒN NGỦ / ĐÓI LẢ' : isSulking ? 'ĐANG GIẬN DỖI / HỜN DỖI' : 'đang vui vẻ/bình thường'}).`,
     `QUY TẮC NHẬP VAI & CẢM XÚC:`,
     `- Luôn xưng tên ("${companionName}" hoặc "mình") và gọi người dùng thân thiện ("cậu" với học sinh, "cô ơi" với Cô giáo Ms.Như).`,
@@ -274,7 +294,7 @@ export async function POST(req: Request) {
     `- Nếu hiện tại bạn ĐANG GIẬN DỖI (${isSulking ? 'ĐÚNG' : 'KHÔNG'}): ban đầu hãy tỏ ra còn hờn nhẹ; nhưng nếu người dùng xin lỗi, khen ngợi, dỗ dành, tặng sao, hoặc rủ học bài ngoan thì bạn hết giận ngay, vui vẻ nhảy múa (emotion: "happy" hoặc "celebrate", action: "dance" hoặc "celebrate", moodDelta dương lớn)!`,
     `- Nếu người dùng hỏi giải thích từ, đặt câu, mẹo nhớ từ hoặc ngữ pháp Flyers: trả lời chính xác, dễ hiểu cho học sinh cấp 1-2, đặt action: "think" hoặc "talk" hoặc "nod".`,
     `- Nếu người dùng khen hoặc rủ ăn mừng / nhảy: chọn action "dance", "celebrate", hoặc "wave".`,
-    `- CHỦ ĐỘNG TƯƠNG TÁC & ĐIỀU HƯỚNG: Nếu người dùng muốn học/ôn/chơi game/làm bài tập hoặc hỏi hôm nay học gì, hãy gợi ý cụ thể 1 nút hành động điều hướng qua suggestedAction: "next-quest" (bài học tiếp theo của lớp), "grammar" (Phòng Ngữ pháp), "minigame" (Mini Game), "part1" (Phiếu chính tả Part 1), "part2" (Vận dụng Part 2), "flashcards" (Thẻ ghi nhớ), "dictation" (Nghe chính tả), "classroom" (Lộ trình lớp), hoặc "pet-play" (Đố từ cùng thú cưng); ngược lại đặt "none".`,
+    `- CHỦ ĐỘNG TƯƠNG TÁC & ĐIỀU HƯỚNG: Nếu người dùng muốn học/ôn/chơi game/làm bài tập hoặc hỏi hôm nay học gì, hãy gợi ý cụ thể 1 nút hành động điều hướng qua suggestedAction: "next-quest" (bài học tiếp theo của lớp), "grammar" (Phòng Ngữ pháp), "minigame" (sảnh Mini Game), "game-memory" (Ghép thẻ Memory Match), "game-boss" (Đấu Boss Đánh Vần), "game-blitz" (Đua Tốc Độ 60s), "game-rain" (Mưa Từ Vựng), "game-scramble" (Xếp Chữ Thần Tốc), "part1" (Phiếu chính tả Part 1), "part2" (Vận dụng Part 2), "flashcards" (Thẻ ghi nhớ), "dictation" (Nghe chính tả), "classroom" (Lộ trình lớp), hoặc "pet-play" (Đố từ cùng thú cưng); ngược lại đặt "none".`,
   ].join('\n');
 
   const promptText = [
@@ -297,7 +317,7 @@ export async function POST(req: Request) {
         '  "emotion": "idle" | "happy" | "celebrate" | "sulky" | "sad" | "think" | "talk",',
         '  "action": "idle" | "wave" | "happy" | "celebrate" | "dance" | "sulky" | "sad" | "think" | "talk" | "nod" | "shake_head",',
         '  "moodDelta": integer (-25..25),',
-        '  "suggestedAction": "none" | "next-quest" | "classroom" | "grammar" | "games" | "minigame" | "part1" | "part2" | "flashcards" | "dictation" | "pet-play",',
+        '  "suggestedAction": "none" | "next-quest" | "classroom" | "grammar" | "games" | "minigame" | "game-memory" | "game-boss" | "game-blitz" | "game-rain" | "game-scramble" | "part1" | "part2" | "flashcards" | "dictation" | "pet-play",',
         '  "suggestedActionLabel": string (nhãn nút 2-5 từ tiếng Việt, hoặc "" nếu suggestedAction là "none")',
         '}',
       ].join('\n');
@@ -373,7 +393,7 @@ export async function POST(req: Request) {
                 suggestedAction: {
                   type: Type.STRING,
                   description:
-                    'Nút điều hướng gợi ý mở trang tương ứng: none, next-quest, classroom, grammar, minigame, part1, part2, flashcards, dictation, pet-play.',
+                    'Nút điều hướng gợi ý mở trang hoặc minigame tương ứng: none, next-quest, classroom, grammar, minigame, game-memory, game-boss, game-blitz, game-rain, game-scramble, part1, part2, flashcards, dictation, pet-play.',
                 },
                 suggestedActionLabel: {
                   type: Type.STRING,

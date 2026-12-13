@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
+  ArrowRight,
   BookOpen,
   Check,
   ExternalLink,
@@ -12,6 +13,7 @@ import {
   Keyboard,
   Layers,
   LogOut,
+  MessageCircle,
   Plus,
   RefreshCw,
   RotateCw,
@@ -36,7 +38,22 @@ import {
   UserRole,
   WorksheetSubmission,
 } from '../utils/firestoreSync';
-import { computeLearningPathGuidance, sanitizeClassroomCopy } from '../utils/companion';
+import {
+  computeLearningPathGuidance,
+  getEffectiveStreakInfo,
+  sanitizeClassroomCopy,
+} from '../utils/companion';
+import {
+  buildBriefing,
+  markBriefingSpoken,
+  shouldSpeakBriefing,
+} from '../utils/companionBriefing';
+import {
+  COMPANION_MEMORY_UPDATED_EVENT,
+  CompanionMemory,
+  readCompanionMemory,
+} from '../utils/companionMemory';
+import { computeRingStats } from '../utils/companionRing';
 import { FLYERS_GRAMMAR_TOPICS, GrammarTopic } from '../data/flyersGrammarData';
 import { GrammarProgressRecord } from './GrammarStudio';
 import { PracticeMode } from './Header';
@@ -56,13 +73,11 @@ import { assetUrl } from '../utils/assetUrl';
 import vocabExplorerImgAsset from '../assets/images/vocab_explorer_art_1797048597900.jpg';
 import lessonStorybookCoverAsset from '../assets/images/lesson_storybook_cover_1797048596344.jpg';
 import worksheetQuestArtAsset from '../assets/images/worksheet_quest_art_1797048598652.jpg';
-import grammarMagicArtAsset from '../assets/images/grammar_magic_art_1797078475963.jpg';
 import gameTreasureArtAsset from '../assets/images/game_treasure_art_1797078476070.jpg';
 
 const vocabExplorerImg = assetUrl(vocabExplorerImgAsset);
 const lessonStorybookCover = assetUrl(lessonStorybookCoverAsset);
 const worksheetQuestArt = assetUrl(worksheetQuestArtAsset);
-const grammarMagicArt = assetUrl(grammarMagicArtAsset);
 const gameTreasureArt = assetUrl(gameTreasureArtAsset);
 
 interface HomePageProps {
@@ -217,14 +232,21 @@ export function HomePage({
   const [spotlightIndex, setSpotlightIndex] = useState(0);
   const [spotlightFlipped, setSpotlightFlipped] = useState(false);
   const [selectedQuickDeckId, setSelectedQuickDeckId] = useState<string>('');
+  const [companionMemory, setCompanionMemory] = useState<CompanionMemory>(() =>
+    readCompanionMemory(user?.uid)
+  );
 
   const joinInputRef = useRef<HTMLInputElement>(null);
+  const spokenBriefingRef = useRef(false);
+
+  useEffect(() => {
+    const syncMemory = () => setCompanionMemory(readCompanionMemory(user?.uid));
+    syncMemory();
+    window.addEventListener(COMPANION_MEMORY_UPDATED_EVENT, syncMemory);
+    return () => window.removeEventListener(COMPANION_MEMORY_UPDATED_EVENT, syncMemory);
+  }, [user?.uid]);
 
   const switchTab = (next: HomeWorkspaceTab) => {
-    if (next === 'games' && (quickDeck || continueDeck)) {
-      onOpenDeck((quickDeck || continueDeck)!, 'game');
-      return;
-    }
     setActiveTabState(next);
     setActiveHomeTab(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -497,6 +519,40 @@ export function HomePage({
     return guidance.srsSummary.allEntries.find((e) => e.wordKey === k) || null;
   }, [prioritizedSpotlightWord, guidance.srsSummary]);
 
+  const briefing = useMemo(
+    () =>
+      buildBriefing({
+        companion,
+        guidance,
+        memory: companionMemory,
+        user,
+      }),
+    [companion, guidance, companionMemory, user]
+  );
+
+  const ringStats = useMemo(
+    () =>
+      computeRingStats({
+        streak: getEffectiveStreakInfo(companion).displayStreak,
+        masteryMap,
+        scopedDecks,
+        dueCount: guidance.srsSummary?.dueCount || 0,
+      }),
+    [companion, masteryMap, scopedDecks, guidance.srsSummary?.dueCount]
+  );
+
+  useEffect(() => {
+    if (activeTab !== 'pet' || !authReady || spokenBriefingRef.current) return;
+    const uidKey = user?.uid || null;
+    if (!shouldSpeakBriefing(uidKey)) {
+      spokenBriefingRef.current = true;
+      return;
+    }
+    spokenBriefingRef.current = true;
+    markBriefingSpoken(uidKey);
+    speakEnglish(briefing.spokenLine);
+  }, [activeTab, authReady, user?.uid, briefing.spokenLine]);
+
   const handlePrimaryGuidanceAction = () => {
     switch (guidance.actionKind) {
       case 'signin':
@@ -560,16 +616,24 @@ export function HomePage({
   };
 
   const navTabs: Array<{ id: HomeWorkspaceTab; label: string; icon: typeof Heart }> = [
-    { id: 'pet', label: 'Thú cưng', icon: Heart },
+    { id: 'pet', label: 'Thế giới 3D', icon: Heart },
     { id: 'classroom', label: 'Lớp học', icon: BookOpen },
     { id: 'grammar', label: 'Ngữ pháp', icon: GraduationCap },
     { id: 'games', label: 'Trò chơi', icon: Gamepad2 },
   ];
 
+  const isPetSpatialMode = activeTab === 'pet';
+
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
-      {/* Strict 3-Zone Single-Row Top Bar */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
+    <div
+      className={`min-h-screen flex flex-col text-[#182945] ${
+        isPetSpatialMode
+          ? 'bg-[#BAE6FD]'
+          : 'bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] atelier-paper-dots'
+      }`}
+    >
+      {/* Strict 3-Zone Single-Row Top Bar (No backdrop-blur over WebGL) */}
+      <header className="sticky top-0 z-30 bg-white/95 border-b border-[#DCE7F5]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
           <a
             href="#top"
@@ -693,9 +757,21 @@ export function HomePage({
 
       <main
         id="top"
-        className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-14 space-y-5"
+        className={
+          isPetSpatialMode
+            ? 'flex-1 w-full relative'
+            : 'flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-14 space-y-5'
+        }
       >
         {/* Priority Alerts / Class Invites (Always Visible Regardless of Tab) */}
+        {(pendingInvite || (!user && authReady && routeJoinCode) || authError || autoJoinedBanner) && (
+          <div
+            className={
+              isPetSpatialMode
+                ? 'relative z-30 max-w-4xl mx-auto px-3 sm:px-4 pt-2.5 space-y-2'
+                : 'space-y-3'
+            }
+          >
         {pendingInvite && (
           <section
             aria-label="Lời mời tham gia lớp học"
@@ -779,420 +855,60 @@ export function HomePage({
             )}
           </div>
         )}
-
-        {/* TAB 1: THÚ CƯNG 3D & LAUNCHER NGẮN GỌN */}
-        {activeTab === 'pet' && (
-          <div className="space-y-6 atelier-card-enter">
-            <CompanionHabitatSection
-              uid={user?.uid}
-              companion={companion}
-              guidance={guidance}
-              activeClassName={activeClassInfo?.name}
-              vocabPool={spotlightPool}
-              role={role}
-              authLoading={authLoading}
-              syncing={syncing}
-              onUpdateCompanionProfile={onUpdateCompanionProfile}
-              onPrimaryAction={handlePrimaryGuidanceAction}
-              onOpenClassroomTab={() => switchTab('classroom')}
-              onAwardChallengeXp={onAwardChallengeXp}
-              onOpenAdmin={onOpenAdmin}
-            />
-
-            {/* 4 Illustrated Storybook Activity Launchers */}
-            <section aria-label="Hoạt động nhanh" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <button
-                type="button"
-                onClick={() => switchTab('classroom')}
-                className="group text-left bg-gradient-to-br from-[#E0F2FE] via-[#F0F9FF] to-white border-2 border-[#7DD3FC] hover:border-[#0284C7] rounded-2xl p-3.5 flex items-center justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-sm"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#0EA5E9] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3">
-                    <BookOpen className="w-5 h-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-display text-base font-extrabold text-[#0C4A6E] truncate">
-                      Lớp học
-                    </p>
-                    <p className="text-xs font-semibold text-[#0369A1] truncate tabular-nums">
-                      {activeClassInfo ? activeClassInfo.name : 'Chưa vào lớp'}
-                    </p>
-                  </div>
-                </div>
-                <img
-                  src={lessonStorybookCover}
-                  alt=""
-                  aria-hidden="true"
-                  className="w-14 h-12 rounded-xl object-cover border-2 border-white shadow-xs shrink-0 transition-transform duration-200 group-hover:scale-105 group-hover:rotate-2"
-                />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => switchTab('grammar')}
-                className="group text-left bg-gradient-to-br from-[#D1FAE5] via-[#ECFDF5] to-white border-2 border-[#6EE7B7] hover:border-[#059669] rounded-2xl p-3.5 flex items-center justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-sm"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#10B981] to-[#059669] text-white flex items-center justify-center shrink-0 shadow-xs transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3">
-                    <GraduationCap className="w-5 h-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-display text-base font-extrabold text-[#064E3B] truncate">
-                      Ngữ pháp
-                    </p>
-                    <p className="text-xs font-semibold text-[#047857] truncate tabular-nums">
-                      {activeClassInfo || role === 'teacher'
-                        ? `${grammarDoneCount}/${availableGrammarTopics.length} chủ điểm`
-                        : 'Vào lớp để mở'}
-                    </p>
-                  </div>
-                </div>
-                <img
-                  src={grammarMagicArt}
-                  alt=""
-                  aria-hidden="true"
-                  className="w-14 h-12 rounded-xl object-cover border-2 border-white shadow-xs shrink-0 transition-transform duration-200 group-hover:scale-105 group-hover:rotate-2"
-                />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => switchTab('games')}
-                className="group text-left bg-gradient-to-br from-[#FEF3C7] via-[#FFFBEB] to-white border-2 border-[#FCD34D] hover:border-[#D97706] rounded-2xl p-3.5 flex items-center justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-sm"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#F59E0B] to-[#EA580C] text-white flex items-center justify-center shrink-0 shadow-xs transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3">
-                    <Gamepad2 className="w-5 h-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-display text-base font-extrabold text-[#78350F] truncate">
-                      Mini Game
-                    </p>
-                    <p className="text-xs font-semibold text-[#B45309] truncate tabular-nums">
-                      {scopedDecks.length > 0
-                        ? `5 trò chơi · ${scopedDecks.length} bộ từ`
-                        : 'Vào lớp để mở'}
-                    </p>
-                  </div>
-                </div>
-                <img
-                  src={gameTreasureArt}
-                  alt=""
-                  aria-hidden="true"
-                  className="w-14 h-12 rounded-xl object-cover border-2 border-white shadow-xs shrink-0 transition-transform duration-200 group-hover:scale-105 group-hover:rotate-2"
-                />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => openAssistantPanel('play')}
-                className="group text-left bg-gradient-to-br from-[#F3E8FF] via-[#FAF5FF] to-white border-2 border-[#D8B4FE] hover:border-[#7C3AED] rounded-2xl p-3.5 flex items-center justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-sm"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#8B5CF6] to-[#6D28D9] text-white flex items-center justify-center shrink-0 shadow-xs transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3">
-                    <Sparkles className="w-5 h-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-display text-base font-extrabold text-[#4C1D95] truncate">
-                      Đố từ {companion.companionName}
-                    </p>
-                    <p className="text-xs font-semibold text-[#6D28D9] truncate">+5 XP mỗi câu</p>
-                  </div>
-                </div>
-                <img
-                  src={vocabExplorerImg}
-                  alt=""
-                  aria-hidden="true"
-                  className="w-14 h-12 rounded-xl object-cover border-2 border-white shadow-xs shrink-0 transition-transform duration-200 group-hover:scale-105 group-hover:rotate-2"
-                />
-              </button>
-            </section>
-
-            {/* Full-Width Lower Dashboard Row: Class-Scoped Vocab Spotlight + Featured Decks */}
-            {scopedDecks.length === 0 && role !== 'teacher' ? (
-              <section
-                aria-label="Kho từ vựng theo lớp học"
-                className="bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
-              >
-                <div className="flex items-center gap-4 min-w-0">
-                  <img
-                    src={lessonStorybookCover}
-                    alt=""
-                    aria-hidden="true"
-                    className="w-16 h-16 rounded-2xl object-cover border-2 border-white shadow-xs shrink-0"
-                  />
-                  <div className="min-w-0 space-y-1">
-                    <h2 className="font-display text-lg font-extrabold text-[#0F2744]">
-                      {activeClassInfo
-                        ? `Lớp ${activeClassInfo.name} chưa có bộ từ luyện tập nào`
-                        : 'Chỉ hiển thị từ vựng & bài học thuộc lớp của em'}
-                    </h2>
-                    <p className="text-xs sm:text-sm text-[#475569]">
-                      {!user
-                        ? 'Đăng nhập Google và nhập mã lớp cô giáo gửi để mở đúng bộ từ, ngữ pháp và trò chơi của lớp mình.'
-                        : activeClassInfo
-                        ? 'Cô giáo sẽ sớm đăng bài học và bộ từ mới cho lớp. Vào mục Lớp học để xem lộ trình nhé!'
-                        : 'Em hãy nhập mã lớp cô giáo gửi ở mục Lớp học để mở bộ từ vựng và trò chơi riêng của lớp mình.'}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!user) {
-                      onSignIn();
-                    } else {
-                      switchTab('classroom');
-                      window.setTimeout(() => joinInputRef.current?.focus(), 200);
-                    }
-                  }}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0 self-start sm:self-center"
-                >
-                  <GraduationCap className="w-4 h-4" />
-                  <span>
-                    {!user
-                      ? 'Đăng nhập Google'
-                      : activeClassInfo
-                      ? 'Mở Lớp học'
-                      : 'Nhập mã lớp học'}
-                  </span>
-                </button>
-              </section>
-            ) : (
-              <section
-                aria-label="Từ vựng nổi bật và bộ từ luyện nhanh"
-                className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
-              >
-                {/* Left: Interactive 3D Flip Vocab Spotlight */}
-                <div className="lg:col-span-5 bg-gradient-to-br from-[#FFFFFF] via-[#FFFBF2] to-[#FEF3C7]/45 border-2 border-[#FDE68A] rounded-3xl p-5 flex flex-col justify-between gap-3.5 shadow-sm">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#F59E0B] to-[#EA580C] text-white flex items-center justify-center shrink-0">
-                        <RotateCw className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <h2 className="font-display text-base font-extrabold text-[#0F2744] truncate">
-                          Thẻ từ vựng mỗi ngày
-                        </h2>
-                        <p className="text-[11px] font-semibold text-[#B45309] truncate">
-                          Chạm thẻ để lật xem nghĩa · Luyện phản xạ
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleNextSpotlight}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#92400E] bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#FCD34D] rounded-xl transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <Shuffle className="w-3.5 h-3.5" />
-                      <span>Đổi từ</span>
-                    </button>
-                  </div>
-
-                  {prioritizedSpotlightWord && (
-                    <div className="atelier-flip-scene flex-1 min-h-[156px]">
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={handleFlipSpotlight}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            handleFlipSpotlight();
-                          }
-                        }}
-                        aria-label={`Lật thẻ từ ${prioritizedSpotlightWord.en}`}
-                        className={`atelier-flip-card w-full h-full min-h-[156px] cursor-pointer ${
-                          spotlightFlipped ? 'is-flipped' : ''
-                        }`}
-                      >
-                        {/* Front Face */}
-                        <div className="atelier-flip-face absolute inset-0 rounded-2xl bg-white border-2 border-[#FDE68A] p-4 flex items-center justify-between gap-4 shadow-xs">
-                          <div className="min-w-0 flex-1 space-y-1.5">
-                            <span className="inline-block text-[11px] font-bold text-[#B45309] tabular-nums">
-                              {prioritizedSpotlightWord.pos || 'Từ vựng lớp học'}
-                              {spotlightSrsEntry
-                                ? ` · ${
-                                    spotlightSrsEntry.isDue
-                                      ? `Cần ôn (${spotlightSrsEntry.recallPercent}%)`
-                                      : `Nhớ ${spotlightSrsEntry.recallPercent}%`
-                                  }`
-                                : ''}
-                            </span>
-                            <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F2744] leading-tight break-words">
-                              {prioritizedSpotlightWord.en}
-                            </p>
-                            {prioritizedSpotlightWord.ipa && (
-                              <p className="text-xs font-mono text-[#64748B]">{prioritizedSpotlightWord.ipa}</p>
-                            )}
-                            <p className="text-[11px] font-bold text-[#0284C7] pt-1">
-                              Chạm thẻ để xem nghĩa tiếng Việt →
-                            </p>
-                          </div>
-                          <img
-                            src={prioritizedSpotlightWord.image || vocabExplorerImg}
-                            alt={prioritizedSpotlightWord.en}
-                            className="w-24 h-24 rounded-2xl object-cover border-2 border-[#FEF3C7] shrink-0 shadow-xs"
-                          />
-                        </div>
-
-                        {/* Back Face */}
-                        <div className="atelier-flip-face atelier-flip-back absolute inset-0 rounded-2xl bg-gradient-to-br from-[#EFF6FF] to-[#E0F2FE] border-2 border-[#7DD3FC] p-4 flex flex-col justify-between shadow-xs">
-                          <div className="space-y-1">
-                            <p className="text-[11px] font-extrabold text-[#0369A1]">
-                              Nghĩa tiếng Việt
-                            </p>
-                            <p className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2744]">
-                              {prioritizedSpotlightWord.vi}
-                            </p>
-                            {prioritizedSpotlightWord.example && (
-                              <p className="text-xs text-[#334155] italic line-clamp-2 pt-1">
-                                "{prioritizedSpotlightWord.example}"
-                              </p>
-                            )}
-                          </div>
-                          <p className="text-[11px] font-bold text-[#0369A1]">
-                            Chạm lại để xem mặt trước ↺
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {prioritizedSpotlightWord && (
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => speakEnglish(prioritizedSpotlightWord.en)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
-                      >
-                        <Volume2 className="w-4 h-4" />
-                        <span>Nghe phát âm</span>
-                      </button>
-                      {continueDeck && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenDeck(continueDeck, 'typing')}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#0F2744] bg-white border border-[#CBD5E1] hover:border-[#0EA5E9] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap"
-                        >
-                          <Keyboard className="w-3.5 h-3.5" />
-                          <span>Luyện gõ từ ngay</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Right: Top 3 Featured Vocabulary Decks + Live Mastery Summary */}
-                <div className="lg:col-span-7 bg-gradient-to-br from-[#FFFFFF] via-[#F8FBFF] to-[#ECFDF5]/45 border-2 border-[#BFDBFE] rounded-3xl p-5 flex flex-col justify-between gap-4 shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <h2 className="font-display text-base sm:text-lg font-extrabold text-[#0F2744]">
-                        {activeClassInfo ? `Bộ từ lớp ${activeClassInfo.name}` : 'Bộ từ luyện tập nổi bật'}
-                      </h2>
-                      <p className="text-xs font-semibold text-[#475569] tabular-nums">
-                        Đã thuộc {stats.totalMastered}/{stats.totalWords} từ · {grammarDoneCount}/
-                        {availableGrammarTopics.length} chủ điểm ngữ pháp
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => switchTab('games')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap"
-                    >
-                      <Gamepad2 className="w-3.5 h-3.5" />
-                      <span>Vào khu trò chơi</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    {[
-                      continueDeck,
-                      ...scopedDecks.filter((d) => d.id !== continueDeck?.id),
-                    ]
-                      .filter((d): d is VocabDeck => Boolean(d))
-                      .slice(0, 3)
-                      .map((deck, idx) => {
-                        const masteredCount = deck.items.filter((it) => masteryMap[it.id]).length;
-                        const pct =
-                          deck.items.length > 0
-                            ? Math.round((masteredCount / deck.items.length) * 100)
-                            : 0;
-                        const thumbArt =
-                          idx === 0
-                            ? worksheetQuestArt
-                            : idx === 1
-                            ? gameTreasureArt
-                            : lessonStorybookCover;
-                        const cardPalette =
-                          idx === 0
-                            ? 'from-[#EFF6FF] to-white border-[#93C5FD]'
-                            : idx === 1
-                            ? 'from-[#FFFBEB] to-white border-[#FCD34D]'
-                            : 'from-[#ECFDF5] to-white border-[#6EE7B7]';
-
-                        return (
-                          <article
-                            key={deck.id}
-                            className={`group rounded-2xl border-2 bg-gradient-to-b ${cardPalette} p-3.5 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-xs`}
-                          >
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between gap-2">
-                                <img
-                                  src={thumbArt}
-                                  alt=""
-                                  aria-hidden="true"
-                                  className="w-12 h-10 rounded-lg object-cover border border-white shadow-2xs transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-2"
-                                />
-                                <span className="text-xs font-extrabold text-[#0369A1] bg-white/90 border border-[#BAE6FD] px-2 py-0.5 rounded-lg tabular-nums">
-                                  {pct}%
-                                </span>
-                              </div>
-                              <div>
-                                <h3 className="font-display text-sm font-extrabold text-[#0F2744] line-clamp-1">
-                                  {deck.title}
-                                </h3>
-                                <p className="text-[11px] font-semibold text-[#64748B] tabular-nums">
-                                  {masteredCount}/{deck.items.length} từ đã thuộc
-                                </p>
-                              </div>
-                              <div className="h-2 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
-                                <div
-                                  className="h-full rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#10B981] transition-all duration-300"
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => onOpenDeck(deck, 'typing')}
-                                className="flex-1 px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl transition-all whitespace-nowrap"
-                              >
-                                Học ngay
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onOpenDeck(deck, 'game')}
-                                className="px-2.5 py-1.5 text-xs font-bold text-[#B45309] bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#FCD34D] rounded-xl transition-colors whitespace-nowrap"
-                              >
-                                Game
-                              </button>
-                            </div>
-                          </article>
-                        );
-                      })}
-                  </div>
-                </div>
-              </section>
-            )}
           </div>
+        )}
+
+        {/* TAB 1: THẾ GIỚI 3D & TRỢ LÝ BUBO (FULL-VIEWPORT SPATIAL SANCTUARY) */}
+        {activeTab === 'pet' && (
+          <CompanionHabitatSection
+            uid={user?.uid}
+            companion={companion}
+            briefing={briefing}
+            ringStats={ringStats}
+            guidance={guidance}
+            activeClassName={activeClassInfo?.name}
+            authLoading={authLoading}
+            vocabPool={spotlightPool}
+            role={role}
+            syncing={syncing}
+            onUpdateCompanionProfile={onUpdateCompanionProfile}
+            onAwardChallengeXp={onAwardChallengeXp}
+            onPrimaryGuidanceAction={handlePrimaryGuidanceAction}
+            onSwitchTab={switchTab}
+            onOpenAdmin={onOpenAdmin}
+          />
         )}
 
         {/* TAB 2: LỘ TRÌNH LỚP HỌC */}
         {activeTab === 'classroom' && (
           <section id="my-classroom" className="space-y-5 atelier-card-enter">
+            {/* Slim Cohesive Bubo Assistant Strip */}
+            <div className="bg-white/95 border border-[#BAE6FD] rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles className="w-4 h-4 text-[#0284C7] shrink-0" />
+                <p className="text-xs font-bold text-[#0F2744] truncate">
+                  {companion.companionName} gợi ý: <span className="text-[#0369A1]">{guidance.headline}</span>
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openAssistantPanel('chat', `Hướng dẫn mình học phần ${activeClassInfo?.name || 'lớp học'} nhé!`)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Hỏi {companion.companionName}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchTab('pet')}
+                  className="px-2.5 py-1 text-xs font-bold text-[#0369A1] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded-xl"
+                >
+                  Về thế giới 3D
+                </button>
+              </div>
+            </div>
+
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <h2 className="font-display text-2xl font-extrabold text-[#0F2744]">
                 {role === 'teacher' ? 'Lớp học đang dạy' : 'Lớp học của em'}
@@ -1497,6 +1213,33 @@ export function HomePage({
         {/* TAB 3: PHÒNG NGỮ PHÁP */}
         {activeTab === 'grammar' && (
           <section id="grammar-lab" className="space-y-5 atelier-card-enter">
+            {/* Slim Cohesive Bubo Assistant Strip */}
+            <div className="bg-white/95 border border-[#A7F3D0] rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles className="w-4 h-4 text-[#059669] shrink-0" />
+                <p className="text-xs font-bold text-[#0F2744] truncate">
+                  {companion.companionName}: Cần giải thích mẹo ngữ pháp Flyers nào, hỏi mình ngay nhé!
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openAssistantPanel('chat', 'Giải thích giúp mình một chủ điểm ngữ pháp Flyers nhé!')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-white bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-105 rounded-xl"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Hỏi {companion.companionName}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchTab('pet')}
+                  className="px-2.5 py-1 text-xs font-bold text-[#065F46] bg-[#ECFDF5] hover:bg-[#D1FAE5] border border-[#A7F3D0] rounded-xl"
+                >
+                  Về thế giới 3D
+                </button>
+              </div>
+            </div>
+
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-2xl font-extrabold text-[#0F2744]">
@@ -1598,6 +1341,140 @@ export function HomePage({
         {/* TAB 4: TRÒ CHƠI & BỘ TỪ VỰNG */}
         {activeTab === 'games' && (
           <div className="space-y-8 atelier-card-enter">
+            {/* Slim Cohesive Bubo Assistant Strip */}
+            <div className="bg-white/95 border border-[#FDE68A] rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles className="w-4 h-4 text-[#D97706] shrink-0" />
+                <p className="text-xs font-bold text-[#0F2744] truncate">
+                  Chơi Mini Game hoặc đố từ cùng {companion.companionName} để kiếm Bánh sao &amp; XP nhé!
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openAssistantPanel('play')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-white bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:brightness-105 rounded-xl"
+                >
+                  <Gamepad2 className="w-3.5 h-3.5" />
+                  <span>Đố từ {companion.companionName}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchTab('pet')}
+                  className="px-2.5 py-1 text-xs font-bold text-[#92400E] bg-[#FFFBEB] hover:bg-[#FEF3C7] border border-[#FDE68A] rounded-xl"
+                >
+                  Về thế giới 3D
+                </button>
+              </div>
+            </div>
+
+            {/* Top 3 Featured Class Vocabulary Decks + Live Mastery Summary */}
+            {scopedDecks.length > 0 && (
+              <section
+                aria-label="Bộ từ lớp nổi bật"
+                className="bg-gradient-to-br from-[#FFFFFF] via-[#F8FBFF] to-[#ECFDF5]/45 border-2 border-[#BFDBFE] rounded-3xl p-5 flex flex-col justify-between gap-4 shadow-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="font-display text-base sm:text-lg font-extrabold text-[#0F2744]">
+                      {activeClassInfo ? `Bộ từ lớp ${activeClassInfo.name}` : 'Bộ từ luyện tập nổi bật'}
+                    </h2>
+                    <p className="text-xs font-semibold text-[#475569] tabular-nums">
+                      Đã thuộc {stats.totalMastered}/{stats.totalWords} từ · {grammarDoneCount}/
+                      {availableGrammarTopics.length} chủ điểm ngữ pháp
+                    </p>
+                  </div>
+                  <a
+                    href="#deck-library"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors whitespace-nowrap"
+                  >
+                    <span>Xem tất cả bộ từ</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {[
+                    continueDeck,
+                    ...scopedDecks.filter((d) => d.id !== continueDeck?.id),
+                  ]
+                    .filter((d): d is VocabDeck => Boolean(d))
+                    .slice(0, 3)
+                    .map((deck, idx) => {
+                      const masteredCount = deck.items.filter((it) => masteryMap[it.id]).length;
+                      const pct =
+                        deck.items.length > 0
+                          ? Math.round((masteredCount / deck.items.length) * 100)
+                          : 0;
+                      const thumbArt =
+                        idx === 0
+                          ? worksheetQuestArt
+                          : idx === 1
+                          ? gameTreasureArt
+                          : lessonStorybookCover;
+                      const cardPalette =
+                        idx === 0
+                          ? 'from-[#EFF6FF] to-white border-[#93C5FD]'
+                          : idx === 1
+                          ? 'from-[#FFFBEB] to-white border-[#FCD34D]'
+                          : 'from-[#ECFDF5] to-white border-[#6EE7B7]';
+
+                      return (
+                        <article
+                          key={deck.id}
+                          className={`group rounded-2xl border-2 bg-gradient-to-b ${cardPalette} p-3.5 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-xs`}
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <img
+                                src={thumbArt}
+                                alt=""
+                                aria-hidden="true"
+                                className="w-12 h-10 rounded-lg object-cover border border-white shadow-2xs transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-2"
+                              />
+                              <span className="text-xs font-extrabold text-[#0369A1] bg-white/90 border border-[#BAE6FD] px-2 py-0.5 rounded-lg tabular-nums">
+                                {pct}%
+                              </span>
+                            </div>
+                            <div>
+                              <h3 className="font-display text-sm font-extrabold text-[#0F2744] line-clamp-1">
+                                {deck.title}
+                              </h3>
+                              <p className="text-[11px] font-semibold text-[#64748B] tabular-nums">
+                                {masteredCount}/{deck.items.length} từ đã thuộc
+                              </p>
+                            </div>
+                            <div className="h-2 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#10B981] transition-all duration-300"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onOpenDeck(deck, 'typing')}
+                              className="flex-1 px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl transition-all whitespace-nowrap"
+                            >
+                              Học ngay
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onOpenDeck(deck, 'game')}
+                              className="px-2.5 py-1.5 text-xs font-bold text-[#B45309] bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#FCD34D] rounded-xl transition-colors whitespace-nowrap"
+                            >
+                              Game
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                </div>
+              </section>
+            )}
+
             {quickDeck && (() => {
               const quickDeckMastered = quickDeck.items.filter(
                 (item) => masteryMap[item.id]
@@ -1607,107 +1484,130 @@ export function HomePage({
                   aria-label="Chơi nhanh với từ vựng"
                   className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
                 >
-                  {spotlightWord && (
-                    <div className="lg:col-span-5 bg-gradient-to-br from-[#FFFFFF] via-[#FFFBF2] to-[#FEF3C7]/40 border-2 border-[#FDE68A] rounded-3xl p-5 flex flex-col justify-between gap-3.5 shadow-sm">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-xs font-extrabold text-[#D97706] tabular-nums">
-                          Thẻ nhanh · {(spotlightIndex % gamesSpotlightPool.length) + 1}/
-                          {gamesSpotlightPool.length}
-                        </span>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => speakEnglish(spotlightWord.en)}
-                            aria-label={`Nghe phát âm ${spotlightWord.en}`}
-                            className="p-2 text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#7DD3FC] rounded-xl transition-colors"
-                          >
-                            <Volume2 className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleNextSpotlight}
-                            aria-label="Đổi từ khác"
-                            className="group inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#334155] bg-white border border-[#DCE7F5] hover:border-[#7DD3FC] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap"
-                          >
-                            <Shuffle className="w-3.5 h-3.5 transition-transform duration-300 group-hover:rotate-180" />
-                            <span>Đổi từ</span>
-                          </button>
+                  {prioritizedSpotlightWord && (
+                    <div className="lg:col-span-5 bg-gradient-to-br from-[#FFFFFF] via-[#FFFBF2] to-[#FEF3C7]/45 border-2 border-[#FDE68A] rounded-3xl p-5 flex flex-col justify-between gap-3.5 shadow-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#F59E0B] to-[#EA580C] text-white flex items-center justify-center shrink-0">
+                            <RotateCw className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <h2 className="font-display text-base font-extrabold text-[#0F2744] truncate">
+                              Thẻ từ vựng mỗi ngày
+                            </h2>
+                            <p className="text-[11px] font-semibold text-[#B45309] truncate tabular-nums">
+                              {(spotlightIndex % Math.max(1, prioritizedSpotlightPool.length)) + 1}/
+                              {prioritizedSpotlightPool.length} · Chạm thẻ để lật xem nghĩa
+                            </p>
+                          </div>
                         </div>
+                        <button
+                          type="button"
+                          onClick={handleNextSpotlight}
+                          className="group inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#92400E] bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#FCD34D] rounded-xl transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Shuffle className="w-3.5 h-3.5 transition-transform duration-300 group-hover:rotate-180" />
+                          <span>Đổi từ</span>
+                        </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={handleFlipSpotlight}
-                        aria-pressed={spotlightFlipped}
-                        className="atelier-flip-scene w-full flex-1 flex text-left focus-visible:outline-none rounded-2xl"
-                      >
+                      <div className="atelier-flip-scene flex-1 flex">
                         <div
-                          className={`atelier-flip-card grid w-full min-h-[158px] ${
+                          role="button"
+                          tabIndex={0}
+                          onClick={handleFlipSpotlight}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleFlipSpotlight();
+                            }
+                          }}
+                          aria-label={`Lật thẻ từ ${prioritizedSpotlightWord.en}`}
+                          className={`atelier-flip-card grid w-full min-h-[164px] cursor-pointer ${
                             spotlightFlipped ? 'is-flipped' : ''
                           }`}
                         >
-                          <div className="atelier-flip-face col-start-1 row-start-1 rounded-2xl p-4 bg-[#FFFDF7] border border-[#FDE68A]/80 hover:bg-[#FFFBEB] transition-colors flex flex-col justify-between min-h-[158px]">
-                            <div className="flex items-start gap-3.5">
-                              {spotlightWord.image && (
-                                <img
-                                  src={spotlightWord.image}
-                                  alt={spotlightWord.en}
-                                  referrerPolicy="no-referrer"
-                                  className="w-16 h-16 rounded-xl object-cover border border-[#DCE7F5] bg-white shrink-0"
-                                />
-                              )}
-
-                              <div className="min-w-0 flex-1 space-y-1">
-                                <p className="font-display text-2xl font-extrabold text-[#0F2744] tracking-tight break-words">
-                                  {spotlightWord.en}
+                          {/* Front Face */}
+                          <div className="atelier-flip-face col-start-1 row-start-1 rounded-2xl bg-white border-2 border-[#FDE68A] p-4 flex items-center justify-between gap-4 shadow-xs min-h-[164px]">
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <span className="inline-block text-[11px] font-bold text-[#B45309] tabular-nums">
+                                {prioritizedSpotlightWord.pos || 'Từ vựng lớp học'}
+                                {spotlightSrsEntry
+                                  ? ` · ${
+                                      spotlightSrsEntry.isDue
+                                        ? `Cần ôn (${spotlightSrsEntry.recallPercent}%)`
+                                        : `Nhớ ${spotlightSrsEntry.recallPercent}%`
+                                    }`
+                                  : ''}
+                              </span>
+                              <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F2744] leading-tight break-words">
+                                {prioritizedSpotlightWord.en}
+                              </p>
+                              {prioritizedSpotlightWord.ipa && (
+                                <p className="text-xs font-mono text-[#64748B]">
+                                  {prioritizedSpotlightWord.ipa}
                                 </p>
-                                {(spotlightWord.pos || spotlightWord.ipa) && (
-                                  <p className="text-xs text-[#64748B] font-mono">
-                                    {spotlightWord.pos ? `(${spotlightWord.pos}) ` : ''}
-                                    {spotlightWord.ipa || ''}
-                                  </p>
-                                )}
-                                {spotlightWord.example && (
-                                  <p className="text-xs text-[#5A6577] line-clamp-2 pt-0.5 leading-relaxed">
-                                    {spotlightWord.example}
-                                  </p>
-                                )}
-                              </div>
+                              )}
+                              <p className="text-[11px] font-bold text-[#0284C7] pt-1">
+                                Chạm thẻ để xem nghĩa tiếng Việt →
+                              </p>
                             </div>
-
-                            <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-[#0284C7]">
-                              <RotateCw className="w-3.5 h-3.5" />
-                              <span>Chạm xem nghĩa tiếng Việt</span>
-                            </p>
+                            <img
+                              src={prioritizedSpotlightWord.image || vocabExplorerImg}
+                              alt={prioritizedSpotlightWord.en}
+                              referrerPolicy="no-referrer"
+                              className="w-24 h-24 rounded-2xl object-cover border-2 border-[#FEF3C7] shrink-0 shadow-xs"
+                            />
                           </div>
 
-                          <div className="atelier-flip-face atelier-flip-back col-start-1 row-start-1 rounded-2xl p-4 bg-[#EFF6FF] border border-[#BFDBFE] flex flex-col justify-between min-h-[158px]">
-                            <div className="min-w-0 space-y-1.5">
-                              <p className="text-[11px] font-bold text-[#0284C7]">
-                                {spotlightWord.en}
+                          {/* Back Face */}
+                          <div className="atelier-flip-face atelier-flip-back col-start-1 row-start-1 rounded-2xl bg-gradient-to-br from-[#EFF6FF] to-[#E0F2FE] border-2 border-[#7DD3FC] p-4 flex flex-col justify-between shadow-xs min-h-[164px]">
+                            <div className="space-y-1">
+                              <p className="text-[11px] font-extrabold text-[#0369A1]">
+                                Nghĩa tiếng Việt
                               </p>
-                              <p className="font-display text-xl font-extrabold text-[#0369A1] break-words">
-                                {spotlightWord.vi}
+                              <p className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2744]">
+                                {prioritizedSpotlightWord.vi}
                               </p>
-                              {spotlightWord.exampleVi && (
-                                <p className="text-xs text-[#334155] line-clamp-2 leading-relaxed">
-                                  {spotlightWord.exampleVi}
+                              {prioritizedSpotlightWord.example && (
+                                <p className="text-xs text-[#334155] italic line-clamp-2 pt-1">
+                                  "{prioritizedSpotlightWord.example}"
                                 </p>
                               )}
                             </div>
-                            <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-[#0284C7]">
-                              <RotateCw className="w-3.5 h-3.5" />
-                              <span>Chạm để lật lại</span>
+                            <p className="text-[11px] font-bold text-[#0369A1]">
+                              Chạm lại để xem mặt trước ↺
                             </p>
                           </div>
                         </div>
-                      </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => speakEnglish(prioritizedSpotlightWord.en)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
+                        >
+                          <Volume2 className="w-4 h-4" />
+                          <span>Nghe phát âm</span>
+                        </button>
+                        {continueDeck && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenDeck(continueDeck, 'typing')}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#0F2744] bg-white border border-[#CBD5E1] hover:border-[#0EA5E9] hover:text-[#0369A1] rounded-xl transition-colors whitespace-nowrap"
+                          >
+                            <Keyboard className="w-3.5 h-3.5" />
+                            <span>Luyện gõ từ ngay</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
 
                   <div
                     className={`${
-                      spotlightWord ? 'lg:col-span-7' : 'lg:col-span-12'
+                      prioritizedSpotlightWord ? 'lg:col-span-7' : 'lg:col-span-12'
                     } bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl p-5 flex flex-col justify-between gap-4 shadow-sm`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2056,20 +1956,22 @@ export function HomePage({
         )}
       </main>
 
-      <footer className="border-t border-[#DCE7F5] bg-white/90">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5A6577]">
-          <span>Luyện từ vựng Cambridge A2 Flyers · Prepare 3</span>
-          {(!user || role === 'teacher') && (
-            <button
-              type="button"
-              onClick={onOpenAdmin}
-              className="text-[#5A6577] hover:text-[#0369A1] transition-colors font-bold"
-            >
-              {role === 'teacher' ? 'Giao bài & Quản trị lớp học' : 'Góc Cô giáo (Quản trị)'}
-            </button>
-          )}
-        </div>
-      </footer>
+      {!isPetSpatialMode && (
+        <footer className="border-t border-[#DCE7F5] bg-white/90">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5A6577]">
+            <span>Luyện từ vựng Cambridge A2 Flyers · Prepare 3</span>
+            {(!user || role === 'teacher') && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="text-[#5A6577] hover:text-[#0369A1] transition-colors font-bold"
+              >
+                {role === 'teacher' ? 'Giao bài & Quản trị lớp học' : 'Góc Cô giáo (Quản trị)'}
+              </button>
+            )}
+          </div>
+        </footer>
+      )}
     </div>
   );
 }

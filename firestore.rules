@@ -137,6 +137,22 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidCompanionMemory(data, userId) {
+      return data.keys().hasAll(['userId', 'nickname', 'preferences', 'chatTurns', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'nickname', 'preferences', 'chatTurns', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.nickname is string && data.nickname.size() <= 40
+        && data.preferences is list && data.preferences.size() <= 5
+        && (data.preferences.size() == 0 || (data.preferences[0] is string && data.preferences[0].size() <= 80))
+        && data.chatTurns is int && data.chatTurns >= 0 && data.chatTurns <= 100000
+        && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0 && data.clientUpdatedAt <= 9999999999999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidTeacherMember(data, teacherUid) {
       return data.keys().hasAll(['uid', 'displayName', 'addedBy', 'createdAt'])
         && data.keys().hasOnly(['uid', 'displayName', 'addedBy', 'createdAt'])
@@ -472,41 +488,58 @@ service cloud.firestore {
       }
 
       match /companion/{docId} {
-        allow get: if isValidId(userId) && isValidId(docId) && docId == 'state' && isOwner(userId);
+        allow get: if isValidId(userId) && isValidId(docId) && (docId == 'state' || docId == 'memory') && isOwner(userId);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
         allow create: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(docId)
-          && docId == 'state'
           && isOwner(userId)
-          && isValidCompanionState(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && exists(/databases/$(database)/documents/users/$(userId));
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && (
+            (docId == 'state' && isValidCompanionState(incoming(), userId))
+            || (docId == 'memory' && isValidCompanionMemory(incoming(), userId))
+          );
         allow update: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(docId)
-          && docId == 'state'
           && isOwner(userId)
-          && isValidCompanionState(incoming(), userId)
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && exists(/databases/$(database)/documents/users/$(userId))
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'companionType',
-            'companionName',
-            'xp',
-            'streak',
-            'bestStreak',
-            'shields',
-            'lastActiveDate',
-            'readLessonIds',
-            'rewardedTaskIds',
-            'dailyTasksDone',
-            'updatedAt'
-          ]);
-        allow delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+          && (
+            (
+              docId == 'state'
+              && isValidCompanionState(incoming(), userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'companionType',
+                'companionName',
+                'xp',
+                'streak',
+                'bestStreak',
+                'shields',
+                'lastActiveDate',
+                'readLessonIds',
+                'rewardedTaskIds',
+                'dailyTasksDone',
+                'updatedAt'
+              ])
+            )
+            || (
+              docId == 'memory'
+              && isValidCompanionMemory(incoming(), userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'nickname',
+                'preferences',
+                'chatTurns',
+                'clientUpdatedAt',
+                'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(docId) && (docId == 'state' || docId == 'memory') && isOwner(userId);
       }
     }
 

@@ -256,6 +256,57 @@
         "updatedAt"
       ]
     },
+    "CompanionMemory": {
+      "title": "CompanionMemory",
+      "description": "Student-editable virtual companion memory (preferred nickname, learning preferences, and remembered turn count).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Student nickname preferred by Bubo.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "preferences": {
+          "type": "array",
+          "description": "Short learning preference notes remembered by Bubo (max 5 items, <= 80 chars each)."
+        },
+        "chatTurns": {
+          "type": "integer",
+          "description": "Remembered chat turn count."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client millisecond timestamp for local/cloud merge ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when companion memory was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when companion memory was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "nickname",
+        "preferences",
+        "chatTurns",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "TeacherMember": {
       "title": "TeacherMember",
       "description": "Trusted teacher role grant record managed by existing teachers.",
@@ -1266,7 +1317,11 @@
     },
     "/users/{userId}/companion/{docId}": {
       "schema": { "$ref": "#/entities/CompanionState" },
-      "description": "Virtual companion mascot, XP, daily streak, shields, and lesson completion state."
+      "description": "Virtual companion mascot state (state) and companion memory (memory) owned by the signed-in user."
+    },
+    "/users/{userId}/companion/memory": {
+      "schema": { "$ref": "#/entities/CompanionMemory" },
+      "description": "Student-editable Bubo memory (nickname, up to 5 preferences, and chatTurns)."
     },
     "/teachers/{teacherUid}": {
       "schema": { "$ref": "#/entities/TeacherMember" },

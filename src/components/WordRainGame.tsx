@@ -9,13 +9,19 @@ import {
   RotateCcw,
   ShieldAlert,
   Snowflake,
+  Sparkles,
   Trophy,
   Volume2,
   VolumeX,
   XCircle,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { emitLiveActivityEvent } from '../utils/petBridge';
+import { recordVocabSignal } from '../utils/companion';
+import {
+  ASSISTANT_COACH_COMMAND_EVENT,
+  AssistantCoachCommandDetail,
+  emitLiveActivityEvent,
+} from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
 import {
   playBossHitPlayerFx,
@@ -24,8 +30,10 @@ import {
   playMissLetterFx,
   playVictoryFx,
 } from '../utils/soundFx';
+import { pickSrsPrioritizedPool, recordSrsReview } from '../utils/vocabSrs';
 
 interface WordRainGameProps {
+  uid?: string;
   items: VocabItem[];
   deckTitle: string;
 }
@@ -110,7 +118,7 @@ function buildWave(pool: VocabItem[], target: VocabItem): RainWave {
   return { target, capsules: rawCapsules };
 }
 
-export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
+export function WordRainGame({ uid, items, deckTitle }: WordRainGameProps) {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [speedMode, setSpeedMode] = useState<RainSpeed>('normal');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
@@ -125,6 +133,7 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
   const [streak, setStreak] = useState<number>(0);
   const [maxStreak, setMaxStreak] = useState<number>(0);
   const [freezeCharges, setFreezeCharges] = useState<number>(2);
+  const [buboFreezeLeft, setBuboFreezeLeft] = useState<number>(1);
   const [isFrozen, setIsFrozen] = useState<boolean>(false);
 
   const [crackedIds, setCrackedIds] = useState<string[]>([]);
@@ -140,6 +149,10 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
   const transitionTimerRef = useRef<number | null>(null);
   const soundEnabledRef = useRef<boolean>(soundEnabled);
   soundEnabledRef.current = soundEnabled;
+  const heartsRef = useRef<number>(hearts);
+  heartsRef.current = hearts;
+  const scoreRef = useRef<number>(score);
+  scoreRef.current = score;
 
   const uniquePool = useMemo(() => {
     const seenEn = new Set<string>();
@@ -256,10 +269,10 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
   const startGame = (chosenSpeed: RainSpeed = speedMode) => {
     stopLoops();
     const cfg = SPEED_CONFIG[chosenSpeed];
-    const shuffled = shuffleList(uniquePool);
+    const prioritized = pickSrsPrioritizedPool(uid, uniquePool, cfg.totalWaves);
     const chosen: VocabItem[] = [];
     for (let i = 0; i < cfg.totalWaves; i += 1) {
-      chosen.push(shuffled[i % shuffled.length]);
+      chosen.push(prioritized[i % prioritized.length]);
     }
 
     setSpeedMode(chosenSpeed);
@@ -269,6 +282,7 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
     setStreak(0);
     setMaxStreak(0);
     setFreezeCharges(2);
+    setBuboFreezeLeft(1);
     setMissedItems([]);
     setGameState('PLAYING');
     setupWave(chosen, 0);
@@ -284,6 +298,9 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
       score: 0,
       combo: 0,
       progressLabel: `Đợt 1/${chosen.length} · ${MAX_HEARTS} tim`,
+      assistKind: 'freeze',
+      assistLabel: 'Bubo đóng băng 4s',
+      assistReady: true,
       message: first
         ? `Phòng thủ bắt đầu! Chặn ngay từ "${first.vi}" đang rơi xuống kìa!`
         : 'Phòng thủ căn cứ bắt đầu nào!',
@@ -337,7 +354,9 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
         if (nextProgress >= 100) {
           setWaveFailed(true);
           setStreak(0);
-          const nextHearts = Math.max(0, hearts - 1);
+          recordVocabSignal(uid, currentWave.target, false, 'choice');
+          recordSrsReview(uid, currentWave.target, 1);
+          const nextHearts = Math.max(0, heartsRef.current - 1);
           setHearts(nextHearts);
           setMissedItems((prev) =>
             prev.some((m) => m.id === currentWave.target.id)
@@ -359,7 +378,7 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
               vi: currentWave.target.vi,
               example: currentWave.target.example,
             },
-            score,
+            score: scoreRef.current,
             combo: 0,
             progressLabel: `Chạm lá chắn · Còn ${nextHearts} tim`,
             moodDelta: -5,
@@ -392,9 +411,9 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
     waveFailed,
     speedMode,
     waveIndex,
-    hearts,
     waveList,
     advanceAfterWave,
+    uid,
   ]);
 
   const handleSelectCapsule = (capsule: RainCapsule) => {
@@ -405,6 +424,9 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
       const nextStreak = streak + 1;
       const heightBonus = Math.max(10, Math.round((100 - fallProgressRef.current) * 1.1));
       const gained = 100 + (nextStreak - 1) * 20 + heightBonus;
+
+      recordVocabSignal(uid, currentWave.target, true, 'choice');
+      recordSrsReview(uid, currentWave.target, nextStreak >= 3 ? 5 : 4);
 
       const nextScore = score + gained;
       setCaughtId(capsule.id);
@@ -436,6 +458,9 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
         combo: nextStreak,
         progressLabel: `Đợt ${waveIndex + 1}/${waveList.length} · ${nextScore}đ`,
         moodDelta: nextStreak >= 4 ? 6 : 3,
+        assistKind: 'freeze',
+        assistLabel: 'Bubo đóng băng 4s',
+        assistReady: freezeCharges > 0 || buboFreezeLeft > 0,
         message:
           nextStreak >= 3
             ? `Bắn trúng "${currentWave.target.en}"! Chuỗi x${nextStreak} quá đỉnh!`
@@ -446,12 +471,14 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
         window.clearTimeout(transitionTimerRef.current);
       }
       transitionTimerRef.current = window.setTimeout(() => {
-        advanceAfterWave(hearts, waveIndex, waveList);
+        advanceAfterWave(heartsRef.current, waveIndex, waveList);
         transitionTimerRef.current = null;
       }, 420);
     } else {
       const nextCracked = [...crackedIds, capsule.id];
       const nextHearts = Math.max(0, hearts - 1);
+      recordVocabSignal(uid, currentWave.target, false, 'choice');
+      recordSrsReview(uid, currentWave.target, 1);
       setCrackedIds(nextCracked);
       setHearts(nextHearts);
       setStreak(0);
@@ -487,14 +514,23 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
     }
   };
 
-  const handleFreeze = () => {
-    if (gameState !== 'PLAYING' || freezeCharges <= 0 || isFrozen || caughtId !== null || waveFailed) {
+  const handleFreeze = (fromBubo = false) => {
+    const canUse = fromBubo ? buboFreezeLeft > 0 : freezeCharges > 0;
+    if (gameState !== 'PLAYING' || !canUse || isFrozen || caughtId !== null || waveFailed) {
       return;
     }
     frozenUntilRef.current = performance.now() + FREEZE_DURATION_MS;
     setIsFrozen(true);
-    setFreezeCharges((prev) => prev - 1);
-    setStatusBanner('Đã kích hoạt Đóng Băng 4 giây! Chọn đáp án chính xác nào.');
+    if (fromBubo) {
+      setBuboFreezeLeft((prev) => Math.max(0, prev - 1));
+    } else {
+      setFreezeCharges((prev) => prev - 1);
+    }
+    setStatusBanner(
+      fromBubo
+        ? 'Bubo đóng băng bầu trời 4 giây miễn phí! Chọn đáp án ngay!'
+        : 'Đã kích hoạt Đóng Băng 4 giây! Chọn đáp án chính xác nào.'
+    );
     if (soundEnabled) playFreezeFx();
     emitLiveActivityEvent({
       activityKind: 'rain',
@@ -513,9 +549,27 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
       score,
       combo: streak,
       progressLabel: `ĐÓNG BĂNG 4s · Đợt ${waveIndex + 1}/${waveList.length}`,
+      assistKind: 'freeze',
+      assistLabel: 'Bubo đóng băng 4s',
+      assistReady: (fromBubo ? 0 : buboFreezeLeft) > 0 || (fromBubo ? freezeCharges : freezeCharges - 1) > 0,
       message: 'Đóng băng mưa từ 4 giây! Chớp cơ hội chọn từ đúng ngay nào!',
     });
   };
+
+  useEffect(() => {
+    const onCoachCmd = (ev: Event) => {
+      const detail = (ev as CustomEvent<AssistantCoachCommandDetail>).detail;
+      if (!detail || gameState !== 'PLAYING') return;
+      if (detail.command === 'powerup' || detail.command === 'hint') {
+        if (buboFreezeLeft > 0) handleFreeze(true);
+        else handleFreeze(false);
+      } else if (detail.command === 'speak-slow' && currentWave) {
+        speakEnglish(currentWave.target.en, 0.7);
+      }
+    };
+    window.addEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+    return () => window.removeEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+  });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -746,11 +800,22 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
           <button
             type="button"
             disabled={freezeCharges <= 0 || isFrozen || gameState === 'PAUSED'}
-            onClick={handleFreeze}
+            onClick={() => handleFreeze(false)}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/40 hover:bg-sky-500/30 disabled:opacity-40 text-sky-200 font-bold transition-colors"
           >
             <Snowflake className="w-3.5 h-3.5" />
             Đóng băng ({freezeCharges})
+          </button>
+
+          <button
+            type="button"
+            disabled={buboFreezeLeft <= 0 || isFrozen || gameState === 'PAUSED'}
+            onClick={() => handleFreeze(true)}
+            title="Bubo đóng băng miễn phí 4 giây"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-extrabold transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Bubo băng ({buboFreezeLeft})
           </button>
 
           <button

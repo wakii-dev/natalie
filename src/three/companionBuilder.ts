@@ -76,14 +76,87 @@ function createContactShadowTexture(): THREE.CanvasTexture {
       size / 2,
       size / 2 - 4
     );
-    grad.addColorStop(0, 'rgba(24, 41, 69, 0.36)');
-    grad.addColorStop(0.55, 'rgba(24, 41, 69, 0.14)');
+    grad.addColorStop(0, 'rgba(24, 41, 69, 0.34)');
+    grad.addColorStop(0.55, 'rgba(24, 41, 69, 0.13)');
     grad.addColorStop(1, 'rgba(24, 41, 69, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBodyPatternTexture(type: CompanionType, maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    if (type === 'owl') {
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, '#3D9BE9');
+      grad.addColorStop(1, '#2679C3');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 3;
+      for (let row = 0; row < 8; row += 1) {
+        const y = 18 + row * 32;
+        const off = row % 2 === 0 ? 0 : 18;
+        for (let col = -1; col < 8; col += 1) {
+          const x = col * 36 + off;
+          ctx.beginPath();
+          ctx.arc(x, y, 16, 0.18 * Math.PI, 0.82 * Math.PI);
+          ctx.stroke();
+        }
+      }
+    } else if (type === 'fox') {
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, '#FB923C');
+      grad.addColorStop(1, '#EA7615');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      ctx.strokeStyle = 'rgba(255, 245, 225, 0.24)';
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 90; i += 1) {
+        const x = (i * 47) % size;
+        const y = ((i * 73) % (size - 24)) + 12;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + (i % 2 === 0 ? 4 : -4), y + 14);
+        ctx.stroke();
+      }
+    } else {
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, '#34D399');
+      grad.addColorStop(1, '#189B6E');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      ctx.strokeStyle = 'rgba(209, 250, 229, 0.26)';
+      ctx.lineWidth = 2.5;
+      for (let row = 0; row < 8; row += 1) {
+        const y = row * 32;
+        const off = row % 2 === 0 ? 0 : 16;
+        for (let col = -1; col < 9; col += 1) {
+          const x = col * 32 + off;
+          ctx.beginPath();
+          ctx.moveTo(x, y + 4);
+          ctx.lineTo(x + 14, y + 18);
+          ctx.lineTo(x, y + 32);
+          ctx.lineTo(x - 14, y + 18);
+          ctx.closePath();
+          ctx.stroke();
+        }
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = Math.max(1, Math.min(8, maxAnisotropy));
   return tex;
 }
 
@@ -95,42 +168,42 @@ function createBellyTexture(type: CompanionType, maxAnisotropy: number): THREE.C
   const ctx = canvas.getContext('2d');
   if (ctx) {
     if (type === 'owl') {
-      ctx.fillStyle = '#FFFDF7';
+      ctx.fillStyle = '#FFFDF9';
       ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = '#CBD5E1';
+      ctx.strokeStyle = '#C7D6E6';
       ctx.lineWidth = 4;
       ctx.lineCap = 'round';
-      for (let row = 0; row < 5; row += 1) {
-        const y = 44 + row * 40;
-        const offsetX = row % 2 === 0 ? 0 : 28;
-        for (let col = 0; col < 5; col += 1) {
-          const x = 24 + col * 54 + offsetX;
+      for (let row = 0; row < 6; row += 1) {
+        const y = 34 + row * 36;
+        const offsetX = row % 2 === 0 ? 0 : 24;
+        for (let col = 0; col < 6; col += 1) {
+          const x = 18 + col * 48 + offsetX;
           ctx.beginPath();
-          ctx.arc(x, y, 16, 0.25 * Math.PI, 0.75 * Math.PI);
+          ctx.arc(x, y, 15, 0.22 * Math.PI, 0.78 * Math.PI);
           ctx.stroke();
         }
       }
     } else if (type === 'fox') {
       const grad = ctx.createLinearGradient(0, 0, 0, size);
-      grad.addColorStop(0, '#FFFDF9');
-      grad.addColorStop(1, '#F8EFE0');
+      grad.addColorStop(0, '#FFFFFF');
+      grad.addColorStop(1, '#FFF3DE');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, size, size);
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.12)';
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
       for (let i = 0; i < 6; i += 1) {
         ctx.beginPath();
-        ctx.arc(40 + i * 36, 210, 22, 0, Math.PI * 2);
+        ctx.arc(40 + i * 36, 208, 20, 0, Math.PI * 2);
         ctx.fill();
       }
     } else {
-      ctx.fillStyle = '#FEF5DF';
+      ctx.fillStyle = '#FEF8E6';
       ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = '#E6CFA3';
+      ctx.strokeStyle = '#E5CA94';
       ctx.lineWidth = 5;
-      for (let y = 32; y < size; y += 36) {
+      for (let y = 26; y < size; y += 30) {
         ctx.beginPath();
-        ctx.moveTo(28, y);
-        ctx.quadraticCurveTo(size / 2, y + 12, size - 28, y);
+        ctx.moveTo(24, y);
+        ctx.quadraticCurveTo(size / 2, y + 14, size - 24, y);
         ctx.stroke();
       }
     }
@@ -155,17 +228,35 @@ function createStarShape(outerR = 0.16, innerR = 0.072, points = 5): THREE.Shape
   return shape;
 }
 
-function createWingGeometry(): THREE.ExtrudeGeometry {
+function createFeatherBladeGeometry(width = 0.14, length = 0.36): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
-  shape.moveTo(0, 0.08);
-  shape.bezierCurveTo(-0.34, 0.18, -0.44, -0.18, -0.28, -0.52);
-  shape.bezierCurveTo(-0.14, -0.48, -0.04, -0.32, 0.02, -0.1);
+  shape.moveTo(0, 0);
+  shape.quadraticCurveTo(-width * 0.85, -length * 0.45, -width * 0.35, -length * 0.92);
+  shape.quadraticCurveTo(0, -length * 1.06, width * 0.35, -length * 0.92);
+  shape.quadraticCurveTo(width * 0.85, -length * 0.45, 0, 0);
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.07,
+    depth: 0.025,
     bevelEnabled: true,
-    bevelThickness: 0.03,
-    bevelSize: 0.025,
+    bevelThickness: 0.01,
+    bevelSize: 0.01,
+    bevelSegments: 2,
+  });
+  geo.center();
+  return geo;
+}
+
+function createWingGeometry(): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.09);
+  shape.bezierCurveTo(-0.36, 0.2, -0.48, -0.18, -0.3, -0.54);
+  shape.bezierCurveTo(-0.15, -0.5, -0.05, -0.34, 0.02, -0.1);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.065,
+    bevelEnabled: true,
+    bevelThickness: 0.028,
+    bevelSize: 0.024,
     bevelSegments: 3,
   });
   geo.center();
@@ -175,15 +266,15 @@ function createWingGeometry(): THREE.ExtrudeGeometry {
 function createDragonWingGeometry(): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
   shape.moveTo(0, 0.04);
-  shape.lineTo(-0.46, 0.36);
-  shape.quadraticCurveTo(-0.54, 0.05, -0.38, -0.2);
-  shape.quadraticCurveTo(-0.22, -0.1, -0.14, -0.28);
+  shape.lineTo(-0.5, 0.4);
+  shape.quadraticCurveTo(-0.58, 0.06, -0.41, -0.22);
+  shape.quadraticCurveTo(-0.24, -0.12, -0.15, -0.31);
   shape.lineTo(0.02, -0.12);
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.04,
+    depth: 0.036,
     bevelEnabled: true,
-    bevelThickness: 0.02,
+    bevelThickness: 0.018,
     bevelSize: 0.015,
     bevelSegments: 2,
   });
@@ -193,11 +284,11 @@ function createDragonWingGeometry(): THREE.ExtrudeGeometry {
 
 function createCapeGeometry(): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
-  shape.moveTo(-0.34, 0.42);
-  shape.lineTo(0.34, 0.42);
-  shape.quadraticCurveTo(0.48, -0.18, 0.42, -0.46);
-  shape.quadraticCurveTo(0, -0.36, -0.42, -0.46);
-  shape.quadraticCurveTo(-0.48, -0.18, -0.34, 0.42);
+  shape.moveTo(-0.36, 0.44);
+  shape.lineTo(0.36, 0.44);
+  shape.quadraticCurveTo(0.5, -0.18, 0.44, -0.48);
+  shape.quadraticCurveTo(0, -0.36, -0.44, -0.48);
+  shape.quadraticCurveTo(-0.5, -0.18, -0.36, 0.44);
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: 0.05,
@@ -210,21 +301,92 @@ function createCapeGeometry(): THREE.ExtrudeGeometry {
   return geo;
 }
 
+function createTalonFoot(
+  footMat: THREE.Material,
+  clawMat: THREE.Material,
+  toeRadius = 0.038,
+  toeLen = 0.1
+): THREE.Group {
+  const foot = new THREE.Group();
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(toeRadius * 1.45, 12, 10), footMat);
+  palm.scale.set(1.25, 0.72, 1.05);
+  palm.position.set(0, toeRadius * 0.7, 0);
+  palm.castShadow = true;
+  foot.add(palm);
+
+  const toeGeo = new THREE.CapsuleGeometry(toeRadius * 0.78, toeLen, 6, 10);
+  const clawGeo = new THREE.ConeGeometry(toeRadius * 0.42, 0.055, 8);
+  const angles = [-0.36, 0, 0.36];
+  for (const ang of angles) {
+    const toePivot = new THREE.Group();
+    toePivot.rotation.y = ang;
+    const toe = new THREE.Mesh(toeGeo, footMat);
+    toe.rotation.x = Math.PI / 2;
+    toe.position.set(0, toeRadius * 0.62, toeLen * 0.65);
+    toe.castShadow = true;
+    toePivot.add(toe);
+
+    const claw = new THREE.Mesh(clawGeo, clawMat);
+    claw.rotation.x = Math.PI * 0.56;
+    claw.position.set(0, toeRadius * 0.52, toeLen * 1.32);
+    toePivot.add(claw);
+
+    foot.add(toePivot);
+  }
+  return foot;
+}
+
+function createExplorerSatchel(
+  leatherMat: THREE.Material,
+  strapMat: THREE.Material,
+  brassMat: THREE.Material
+): THREE.Group {
+  const satchel = new THREE.Group();
+  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.1), leatherMat);
+  bag.castShadow = true;
+  satchel.add(bag);
+
+  const flap = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.08, 0.112), strapMat);
+  flap.position.set(0, 0.05, 0.005);
+  satchel.add(flap);
+
+  const clasp = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.02, 12), brassMat);
+  clasp.rotation.x = Math.PI / 2;
+  clasp.position.set(0, 0.015, 0.065);
+  satchel.add(clasp);
+
+  return satchel;
+}
+
 function createCrownGroup(goldMat: THREE.Material, gemMat: THREE.Material): THREE.Group {
   const crown = new THREE.Group();
-  const bandGeo = new THREE.CylinderGeometry(0.24, 0.21, 0.11, 24, 1, false);
-  const band = new THREE.Mesh(bandGeo, goldMat);
+  const band = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.245, 0.215, 0.11, 24, 1, false),
+    goldMat
+  );
   crown.add(band);
 
-  const spikeGeo = new THREE.ConeGeometry(0.065, 0.17, 12);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.022, 10, 28), goldMat);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = -0.05;
+  crown.add(rim);
+
+  const velvetDome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.2, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.72, metalness: 0.05 })
+  );
+  velvetDome.position.y = 0.01;
+  crown.add(velvetDome);
+
+  const spikeGeo = new THREE.ConeGeometry(0.062, 0.18, 12);
   for (let i = 0; i < 5; i += 1) {
     const angle = (i / 5) * Math.PI * 2;
     const spike = new THREE.Mesh(spikeGeo, goldMat);
-    spike.position.set(Math.cos(angle) * 0.19, 0.11, Math.sin(angle) * 0.19);
+    spike.position.set(Math.cos(angle) * 0.19, 0.115, Math.sin(angle) * 0.19);
     crown.add(spike);
 
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12), gemMat);
-    orb.position.set(Math.cos(angle) * 0.19, 0.2, Math.sin(angle) * 0.19);
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.036, 0), gemMat);
+    orb.position.set(Math.cos(angle) * 0.19, 0.215, Math.sin(angle) * 0.19);
     crown.add(orb);
   }
   return crown;
@@ -232,6 +394,7 @@ function createCrownGroup(goldMat: THREE.Material, gemMat: THREE.Material): THRE
 
 function createEyeAssembly(
   eyeWhiteMat: THREE.Material,
+  irisMat: THREE.Material,
   pupilMat: THREE.Material,
   glintMat: THREE.Material,
   lidMat: THREE.Material,
@@ -239,29 +402,34 @@ function createEyeAssembly(
 ): { group: THREE.Group; eyelid: THREE.Mesh } {
   const group = new THREE.Group();
 
-  const sclera = new THREE.Mesh(new THREE.SphereGeometry(radius, 20, 18), eyeWhiteMat);
+  const sclera = new THREE.Mesh(new THREE.SphereGeometry(radius, 22, 18), eyeWhiteMat);
   sclera.scale.set(1, 1.05, 0.72);
   group.add(sclera);
 
-  const pupil = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.62, 18, 16), pupilMat);
-  pupil.position.set(0, 0, radius * 0.45);
-  pupil.scale.set(1, 1.05, 0.7);
+  const iris = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.72, 18, 16), irisMat);
+  iris.position.set(0, 0, radius * 0.34);
+  iris.scale.set(1, 1.05, 0.68);
+  group.add(iris);
+
+  const pupil = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.5, 18, 16), pupilMat);
+  pupil.position.set(0, 0, radius * 0.53);
+  pupil.scale.set(1, 1.05, 0.65);
   group.add(pupil);
 
   const glintMain = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.22, 10, 10), glintMat);
-  glintMain.position.set(radius * 0.22, radius * 0.24, radius * 0.82);
+  glintMain.position.set(radius * 0.22, radius * 0.24, radius * 0.85);
   group.add(glintMain);
 
   const glintSub = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.1, 8, 8), glintMat);
-  glintSub.position.set(-radius * 0.16, -radius * 0.14, radius * 0.84);
+  glintSub.position.set(-radius * 0.17, -radius * 0.14, radius * 0.86);
   group.add(glintSub);
 
   const eyelid = new THREE.Mesh(
-    new THREE.SphereGeometry(radius * 1.07, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    new THREE.SphereGeometry(radius * 1.09, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
     lidMat
   );
   eyelid.position.set(0, radius * 0.08, 0.01);
-  eyelid.scale.set(1, 0.08, 0.78);
+  eyelid.scale.set(1, 0.08, 0.8);
   group.add(eyelid);
 
   return { group, eyelid };
@@ -291,7 +459,6 @@ function createSulkyCloudGroup(): THREE.Group {
     group.add(puff);
   }
 
-  // Cute comic grumpy "pop" mark beside the cloud
   const barGeo = new THREE.CapsuleGeometry(0.016, 0.085, 4, 8);
   const barA = new THREE.Mesh(barGeo, veinMat);
   barA.position.set(0.21, 0.05, 0.04);
@@ -327,20 +494,26 @@ export function buildCompanionCharacterRig(
   bodyGroup.add(leftLimbPivot);
   bodyGroup.add(rightLimbPivot);
 
-  // Materials calibrated with >=0.25 roughness contrast between matte plush & glossy accents
-  const bodyHex = type === 'owl' ? 0x2b84cc : type === 'fox' ? 0xe68a1e : 0x20a474;
-  const trimHex = type === 'owl' ? 0x175e99 : type === 'fox' ? 0xc26912 : 0x137a54;
-  const scarfHex = type === 'fox' ? 0x1769aa : 0xf59e0b;
+  const bodyPatternTex = createBodyPatternTexture(type, maxAnisotropy);
+  const trimHex = type === 'owl' ? 0x1762a3 : type === 'fox' ? 0xc25d0c : 0x117a56;
+  const accentLightHex = type === 'owl' ? 0x7dd3fc : type === 'fox' ? 0xfdba74 : 0x6ee7b7;
+  const scarfHex = type === 'fox' ? 0x0284c7 : 0xf59e0b;
+  const irisHex = type === 'owl' ? 0xf59e0b : type === 'fox' ? 0x10b981 : 0x38bdf8;
 
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: bodyHex,
-    roughness: 0.62,
+    map: bodyPatternTex,
+    roughness: 0.64,
     metalness: 0.04,
   });
   const trimMat = new THREE.MeshStandardMaterial({
     color: trimHex,
-    roughness: 0.52,
+    roughness: 0.5,
     metalness: 0.08,
+  });
+  const accentLightMat = new THREE.MeshStandardMaterial({
+    color: accentLightHex,
+    roughness: 0.56,
+    metalness: 0.04,
   });
   const browMat = new THREE.MeshStandardMaterial({
     color: 0x182945,
@@ -357,23 +530,29 @@ export function buildCompanionCharacterRig(
   const bellyTex = createBellyTexture(type, maxAnisotropy);
   const bellyMat = new THREE.MeshStandardMaterial({
     map: bellyTex,
-    roughness: 0.76,
+    roughness: 0.78,
     metalness: 0.0,
   });
   const creamMat = new THREE.MeshStandardMaterial({
-    color: 0xfffcf5,
+    color: 0xfffdf7,
     roughness: 0.72,
     metalness: 0.0,
   });
   const eyeWhiteMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    roughness: 0.14,
+    roughness: 0.12,
     metalness: 0.0,
+    clearcoat: 0.85,
+  });
+  const irisMat = new THREE.MeshPhysicalMaterial({
+    color: irisHex,
+    roughness: 0.18,
+    metalness: 0.12,
     clearcoat: 0.8,
   });
   const pupilMat = new THREE.MeshPhysicalMaterial({
-    color: 0x142138,
-    roughness: 0.06,
+    color: 0x0f172a,
+    roughness: 0.05,
     metalness: 0.05,
     clearcoat: 1.0,
   });
@@ -387,7 +566,22 @@ export function buildCompanionCharacterRig(
     color: 0xfbbf24,
     roughness: 0.18,
     metalness: 0.9,
-    clearcoat: 0.5,
+    clearcoat: 0.55,
+  });
+  const leatherMat = new THREE.MeshStandardMaterial({
+    color: 0x92400e,
+    roughness: 0.65,
+    metalness: 0.05,
+  });
+  const leatherLightMat = new THREE.MeshStandardMaterial({
+    color: 0xb45309,
+    roughness: 0.58,
+    metalness: 0.06,
+  });
+  const clawMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    roughness: 0.3,
+    metalness: 0.1,
   });
   const scarfMat = new THREE.MeshStandardMaterial({
     color: scarfHex,
@@ -401,15 +595,15 @@ export function buildCompanionCharacterRig(
   });
   const gemMat = new THREE.MeshPhysicalMaterial({
     color: 0x38bdf8,
-    roughness: 0.1,
-    metalness: 0.1,
+    roughness: 0.08,
+    metalness: 0.12,
     clearcoat: 1.0,
   });
 
   // Ground contact shadow (sits flush at y = 0.01)
   const shadowTex = createContactShadowTexture();
   const shadowMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.75, 1.75),
+    new THREE.PlaneGeometry(1.82, 1.82),
     new THREE.MeshBasicMaterial({
       map: shadowTex,
       transparent: true,
@@ -438,7 +632,7 @@ export function buildCompanionCharacterRig(
     cheekX = 0.295;
     cheekZ = 0.345;
 
-    // Sculpted Owl Body via LatheGeometry (plump rounded silhouette with compact neck taper)
+    // Sculpted Owl Body via LatheGeometry
     const lathePts = [
       new THREE.Vector2(0.01, 0.06),
       new THREE.Vector2(0.36, 0.1),
@@ -449,13 +643,12 @@ export function buildCompanionCharacterRig(
       new THREE.Vector2(0.24, 0.97),
       new THREE.Vector2(0.01, 1.0),
     ];
-    const torsoGeo = new THREE.LatheGeometry(lathePts, 32);
-    const torso = new THREE.Mesh(torsoGeo, bodyMat);
+    const torso = new THREE.Mesh(new THREE.LatheGeometry(lathePts, 32), bodyMat);
     torso.castShadow = true;
     torso.receiveShadow = true;
     bodyGroup.add(torso);
 
-    // Compact wide feathered neck collar so head pivots smoothly without looking elongated
+    // Compact wide feathered neck collar + scalloped plumage ruff
     const owlNeck = new THREE.Mesh(
       new THREE.CylinderGeometry(0.27, 0.34, 0.22, 24),
       bodyMat
@@ -465,54 +658,108 @@ export function buildCompanionCharacterRig(
     owlNeck.receiveShadow = true;
     bodyGroup.add(owlNeck);
 
-    // Belly feather shield (kept below collar)
+    // Belly feather shield + layered collar plumage scallops
     const belly = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 20), bellyMat);
     belly.scale.set(0.92, 0.88, 0.48);
     belly.position.set(0, 0.49, 0.34);
     belly.receiveShadow = true;
     bodyGroup.add(belly);
 
-    // Webbed feet flush at y = 0.04..0.08
-    const footGeo = new THREE.CapsuleGeometry(0.06, 0.11, 6, 12);
-    for (const sx of [-1, 1]) {
-      const foot = new THREE.Mesh(footGeo, beakGoldMat);
-      foot.rotation.x = Math.PI / 2;
-      foot.position.set(sx * 0.22, 0.065, 0.18);
-      foot.castShadow = true;
-      bodyGroup.add(foot);
+    const scallopGeo = createFeatherBladeGeometry(0.11, 0.16);
+    for (let i = -2; i <= 2; i += 1) {
+      const scallop = new THREE.Mesh(scallopGeo, i % 2 === 0 ? creamMat : accentLightMat);
+      const ang = i * 0.24;
+      scallop.position.set(Math.sin(ang) * 0.34, 0.84, Math.cos(ang) * 0.34 + 0.04);
+      scallop.rotation.y = ang;
+      scallop.rotation.x = -0.35;
+      bodyGroup.add(scallop);
     }
 
-    // Articulated Head Group sitting snugly on the short collar with pitch/tilt clearance
+    // Scholarly Explorer Belt & Side Satchel (adds crisp material + detail contrast)
+    const beltStrap = new THREE.Mesh(
+      new THREE.TorusGeometry(0.515, 0.022, 10, 32),
+      leatherMat
+    );
+    beltStrap.rotation.x = Math.PI / 2 + 0.16;
+    beltStrap.rotation.y = 0.32;
+    beltStrap.position.set(0, 0.44, 0.01);
+    bodyGroup.add(beltStrap);
+
+    const satchel = createExplorerSatchel(leatherMat, leatherLightMat, brushedGoldMat);
+    satchel.position.set(-0.46, 0.36, 0.16);
+    satchel.rotation.y = -0.68;
+    satchel.rotation.z = 0.12;
+    bodyGroup.add(satchel);
+
+    // Multi-toe sculpted owl talons flush at ground
+    for (const sx of [-1, 1]) {
+      const talon = createTalonFoot(beakGoldMat, clawMat, 0.04, 0.1);
+      talon.position.set(sx * 0.22, 0.02, 0.16);
+      talon.rotation.y = sx * 0.12;
+      bodyGroup.add(talon);
+    }
+
+    // Fanned Owl Tail Feathers behind body (with subtle wag!)
+    tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.22, -0.44);
+    const tailFeatherGeo = createFeatherBladeGeometry(0.12, 0.34);
+    for (let t = -1; t <= 1; t += 1) {
+      const tf = new THREE.Mesh(tailFeatherGeo, t === 0 ? accentLightMat : trimMat);
+      tf.position.set(t * 0.11, -0.02, -0.14);
+      tf.rotation.x = Math.PI * 0.36;
+      tf.rotation.z = -t * 0.26;
+      tf.castShadow = true;
+      tailPivot.add(tf);
+    }
+    bodyGroup.add(tailPivot);
+
+    // Articulated Head Group
     headGroup.position.set(0, 1.26, 0.02);
     const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.45, 28, 24), bodyMat);
     headSphere.scale.set(1.08, 0.88, 0.94);
     headSphere.castShadow = true;
     headGroup.add(headSphere);
 
-    // Ear tufts
-    const tuftGeo = new THREE.ConeGeometry(0.125, 0.31, 14);
+    // Sculpted layered ear tufts + inner feather highlight
+    const tuftGeo = new THREE.ConeGeometry(0.12, 0.32, 14);
+    const innerTuftGeo = new THREE.ConeGeometry(0.065, 0.22, 10);
     for (const sx of [-1, 1]) {
       const tuft = new THREE.Mesh(tuftGeo, trimMat);
       tuft.position.set(sx * 0.35, 0.37, 0.03);
       tuft.rotation.z = sx * -0.45;
       tuft.castShadow = true;
       headGroup.add(tuft);
+
+      const innerTuft = new THREE.Mesh(innerTuftGeo, accentLightMat);
+      innerTuft.position.set(sx * 0.33, 0.35, 0.085);
+      innerTuft.rotation.z = sx * -0.42;
+      headGroup.add(innerTuft);
     }
 
-    // Owl Feather Eye Discs + Glossy Eyes
-    const eyeDiscGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.055, 24);
+    // Owl Feather Eye Discs + Brushed Gold Scholar Spectacle Rims + Glossy Eyes
+    const eyeDiscGeo = new THREE.CylinderGeometry(0.195, 0.195, 0.055, 24);
     eyeDiscGeo.rotateX(Math.PI / 2);
+    const rimGeo = new THREE.TorusGeometry(0.165, 0.018, 10, 28);
     for (const sx of [-1, 1]) {
       const disc = new THREE.Mesh(eyeDiscGeo, creamMat);
       disc.position.set(sx * 0.205, 0.04, 0.38);
       headGroup.add(disc);
+
+      const specRim = new THREE.Mesh(rimGeo, brushedGoldMat);
+      specRim.position.set(sx * 0.205, 0.04, 0.425);
+      headGroup.add(specRim);
     }
-    const leftEye = createEyeAssembly(eyeWhiteMat, pupilMat, glintMat, bodyMat, 0.115);
+    const specBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.11, 8), brushedGoldMat);
+    specBridge.rotation.z = Math.PI / 2;
+    specBridge.position.set(0, 0.06, 0.435);
+    headGroup.add(specBridge);
+
+    const leftEye = createEyeAssembly(eyeWhiteMat, irisMat, pupilMat, glintMat, bodyMat, 0.115);
     leftEye.group.position.set(-0.205, 0.04, 0.405);
     headGroup.add(leftEye.group);
     leftEyelid = leftEye.eyelid;
 
-    const rightEye = createEyeAssembly(eyeWhiteMat, pupilMat, glintMat, bodyMat, 0.115);
+    const rightEye = createEyeAssembly(eyeWhiteMat, irisMat, pupilMat, glintMat, bodyMat, 0.115);
     rightEye.group.position.set(0.205, 0.04, 0.405);
     headGroup.add(rightEye.group);
     rightEyelid = rightEye.eyelid;
@@ -531,14 +778,21 @@ export function buildCompanionCharacterRig(
     mouthPivot.add(lowerBeak);
     headGroup.add(mouthPivot);
 
-    // Articulated Beveled Wings
+    // Multi-layer Articulated Beveled Wings with Feathered Tips
     const wingGeo = createWingGeometry();
+    const wingTipGeo = createFeatherBladeGeometry(0.095, 0.24);
     leftLimbPivot.position.set(-0.55, 0.77, 0.02);
     const leftWing = new THREE.Mesh(wingGeo, trimMat);
     leftWing.position.set(-0.13, -0.2, 0.02);
     leftWing.rotation.z = 0.2;
     leftWing.castShadow = true;
     leftLimbPivot.add(leftWing);
+    for (let f = 0; f < 3; f += 1) {
+      const tip = new THREE.Mesh(wingTipGeo, f === 1 ? accentLightMat : bodyMat);
+      tip.position.set(-0.22 + f * 0.05, -0.4 + f * 0.03, -0.01);
+      tip.rotation.z = 0.35 - f * 0.14;
+      leftLimbPivot.add(tip);
+    }
 
     rightLimbPivot.position.set(0.55, 0.77, 0.02);
     const rightWing = new THREE.Mesh(wingGeo, trimMat);
@@ -547,6 +801,12 @@ export function buildCompanionCharacterRig(
     rightWing.rotation.z = -0.2;
     rightWing.castShadow = true;
     rightLimbPivot.add(rightWing);
+    for (let f = 0; f < 3; f += 1) {
+      const tip = new THREE.Mesh(wingTipGeo, f === 1 ? accentLightMat : bodyMat);
+      tip.position.set(0.22 - f * 0.05, -0.4 + f * 0.03, -0.01);
+      tip.rotation.z = -0.35 + f * 0.14;
+      rightLimbPivot.add(tip);
+    }
   } else if (type === 'fox') {
     browY = 0.21;
     browX = 0.2;
@@ -569,22 +829,36 @@ export function buildCompanionCharacterRig(
     torso.receiveShadow = true;
     bodyGroup.add(torso);
 
-    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.35, 20, 18), bellyMat);
-    chest.scale.set(0.9, 1.05, 0.55);
+    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.36, 22, 18), bellyMat);
+    chest.scale.set(0.92, 1.08, 0.56);
     chest.position.set(0, 0.5, 0.26);
     bodyGroup.add(chest);
 
-    // Paws flush at y = 0.07
-    const pawGeo = new THREE.CapsuleGeometry(0.075, 0.12, 6, 12);
+    // Fluffy chest ruff tufts
+    const ruffGeo = new THREE.ConeGeometry(0.1, 0.18, 10);
+    for (let i = -1; i <= 1; i += 1) {
+      const ruff = new THREE.Mesh(ruffGeo, creamMat);
+      ruff.position.set(i * 0.14, 0.78, 0.35);
+      ruff.rotation.x = Math.PI * 0.78;
+      ruff.rotation.z = -i * 0.2;
+      bodyGroup.add(ruff);
+    }
+
+    // Explorer Satchel across Fox hip
+    const satchel = createExplorerSatchel(leatherMat, leatherLightMat, brushedGoldMat);
+    satchel.position.set(0.4, 0.4, 0.1);
+    satchel.rotation.y = 0.85;
+    satchel.rotation.z = -0.1;
+    bodyGroup.add(satchel);
+
+    // Sculpted 3-toe Fox Paws
     for (const sx of [-1, 1]) {
-      const paw = new THREE.Mesh(pawGeo, pupilMat);
-      paw.rotation.x = Math.PI / 2;
-      paw.position.set(sx * 0.21, 0.075, 0.16);
-      paw.castShadow = true;
+      const paw = createTalonFoot(pupilMat, creamMat, 0.044, 0.11);
+      paw.position.set(sx * 0.21, 0.02, 0.15);
       bodyGroup.add(paw);
     }
 
-    // Fluffy Tail Pivot
+    // Multi-layered Fluffy Tail Pivot
     tailPivot = new THREE.Group();
     tailPivot.position.set(0, 0.25, -0.36);
     const tailMain = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.52, 8, 16), bodyMat);
@@ -594,9 +868,11 @@ export function buildCompanionCharacterRig(
     tailMain.castShadow = true;
     tailPivot.add(tailMain);
 
-    const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.165, 16, 14), creamMat);
-    tailTip.position.set(0.28, 0.44, -0.42);
-    tailPivot.add(tailTip);
+    const tailFlame = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.32, 14), creamMat);
+    tailFlame.position.set(0.32, 0.5, -0.47);
+    tailFlame.rotation.x = -Math.PI * 0.22;
+    tailFlame.rotation.z = -0.35;
+    tailPivot.add(tailFlame);
     bodyGroup.add(tailPivot);
 
     // Head Group + smooth neck bridge
@@ -614,13 +890,18 @@ export function buildCompanionCharacterRig(
     headMesh.castShadow = true;
     headGroup.add(headMesh);
 
-    // White Cheek Fur + Muzzle
+    // White Cheek Fur + Muzzle + Whisker Tufts
     const cheekGeo = new THREE.SphereGeometry(0.26, 18, 16);
     for (const sx of [-1, 1]) {
       const cheek = new THREE.Mesh(cheekGeo, creamMat);
       cheek.scale.set(1.05, 0.72, 0.72);
       cheek.position.set(sx * 0.23, -0.1, 0.24);
       headGroup.add(cheek);
+
+      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 8), creamMat);
+      tuft.position.set(sx * 0.49, -0.09, 0.12);
+      tuft.rotation.z = sx * -1.15;
+      headGroup.add(tuft);
     }
 
     const muzzle = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.34, 18), creamMat);
@@ -639,9 +920,10 @@ export function buildCompanionCharacterRig(
     mouthPivot.add(foxJaw);
     headGroup.add(mouthPivot);
 
-    // Fox Ears
-    const outerEarGeo = new THREE.ConeGeometry(0.17, 0.4, 14);
+    // Fox Ears with Dark Tips
+    const outerEarGeo = new THREE.ConeGeometry(0.17, 0.42, 14);
     const innerEarGeo = new THREE.ConeGeometry(0.1, 0.26, 12);
+    const earTipGeo = new THREE.ConeGeometry(0.068, 0.15, 12);
     for (const sx of [-1, 1]) {
       const outer = new THREE.Mesh(outerEarGeo, trimMat);
       outer.position.set(sx * 0.32, 0.44, 0);
@@ -653,26 +935,36 @@ export function buildCompanionCharacterRig(
       inner.position.set(sx * 0.32, 0.42, 0.055);
       inner.rotation.z = sx * -0.34;
       headGroup.add(inner);
+
+      const earTip = new THREE.Mesh(earTipGeo, pupilMat);
+      earTip.position.set(sx * 0.375, 0.59, 0);
+      earTip.rotation.z = sx * -0.34;
+      headGroup.add(earTip);
     }
 
-    const leftEye = createEyeAssembly(eyeWhiteMat, pupilMat, glintMat, bodyMat, 0.105);
+    const leftEye = createEyeAssembly(eyeWhiteMat, irisMat, pupilMat, glintMat, bodyMat, 0.105);
     leftEye.group.position.set(-0.2, 0.05, 0.39);
     headGroup.add(leftEye.group);
     leftEyelid = leftEye.eyelid;
 
-    const rightEye = createEyeAssembly(eyeWhiteMat, pupilMat, glintMat, bodyMat, 0.105);
+    const rightEye = createEyeAssembly(eyeWhiteMat, irisMat, pupilMat, glintMat, bodyMat, 0.105);
     rightEye.group.position.set(0.2, 0.05, 0.39);
     headGroup.add(rightEye.group);
     rightEyelid = rightEye.eyelid;
 
-    // Articulated Front Arms
+    // Articulated Front Arms with White Cuffs
     const armGeo = new THREE.CapsuleGeometry(0.09, 0.32, 8, 14);
+    const cuffGeo = new THREE.CylinderGeometry(0.088, 0.078, 0.09, 14);
     leftLimbPivot.position.set(-0.43, 0.78, 0.08);
     const leftArm = new THREE.Mesh(armGeo, trimMat);
     leftArm.position.set(-0.06, -0.18, 0.04);
     leftArm.rotation.z = 0.26;
     leftArm.castShadow = true;
     leftLimbPivot.add(leftArm);
+    const leftMitten = new THREE.Mesh(cuffGeo, pupilMat);
+    leftMitten.position.set(-0.1, -0.34, 0.05);
+    leftMitten.rotation.z = 0.26;
+    leftLimbPivot.add(leftMitten);
 
     rightLimbPivot.position.set(0.43, 0.78, 0.08);
     const rightArm = new THREE.Mesh(armGeo, trimMat);
@@ -680,6 +972,10 @@ export function buildCompanionCharacterRig(
     rightArm.rotation.z = -0.26;
     rightArm.castShadow = true;
     rightLimbPivot.add(rightArm);
+    const rightMitten = new THREE.Mesh(cuffGeo, pupilMat);
+    rightMitten.position.set(0.1, -0.34, 0.05);
+    rightMitten.rotation.z = -0.26;
+    rightLimbPivot.add(rightMitten);
   } else {
     browY = 0.22;
     browX = 0.21;
@@ -707,30 +1003,40 @@ export function buildCompanionCharacterRig(
     belly.position.set(0, 0.54, 0.31);
     bodyGroup.add(belly);
 
-    // Feet
-    const footGeo = new THREE.CapsuleGeometry(0.085, 0.13, 6, 12);
+    // Dorsal golden back crest plates
+    const backSpineGeo = new THREE.ConeGeometry(0.06, 0.15, 8);
+    for (let s = 0; s < 3; s += 1) {
+      const spine = new THREE.Mesh(backSpineGeo, brushedGoldMat);
+      spine.position.set(0, 0.44 + s * 0.22, -0.47 + s * 0.05);
+      spine.rotation.x = -Math.PI * 0.45;
+      bodyGroup.add(spine);
+    }
+
+    // Sculpted 3-clawed dragon feet
     for (const sx of [-1, 1]) {
-      const foot = new THREE.Mesh(footGeo, trimMat);
-      foot.rotation.x = Math.PI / 2;
-      foot.position.set(sx * 0.23, 0.08, 0.16);
-      foot.castShadow = true;
+      const foot = createTalonFoot(trimMat, clawMat, 0.048, 0.11);
+      foot.position.set(sx * 0.23, 0.02, 0.15);
       bodyGroup.add(foot);
     }
 
-    // Dragon Tail with golden dorsal spikes
+    // Dragon Tail with golden dorsal spikes + spade tip
     tailPivot = new THREE.Group();
     tailPivot.position.set(0, 0.24, -0.38);
-    const tailCone = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.66, 16), bodyMat);
+    const tailCone = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.68, 16), bodyMat);
     tailCone.rotation.x = -Math.PI * 0.6;
     tailCone.position.set(0, 0.12, -0.26);
     tailCone.castShadow = true;
     tailPivot.add(tailCone);
     for (let s = 0; s < 3; s += 1) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.12, 8), beakGoldMat);
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.13, 8), beakGoldMat);
       spike.position.set(0, 0.18 + s * 0.04, -0.14 - s * 0.14);
       spike.rotation.x = -0.3;
       tailPivot.add(spike);
     }
+    const tailSpade = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), brushedGoldMat);
+    tailSpade.scale.set(0.85, 0.45, 1.35);
+    tailSpade.position.set(0, 0.02, -0.62);
+    tailPivot.add(tailSpade);
     bodyGroup.add(tailPivot);
 
     // Dragon Head + smooth neck bridge
@@ -748,12 +1054,18 @@ export function buildCompanionCharacterRig(
     headSphere.castShadow = true;
     headGroup.add(headSphere);
 
-    // Snout
+    // Sculpted Snout + nostrils
     const snout = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.22, 8, 16), trimMat);
     snout.rotation.z = Math.PI / 2;
     snout.scale.set(0.82, 1, 0.85);
     snout.position.set(0, -0.09, 0.4);
     headGroup.add(snout);
+
+    for (const sx of [-1, 1]) {
+      const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), pupilMat);
+      nostril.position.set(sx * 0.08, -0.03, 0.54);
+      headGroup.add(nostril);
+    }
 
     mouthPivot.position.set(0, -0.18, 0.39);
     const dragonJaw = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.12, 6, 10), beakGoldMat);
@@ -762,46 +1074,71 @@ export function buildCompanionCharacterRig(
     mouthPivot.add(dragonJaw);
     headGroup.add(mouthPivot);
 
-    // Golden Horns
-    const hornGeo = new THREE.ConeGeometry(0.08, 0.3, 12);
+    // Curved Multi-Segment Golden Horns + Ear Fins
+    const hornBaseGeo = new THREE.ConeGeometry(0.085, 0.22, 12);
+    const hornTipGeo = new THREE.ConeGeometry(0.052, 0.16, 10);
+    const finGeo = createFeatherBladeGeometry(0.08, 0.22);
     for (const sx of [-1, 1]) {
-      const horn = new THREE.Mesh(hornGeo, brushedGoldMat);
-      horn.position.set(sx * 0.24, 0.42, -0.05);
-      horn.rotation.z = sx * -0.34;
-      horn.rotation.x = -0.2;
-      horn.castShadow = true;
-      headGroup.add(horn);
+      const hornBase = new THREE.Mesh(hornBaseGeo, brushedGoldMat);
+      hornBase.position.set(sx * 0.23, 0.39, -0.04);
+      hornBase.rotation.z = sx * -0.34;
+      hornBase.rotation.x = -0.18;
+      hornBase.castShadow = true;
+      headGroup.add(hornBase);
+
+      const hornTip = new THREE.Mesh(hornTipGeo, clawMat);
+      hornTip.position.set(sx * 0.295, 0.52, -0.08);
+      hornTip.rotation.z = sx * -0.16;
+      hornTip.rotation.x = -0.3;
+      headGroup.add(hornTip);
+
+      const earFin = new THREE.Mesh(finGeo, beakGoldMat);
+      earFin.position.set(sx * 0.47, 0.09, -0.02);
+      earFin.rotation.z = sx * 1.15;
+      earFin.rotation.y = sx * 0.3;
+      headGroup.add(earFin);
     }
 
-    const leftEye = createEyeAssembly(eyeWhiteMat, pupilMat, glintMat, bodyMat, 0.115);
+    const leftEye = createEyeAssembly(eyeWhiteMat, irisMat, pupilMat, glintMat, bodyMat, 0.115);
     leftEye.group.position.set(-0.21, 0.07, 0.39);
     headGroup.add(leftEye.group);
     leftEyelid = leftEye.eyelid;
 
-    const rightEye = createEyeAssembly(eyeWhiteMat, pupilMat, glintMat, bodyMat, 0.115);
+    const rightEye = createEyeAssembly(eyeWhiteMat, irisMat, pupilMat, glintMat, bodyMat, 0.115);
     rightEye.group.position.set(0.21, 0.07, 0.39);
     headGroup.add(rightEye.group);
     rightEyelid = rightEye.eyelid;
 
-    // Dragon Wings (golden beveled ExtrudeGeometry)
+    // Dragon Wings with Wing Bone Spars
     const dWingGeo = createDragonWingGeometry();
+    const sparGeo = new THREE.CylinderGeometry(0.022, 0.028, 0.58, 8);
     leftLimbPivot.position.set(-0.46, 0.88, -0.08);
     const leftWing = new THREE.Mesh(dWingGeo, beakGoldMat);
-    leftWing.position.set(-0.2, 0.06, -0.08);
+    leftWing.position.set(-0.22, 0.06, -0.08);
     leftWing.rotation.y = 0.28;
     leftWing.castShadow = true;
     leftLimbPivot.add(leftWing);
+    const leftSpar = new THREE.Mesh(sparGeo, trimMat);
+    leftSpar.position.set(-0.23, 0.2, -0.05);
+    leftSpar.rotation.z = 0.92;
+    leftSpar.rotation.y = 0.25;
+    leftLimbPivot.add(leftSpar);
 
     rightLimbPivot.position.set(0.46, 0.88, -0.08);
     const rightWing = new THREE.Mesh(dWingGeo, beakGoldMat);
     rightWing.scale.x = -1;
-    rightWing.position.set(0.2, 0.06, -0.08);
+    rightWing.position.set(0.22, 0.06, -0.08);
     rightWing.rotation.y = -0.28;
     rightWing.castShadow = true;
     rightLimbPivot.add(rightWing);
+    const rightSpar = new THREE.Mesh(sparGeo, trimMat);
+    rightSpar.position.set(0.23, 0.2, -0.05);
+    rightSpar.rotation.z = -0.92;
+    rightSpar.rotation.y = -0.25;
+    rightLimbPivot.add(rightSpar);
   }
 
-  // Expressive Eyebrows (enable happy lift, sulky furrow, sad droop)
+  // Expressive Eyebrows
   const browGeo = new THREE.CapsuleGeometry(0.028, 0.14, 6, 10);
   browGeo.rotateZ(Math.PI / 2);
   const leftBrow = new THREE.Mesh(browGeo, browMat);
@@ -812,7 +1149,7 @@ export function buildCompanionCharacterRig(
   rightBrow.position.set(browX, browY, browZ);
   headGroup.add(rightBrow);
 
-  // Expressive Cheek Blush (glows pink when happy, flushes warm red when sulky)
+  // Expressive Cheek Blush
   const blushGeo = new THREE.SphereGeometry(0.085, 14, 12);
   const leftCheek = new THREE.Mesh(blushGeo, cheekMat);
   leftCheek.scale.set(1.25, 0.72, 0.42);
@@ -824,7 +1161,7 @@ export function buildCompanionCharacterRig(
   rightCheek.position.set(cheekX, cheekY, cheekZ);
   headGroup.add(rightCheek);
 
-  // Level 2+ Explorer Scarf
+  // Level 2+ Explorer Scarf with Knot Medallion
   if (level >= 2) {
     const scarfRadius = type === 'owl' ? 0.32 : 0.35;
     const scarfY = type === 'owl' ? 0.9 : 0.92;
@@ -837,16 +1174,20 @@ export function buildCompanionCharacterRig(
     scarfRing.castShadow = true;
     bodyGroup.add(scarfRing);
 
+    const scarfKnot = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), scarfMat);
+    scarfKnot.position.set(0.14, scarfY - 0.04, 0.33);
+    bodyGroup.add(scarfKnot);
+
     const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.25, 0.055), scarfMat);
-    scarfTail.position.set(type === 'owl' ? 0.18 : 0.18, scarfY - 0.16, type === 'owl' ? 0.35 : 0.36);
+    scarfTail.position.set(0.18, scarfY - 0.16, 0.36);
     scarfTail.rotation.z = 0.22;
     scarfTail.rotation.x = -0.2;
     bodyGroup.add(scarfTail);
   }
 
-  // Level 3+ Brushed Gold Star Crest
+  // Level 3+ Brushed Gold Star Crest with Sapphire Core
   if (level >= 3) {
-    const starGeo = new THREE.ExtrudeGeometry(createStarShape(0.12, 0.055, 5), {
+    const starGeo = new THREE.ExtrudeGeometry(createStarShape(0.125, 0.056, 5), {
       depth: 0.035,
       bevelEnabled: true,
       bevelThickness: 0.01,
@@ -857,15 +1198,25 @@ export function buildCompanionCharacterRig(
     const crest = new THREE.Mesh(starGeo, brushedGoldMat);
     crest.position.set(0, type === 'owl' ? 0.72 : 0.78, type === 'owl' ? 0.51 : 0.47);
     bodyGroup.add(crest);
+
+    const crestGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.036, 0), gemMat);
+    crestGem.position.set(0, type === 'owl' ? 0.72 : 0.78, type === 'owl' ? 0.545 : 0.505);
+    bodyGroup.add(crestGem);
   }
 
-  // Level 4+ Scholar Cape
+  // Level 4+ Scholar Cape with Twin Gold Shoulder Clasps
   if (level >= 4) {
     const cape = new THREE.Mesh(createCapeGeometry(), capeMat);
     cape.position.set(0, type === 'owl' ? 0.54 : 0.56, type === 'owl' ? -0.46 : -0.43);
     cape.rotation.x = 0.16;
     cape.castShadow = true;
     bodyGroup.add(cape);
+
+    for (const sx of [-1, 1]) {
+      const clasp = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), brushedGoldMat);
+      clasp.position.set(sx * 0.28, type === 'owl' ? 0.88 : 0.9, -0.22);
+      bodyGroup.add(clasp);
+    }
   }
 
   // Level 5 Golden Cambridge Crown & Orbiting Star Halo
@@ -875,8 +1226,8 @@ export function buildCompanionCharacterRig(
     headGroup.add(crown);
 
     haloGroup = new THREE.Group();
-    haloGroup.position.set(0, type === 'owl' ? 1.92 : 1.9, 0);
-    const orbitStarGeo = new THREE.ExtrudeGeometry(createStarShape(0.08, 0.036, 5), {
+    haloGroup.position.set(0, type === 'owl' ? 1.94 : 1.92, 0);
+    const orbitStarGeo = new THREE.ExtrudeGeometry(createStarShape(0.085, 0.038, 5), {
       depth: 0.02,
       bevelEnabled: true,
       bevelThickness: 0.008,
@@ -887,7 +1238,7 @@ export function buildCompanionCharacterRig(
     for (let i = 0; i < 3; i += 1) {
       const a = (i / 3) * Math.PI * 2;
       const star = new THREE.Mesh(orbitStarGeo, brushedGoldMat);
-      star.position.set(Math.cos(a) * 0.56, 0, Math.sin(a) * 0.56);
+      star.position.set(Math.cos(a) * 0.58, 0, Math.sin(a) * 0.58);
       haloGroup.add(star);
     }
     bodyGroup.add(haloGroup);
@@ -977,7 +1328,6 @@ export function triggerCompanionScrollBounce(
   intensity = 0.55
 ): void {
   const clamped = THREE.MathUtils.clamp(intensity, 0.2, 1.35);
-  // Hop upward cleanly on scroll up or down; scrolling down leans playfully forward, scrolling up leans up/back
   rig.jumpVel = Math.max(rig.jumpVel, 1.55 + clamped * 1.95);
   rig.scrollImpulseY = direction * clamped;
   rig.scrollTiltX = direction * clamped * 0.24;
@@ -1000,7 +1350,6 @@ export function updateCompanionRigAnimation(
   const { emote, pointerX, pointerY, hovered, facingYaw = 0 } = options;
   rig.emoteTime += dt;
 
-  // Natural blinking & grumpy/happy eyelid expression
   rig.blinkTimer -= dt;
   if (rig.blinkTimer <= 0) {
     rig.blinkTimer = 2.6 + (Math.sin(elapsed * 13.37) + 1) * 1.1;
@@ -1020,7 +1369,6 @@ export function updateCompanionRigAnimation(
   rig.leftEyelid.scale.y = THREE.MathUtils.damp(rig.leftEyelid.scale.y, targetLidScale, 20, dt);
   rig.rightEyelid.scale.y = THREE.MathUtils.damp(rig.rightEyelid.scale.y, targetLidScale, 20, dt);
 
-  // Spring jump & celebratory spin
   if (rig.jumpY > 0 || rig.jumpVel !== 0) {
     rig.jumpVel -= 14.5 * dt;
     rig.jumpY += rig.jumpVel * dt;
@@ -1035,14 +1383,12 @@ export function updateCompanionRigAnimation(
     rig.actor.rotation.y += prev - rig.spinAngle;
   }
 
-  // Smoothly face roaming/resting yaw (when sulky, character turns partially away in a pout)
   const effectiveFacingYaw = emote === 'sulky' ? facingYaw - 0.56 : facingYaw;
   rig.baseYaw = THREE.MathUtils.damp(rig.baseYaw, effectiveFacingYaw, 6, dt);
   if (rig.spinAngle <= 0.01) {
     rig.actor.rotation.y = THREE.MathUtils.damp(rig.actor.rotation.y, rig.baseYaw, 7, dt);
   }
 
-  // Default pose targets (negative leftWingRotZ & positive rightWingRotZ raise limbs OUT and UP)
   let bobY = Math.sin(elapsed * 2.4) * 0.032;
   let breathScale = 1 + Math.sin(elapsed * 2.4) * 0.018;
   let bodyTiltX = 0;
@@ -1096,7 +1442,6 @@ export function updateCompanionRigAnimation(
     cheekOpacity = 0.72;
     mouthOpen = 0.18;
   } else if (emote === 'eat') {
-    // Nibbling & chewing forward bob: lean forward slightly, rapid happy munching, rosy cheeks
     const chew = Math.sin(elapsed * 13.5);
     bobY = Math.abs(Math.sin(elapsed * 6.5)) * 0.045;
     breathScale = 1.02 + Math.sin(elapsed * 9) * 0.02;
@@ -1114,7 +1459,6 @@ export function updateCompanionRigAnimation(
     browLiftY = 0.022;
     cheekOpacity = 0.8;
   } else if (emote === 'cuddle') {
-    // Affectionate head rub / purr: cozy tilted head sway, happy squinting eyes, warm blush
     const sway = Math.sin(elapsed * 3.6);
     bobY = Math.sin(elapsed * 2.8) * 0.025;
     breathScale = 1 + Math.sin(elapsed * 3.2) * 0.024;
@@ -1155,7 +1499,6 @@ export function updateCompanionRigAnimation(
     cheekOpacity = 0.74;
     mouthOpen = 0.2 + Math.abs(Math.sin(beat * 0.5)) * 0.15;
   } else if (emote === 'sulky') {
-    // Grumpy pout: huffing breath, arms folded inward in front, furrowed V-brows, head angled away
     const huff = Math.sin(elapsed * 5.2);
     bobY = Math.abs(huff) * 0.022;
     breathScale = 1.055 + huff * 0.015;
@@ -1260,7 +1603,6 @@ export function updateCompanionRigAnimation(
     cheekOpacity = 0.85;
     mouthOpen = 0.32;
   } else if (emote === 'nap') {
-    // Realistic nodding-off ('ngủ gật'): slow forward head droop followed by a gentle startle micro-bob up
     const napCycle = (elapsed * 0.38) % 1;
     const droop =
       napCycle < 0.76
@@ -1291,7 +1633,6 @@ export function updateCompanionRigAnimation(
     cheekOpacity = 0.24;
   }
 
-  // Scroll-reactive squash/stretch, tilt & happy wing/arm flap decay
   rig.scrollImpulseY = THREE.MathUtils.damp(rig.scrollImpulseY, 0, 7.5, dt);
   rig.scrollTiltX = THREE.MathUtils.damp(rig.scrollTiltX, 0, 8, dt);
   rig.scrollFlap = THREE.MathUtils.damp(rig.scrollFlap, 0, 8.5, dt);
@@ -1303,7 +1644,6 @@ export function updateCompanionRigAnimation(
     cheekOpacity = 0.62;
   }
 
-  // Apply scroll bounce flap & squash-stretch on body
   if (rig.scrollFlap > 0.02 || rig.jumpY > 0.01) {
     const airStretch = THREE.MathUtils.clamp(rig.jumpY * 0.16, 0, 0.14);
     breathScale *= 1 - airStretch * 0.45;
@@ -1324,11 +1664,9 @@ export function updateCompanionRigAnimation(
   rig.bodyGroup.rotation.x = THREE.MathUtils.damp(rig.bodyGroup.rotation.x, bodyTiltX, 9, dt);
   rig.bodyGroup.rotation.z = THREE.MathUtils.damp(rig.bodyGroup.rotation.z, bodyTiltZ, 9, dt);
 
-  // Subtle shadow scale feedback as character jumps/bobs
   const shadowScale = THREE.MathUtils.clamp(1 - totalY * 0.55, 0.55, 1.05);
   rig.shadowMesh.scale.set(shadowScale, shadowScale, 1);
 
-  // Head cursor tracking + emotion head offset
   const pointerScale =
     emote === 'nap' || emote === 'sleepy' ? 0.04 : emote === 'sulky' ? 0.15 : 1;
   const targetHeadYaw =
@@ -1339,7 +1677,6 @@ export function updateCompanionRigAnimation(
   rig.headGroup.rotation.x = THREE.MathUtils.damp(rig.headGroup.rotation.x, targetHeadPitch, 9, dt);
   rig.headGroup.rotation.z = THREE.MathUtils.damp(rig.headGroup.rotation.z, headTiltZ, 9, dt);
 
-  // Eyebrows & cheeks
   const baseBrowY = rig.companionType === 'owl' ? 0.195 : rig.companionType === 'fox' ? 0.21 : 0.22;
   rig.leftBrow.rotation.z = THREE.MathUtils.damp(rig.leftBrow.rotation.z, leftBrowRotZ, 12, dt);
   rig.rightBrow.rotation.z = THREE.MathUtils.damp(rig.rightBrow.rotation.z, rightBrowRotZ, 12, dt);
@@ -1350,28 +1687,23 @@ export function updateCompanionRigAnimation(
   cheekMat.opacity = THREE.MathUtils.damp(cheekMat.opacity, cheekOpacity, 10, dt);
   cheekMat.color.lerp(sulkyCheeks ? _cheekSulkyColor : _cheekHappyColor, Math.min(1, dt * 8));
 
-  // Mouth / beak articulation
   rig.mouthPivot.rotation.x = THREE.MathUtils.damp(rig.mouthPivot.rotation.x, mouthOpen, 18, dt);
 
-  // Limbs
   rig.leftLimbPivot.rotation.z = THREE.MathUtils.damp(rig.leftLimbPivot.rotation.z, leftWingRotZ, 11, dt);
   rig.rightLimbPivot.rotation.z = THREE.MathUtils.damp(rig.rightLimbPivot.rotation.z, rightWingRotZ, 11, dt);
   rig.leftLimbPivot.rotation.x = THREE.MathUtils.damp(rig.leftLimbPivot.rotation.x, leftWingRotX, 11, dt);
   rig.rightLimbPivot.rotation.x = THREE.MathUtils.damp(rig.rightLimbPivot.rotation.x, rightWingRotX, 11, dt);
 
-  // Tail wag
   if (rig.tailPivot) {
-    rig.tailPivot.rotation.y = Math.sin(elapsed * tailSpeed) * 0.34;
+    rig.tailPivot.rotation.y = Math.sin(elapsed * tailSpeed) * 0.3;
   }
 
-  // Level 5 halo ring
   if (rig.haloGroup) {
-    const baseHaloY = rig.companionType === 'owl' ? 1.92 : 1.9;
+    const baseHaloY = rig.companionType === 'owl' ? 1.94 : 1.92;
     rig.haloGroup.rotation.y += dt * 1.1;
     rig.haloGroup.position.y = baseHaloY + Math.sin(elapsed * 3) * 0.03;
   }
 
-  // Starburst celebration halo
   const showStars =
     emote === 'celebrate' ||
     emote === 'dance' ||
@@ -1385,7 +1717,6 @@ export function updateCompanionRigAnimation(
     rig.starBurstGroup.scale.setScalar(s);
   }
 
-  // Grumpy puff cloud when sulky
   rig.sulkyCloudGroup.visible = emote === 'sulky';
   if (emote === 'sulky') {
     const baseSulkyY = rig.companionType === 'owl' ? 1.82 : 1.8;

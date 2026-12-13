@@ -2,24 +2,31 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   AlertCircle,
+  Brain,
   Cookie,
   Footprints,
   Gamepad2,
   Heart,
   HelpCircle,
   Keyboard,
+  Layers,
   MessageCircle,
   Mic,
   MicOff,
   Minimize2,
   Music,
+  Puzzle,
   RotateCcw,
   Send,
+  ShieldAlert,
   Smile,
   Sparkles,
+  Swords,
   Volume2,
   VolumeX,
+  Wand2,
   X,
+  Zap,
 } from 'lucide-react';
 import { VocabDeck, VocabItem } from '../data/flyersDecks';
 import { Assistant3DEmote } from '../three/companionBuilder';
@@ -29,9 +36,15 @@ import {
   speakVietnameseOrMixed,
 } from '../utils/assistantAudio';
 import { COMPANION_CATALOG, CompanionGuidance, getCompanionStage } from '../utils/companion';
+import {
+  readCompanionMemory,
+  resolveNickname,
+  writeCompanionMemory,
+} from '../utils/companionMemory';
 import { CloudCompanionState, CompanionType, UserRole } from '../utils/firestoreSync';
 import { PracticeMode } from './Header';
 import { Companion3DCanvas } from './Companion3DCanvas';
+import { CompanionMemoryPanel } from './CompanionMemoryPanel';
 import {
   ASSISTANT_OPEN_EVENT,
   AssistantNavTarget,
@@ -49,11 +62,14 @@ import {
   PetShortcutCommand,
   PetStageOwner,
   PetStatusSnapshot,
+  SelectedMinigameId,
+  dispatchAssistantCoachCommand,
   dispatchPetShortcut,
   getActiveHomeTab,
   getLatestLiveActivity,
   getPetStageOwner,
   grantPetCareRewards,
+  launchMinigame,
   readPetStatus,
   setPetStageOwner,
   stepPetInactivityDecay,
@@ -218,12 +234,61 @@ const NAV_ACTION_DEFAULT_LABEL: Record<AssistantNavTarget, string> = {
   grammar: 'Mở Phòng Ngữ pháp',
   games: 'Chơi Mini Game',
   minigame: 'Vào Mini Game',
+  'game-memory': 'Chơi Lật Thẻ Ghép Cặp',
+  'game-boss': 'Chơi Đấu Boss Đoán Chữ',
+  'game-blitz': 'Chơi Đua Tốc Độ 60s',
+  'game-rain': 'Chơi Mưa Từ Vựng',
+  'game-scramble': 'Chơi Xếp Chữ Thần Tốc',
   part1: 'Luyện Part 1',
   part2: 'Luyện Part 2',
   flashcards: 'Mở Thẻ ghi nhớ',
   dictation: 'Luyện Nghe chính tả',
   'pet-play': 'Chơi đố từ (+XP)',
 };
+
+const BUBO_MINIGAME_SHORTCUTS: Array<{
+  id: SelectedMinigameId;
+  label: string;
+  desc: string;
+  accentClass: string;
+  icon: typeof Layers;
+}> = [
+  {
+    id: 'memory',
+    label: 'Lật Thẻ',
+    desc: 'Ghép cặp + Soi bài',
+    accentClass: 'bg-[#EFF6FF] border-[#BAE6FD] text-[#0369A1] hover:border-[#0284C7]',
+    icon: Layers,
+  },
+  {
+    id: 'boss',
+    label: 'Đấu Boss',
+    desc: 'Mở chữ + Trợ chiến',
+    accentClass: 'bg-rose-50 border-rose-200 text-rose-700 hover:border-rose-400',
+    icon: Swords,
+  },
+  {
+    id: 'blitz',
+    label: 'Đua 60s',
+    desc: 'Phản xạ +8s',
+    accentClass: 'bg-amber-50 border-amber-200 text-amber-800 hover:border-amber-400',
+    icon: Zap,
+  },
+  {
+    id: 'rain',
+    label: 'Mưa Từ',
+    desc: 'Chặn từ + Đóng băng',
+    accentClass: 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:border-emerald-400',
+    icon: ShieldAlert,
+  },
+  {
+    id: 'scramble',
+    label: 'Xếp Chữ',
+    desc: 'Ghép từ + Xếp giúp',
+    accentClass: 'bg-violet-50 border-violet-200 text-violet-700 hover:border-violet-400',
+    icon: Puzzle,
+  },
+];
 
 function mapEmoteToSound(nextEmote: Assistant3DEmote): AssistantSoundKind {
   switch (nextEmote) {
@@ -286,7 +351,7 @@ export function VirtualAssistant3D({
   const initialPrefs = useMemo(() => loadPrefs(), []);
   const [minimized, setMinimized] = useState(initialPrefs.minimized);
   const [expanded, setExpanded] = useState(false);
-  const [activeTab, setActiveTab] = useState<'chat' | 'play'>('chat');
+  const [activeTab, setActiveTab] = useState<'chat' | 'play' | 'memory'>('chat');
   const [roamEnabled, setRoamEnabled] = useState(initialPrefs.roamEnabled);
   const [muted, setMuted] = useState(initialPrefs.muted);
   const [voiceReply, setVoiceReply] = useState(initialPrefs.voiceReply);
@@ -294,6 +359,7 @@ export function VirtualAssistant3D({
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
+  const [pendingPrefillQuestion, setPendingPrefillQuestion] = useState<string | null>(null);
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState<{
     code?: string;
@@ -695,11 +761,15 @@ export function VirtualAssistant3D({
     };
     const onOpenPanel = (ev: Event) => {
       const detail = (ev as CustomEvent<AssistantOpenDetail | undefined>).detail;
-      const requestedTab = detail?.tab === 'play' ? 'play' : 'chat';
+      const requestedTab =
+        detail?.tab === 'play' || detail?.tab === 'memory' ? detail.tab : 'chat';
       setMinimized(false);
       setActiveTab(requestedTab);
       setExpanded(true);
       setProactivePrompt(null);
+      if (detail?.prefillQuestion?.trim()) {
+        setPendingPrefillQuestion(detail.prefillQuestion.trim());
+      }
     };
     window.addEventListener(PET_CARE_SYNC_EVENT, onCareSync);
     window.addEventListener(ASSISTANT_OPEN_EVENT, onOpenPanel);
@@ -838,7 +908,23 @@ export function VirtualAssistant3D({
         return;
       }
 
-      setLiveActivity(ev);
+      setLiveActivity((prev) => {
+        if (
+          prev &&
+          prev.activityKind === ev.activityKind &&
+          ev.phase === 'playing' &&
+          prev.phase === 'playing'
+        ) {
+          return {
+            ...ev,
+            assistKind: ev.assistKind ?? prev.assistKind,
+            assistLabel: ev.assistLabel ?? prev.assistLabel,
+            assistReady: ev.assistReady !== undefined ? ev.assistReady : prev.assistReady,
+            canHint: ev.canHint !== undefined ? ev.canHint : prev.canHint,
+          };
+        }
+        return ev;
+      });
       if (!ev.silentSpeech || ev.phase === 'win' || ev.phase === 'lose' || ev.outcome === 'combo') {
         setProactivePrompt(null);
       }
@@ -1590,6 +1676,8 @@ export function VirtualAssistant3D({
       triggerEmoteAction('wave', { jumpSpin: true, sound: 'greet', durationMs: 2000 });
       if (onNavigateAction) {
         onNavigateAction(action);
+      } else if (action.startsWith('game-')) {
+        launchMinigame(action.slice(5) as SelectedMinigameId);
       } else if (action === 'next-quest') {
         onTriggerGuidanceAction();
       }
@@ -1626,6 +1714,8 @@ export function VirtualAssistant3D({
 
       try {
         const snap = liveStatusRef.current;
+        const memory = readCompanionMemory(user?.uid);
+        const learnerNickname = resolveNickname(memory, user);
         const nextMoodLabel =
           snap.happiness < PET_DOZE_THRESHOLD || snap.satiety < PET_DOZE_THRESHOLD
             ? 'nap'
@@ -1650,6 +1740,8 @@ export function VirtualAssistant3D({
               satiety: snap.satiety,
               currentMood: nextMoodLabel,
               role,
+              learnerNickname,
+              learnerPreferences: memory.preferences,
               screen: routeView === 'home' ? `home:${homeTab}` : `${routeView}:${mode}`,
               deckTitle: activeDeck?.title,
               guidanceHeadline: guidance.headline,
@@ -1707,6 +1799,11 @@ export function VirtualAssistant3D({
         setChatMessages((prev) => [...prev.slice(-24), assistantMsg]);
         setHappiness(nextHappiness);
 
+        writeCompanionMemory(
+          { chatTurns: memory.chatTurns + 1 },
+          { uid: user?.uid }
+        );
+
         writePetStatus({
           happiness: nextHappiness,
           satiety: liveStatusRef.current.satiety,
@@ -1754,7 +1851,47 @@ export function VirtualAssistant3D({
       routeView,
       stageInfo.stage.level,
       triggerEmoteAction,
+      user,
     ]
+  );
+
+  useEffect(() => {
+    if (!pendingPrefillQuestion) return;
+    const question = pendingPrefillQuestion;
+    setPendingPrefillQuestion(null);
+    setActiveTab('chat');
+    setExpanded(true);
+    if (!chatLoading) {
+      void sendChatMessage(question);
+    } else {
+      setChatInput(question);
+    }
+  }, [pendingPrefillQuestion, chatLoading, sendChatMessage]);
+
+  const handleLaunchMinigameFromBubo = useCallback(
+    (gameId: SelectedMinigameId) => {
+      setProactivePrompt(null);
+      setExpanded(false);
+      triggerEmoteAction('dance', {
+        jumpSpin: true,
+        sound: 'celebrate',
+        durationMs: 2400,
+      });
+      launchMinigame(gameId);
+    },
+    [triggerEmoteAction]
+  );
+
+  const handleTriggerLiveAssist = useCallback(
+    (command: 'powerup' | 'hint' | 'speak-slow' | 'speak-normal') => {
+      dispatchAssistantCoachCommand(command);
+      triggerEmoteAction(command === 'speak-slow' || command === 'speak-normal' ? 'talk' : 'cheer', {
+        jumpSpin: command === 'powerup',
+        sound: command === 'powerup' ? 'celebrate' : command === 'hint' ? 'think' : 'talk',
+        durationMs: 1800,
+      });
+    },
+    [triggerEmoteAction]
   );
 
   const handleToggleVoiceInput = useCallback(() => {
@@ -2193,31 +2330,43 @@ export function VirtualAssistant3D({
         </div>
       </div>
 
-      {/* Mode Switcher: Trò chuyện AI vs Đố từ (+XP) */}
-      <div className="shrink-0 grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#E8F1FC] border border-[#C7E0FA]">
+      {/* Mode Switcher: Trò chuyện vs Đố từ vs Nhớ */}
+      <div className="shrink-0 grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#E8F1FC] border border-[#C7E0FA]">
         <button
           type="button"
           onClick={() => setActiveTab('chat')}
-          className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+          className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
             activeTab === 'chat'
               ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
               : 'text-[#334155] hover:bg-white/60'
           }`}
         >
-          <MessageCircle className="w-3.5 h-3.5" />
+          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
           <span>Trò chuyện</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('play')}
-          className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+          className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
             activeTab === 'play'
               ? 'bg-gradient-to-r from-[#10B981] to-[#059669] text-white shadow-xs'
               : 'text-[#334155] hover:bg-white/60'
           }`}
         >
-          <Gamepad2 className="w-3.5 h-3.5" />
-          <span>Đố từ (+XP)</span>
+          <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
+          <span>Đố từ</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('memory')}
+          className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            activeTab === 'memory'
+              ? 'bg-gradient-to-r from-[#8B5CF6] to-[#6D28D9] text-white shadow-xs'
+              : 'text-[#334155] hover:bg-white/60'
+          }`}
+        >
+          <Brain className="w-3.5 h-3.5 shrink-0" />
+          <span>Nhớ</span>
         </button>
       </div>
 
@@ -2458,7 +2607,7 @@ export function VirtualAssistant3D({
             </button>
           </form>
         </div>
-      ) : (
+      ) : activeTab === 'play' ? (
         <div className="min-h-0 flex-1 overflow-y-auto pr-1 space-y-2.5">
           {/* Switch Character Compact Bar */}
           <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -2489,6 +2638,109 @@ export function VirtualAssistant3D({
               >
                 {muted ? 'Bật SFX' : 'Tắt SFX'}
               </button>
+            </div>
+          </div>
+
+          {/* Live Interactive Co-op Control for Running Quiz or Minigame */}
+          {liveActivity && liveActivity.phase === 'playing' && (
+            <div className="bg-gradient-to-br from-[#F0F9FF] via-[#EFF6FF] to-[#FFFDF4] border-2 border-[#7DD3FC] rounded-2xl p-2.5 space-y-2 shadow-2xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#0369A1] truncate">
+                  <Sparkles className="w-3.5 h-3.5 text-[#0EA5E9] shrink-0" />
+                  <span>Đang cùng chơi: {liveActivity.title}</span>
+                </span>
+                {liveActivity.progressLabel && (
+                  <span className="text-[10px] font-bold text-[#475569] tabular-nums shrink-0">
+                    {liveActivity.progressLabel}
+                  </span>
+                )}
+              </div>
+
+              {liveActivity.word && (
+                <div className="flex items-center justify-between gap-2 bg-white border border-[#DCE7F5] rounded-xl px-2.5 py-1.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-[#0F2744] truncate">
+                      Nghe phát âm từ đang luyện
+                    </p>
+                    <p className="text-[11px] text-[#5A6577] truncate">
+                      Hỗ trợ nghe thường hoặc đọc chậm cùng {companion.companionName}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerLiveAssist('speak-normal')}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
+                    >
+                      <Volume2 className="w-3 h-3" />
+                      <span>Nghe</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerLiveAssist('speak-slow')}
+                      className="px-2 py-1 text-[11px] font-bold text-[#0369A1] bg-[#E0F2FE] border border-[#BAE6FD] hover:bg-[#BAE6FD] rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      Chậm
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(liveActivity.assistReady || liveActivity.canHint) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {liveActivity.assistReady && liveActivity.assistLabel && (
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerLiveAssist('powerup')}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-105 rounded-xl shadow-2xs transition-all whitespace-nowrap"
+                    >
+                      <Wand2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{liveActivity.assistLabel}</span>
+                    </button>
+                  )}
+                  {liveActivity.canHint && (
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerLiveAssist('hint')}
+                      className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-300 hover:bg-amber-100 rounded-xl transition-colors whitespace-nowrap"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <span>Gợi ý</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Direct 5-Minigame Launcher Grid inside Bubo */}
+          <div className="bg-white border border-[#DCE7F5] rounded-2xl p-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#0F2744]">
+                <Gamepad2 className="w-3.5 h-3.5 text-[#0284C7]" />
+                <span>Mở Mini Game trực tiếp cùng {companion.companionName}</span>
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {BUBO_MINIGAME_SHORTCUTS.map((game, idx) => {
+                const Icon = game.icon;
+                return (
+                  <button
+                    key={game.id}
+                    type="button"
+                    onClick={() => handleLaunchMinigameFromBubo(game.id)}
+                    className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition-all ${game.accentClass} ${
+                      idx === BUBO_MINIGAME_SHORTCUTS.length - 1 ? 'col-span-2' : ''
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold leading-tight truncate">{game.label}</p>
+                      <p className="text-[10px] opacity-80 leading-tight truncate">{game.desc}</p>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -2532,7 +2784,7 @@ export function VirtualAssistant3D({
             </div>
           )}
 
-          {!inVocabPractice && liveActivity?.word && (
+          {!inVocabPractice && liveActivity?.phase !== 'playing' && liveActivity?.word && (
             <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs font-extrabold text-[#0F2744] truncate">
@@ -2611,6 +2863,12 @@ export function VirtualAssistant3D({
             )}
           </div>
         </div>
+      ) : (
+        <CompanionMemoryPanel
+          uid={user?.uid}
+          companionName={companion.companionName}
+          user={user}
+        />
       )}
 
       {routeView !== 'home' && !user && (
@@ -2715,72 +2973,116 @@ export function VirtualAssistant3D({
     >
       {expanded && renderDrawerContent()}
 
-      {/* Floating Compact Speech Toast / Proactive Prompt above 3D Character when Dialog is closed */}
-      {!expanded && !isWalkingHome && (floatingLine || proactivePrompt) && (
-        <div
-          className={`absolute bottom-[calc(100%+2px)] w-64 bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[#0F2744] shadow-md pointer-events-auto atelier-card-enter ${
-            isOnRightHalf ? 'right-0' : 'left-0'
-          }`}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              {!proactivePrompt && liveActivity && (
-                <p className="text-[10px] font-bold text-[#0284C7] truncate mb-0.5 tabular-nums">
-                  {liveActivity.title}
-                  {liveActivity.progressLabel ? ` · ${liveActivity.progressLabel}` : ''}
-                </p>
-              )}
-              <p className="leading-snug">
-                {proactivePrompt ? proactivePrompt.text : floatingLine}
-              </p>
-            </div>
-            {proactivePrompt && (
-              <button
-                type="button"
-                onClick={() => setProactivePrompt(null)}
-                aria-label="Đóng gợi ý"
-                className="text-[#94A3B8] hover:text-[#0F2744] shrink-0"
+      {/* Floating Compact Speech Toast / Proactive Prompt / Quick Co-op Assist above 3D Character when Dialog is closed */}
+      {!expanded &&
+        !isWalkingHome &&
+        (floatingLine ||
+          proactivePrompt ||
+          (liveActivity?.phase === 'playing' &&
+            (liveActivity.assistReady || liveActivity.canHint))) && (
+          <div
+            className={`absolute bottom-[calc(100%+2px)] w-64 bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[#0F2744] shadow-md pointer-events-auto atelier-card-enter ${
+              isOnRightHalf ? 'right-0' : 'left-0'
+            }`}
+          >
+            {(proactivePrompt || floatingLine) && (
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  {!proactivePrompt && liveActivity && (
+                    <p className="text-[10px] font-bold text-[#0284C7] truncate mb-0.5 tabular-nums">
+                      {liveActivity.title}
+                      {liveActivity.progressLabel ? ` · ${liveActivity.progressLabel}` : ''}
+                    </p>
+                  )}
+                  <p className="leading-snug">
+                    {proactivePrompt ? proactivePrompt.text : floatingLine}
+                  </p>
+                </div>
+                {proactivePrompt && (
+                  <button
+                    type="button"
+                    onClick={() => setProactivePrompt(null)}
+                    aria-label="Đóng gợi ý"
+                    className="text-[#94A3B8] hover:text-[#0F2744] shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+            {proactivePrompt && (proactivePrompt.primary || proactivePrompt.secondary) ? (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {proactivePrompt.primary && (
+                  <button
+                    type="button"
+                    onClick={() => executeNavOrCare(proactivePrompt.primary!.action)}
+                    className="px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
+                  >
+                    {proactivePrompt.primary.label}
+                  </button>
+                )}
+                {proactivePrompt.secondary && (
+                  <button
+                    type="button"
+                    onClick={() => executeNavOrCare(proactivePrompt.secondary!.action)}
+                    className="px-2.5 py-1 text-[11px] font-bold text-[#0F2744] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-lg transition-colors whitespace-nowrap"
+                  >
+                    {proactivePrompt.secondary.label}
+                  </button>
+                )}
+              </div>
+            ) : !proactivePrompt &&
+              liveActivity?.phase === 'playing' &&
+              (liveActivity.assistReady || liveActivity.canHint || liveActivity.word) ? (
+              <div
+                className={`${
+                  floatingLine ? 'mt-2 pt-2 border-t border-[#DCE7F5] ' : ''
+                }flex flex-wrap items-center gap-1.5`}
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
+                {liveActivity.assistReady && liveActivity.assistLabel && (
+                  <button
+                    type="button"
+                    onClick={() => handleTriggerLiveAssist('powerup')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
+                  >
+                    <Wand2 className="w-3 h-3 shrink-0" />
+                    <span>{liveActivity.assistLabel}</span>
+                  </button>
+                )}
+                {liveActivity.canHint && (
+                  <button
+                    type="button"
+                    onClick={() => handleTriggerLiveAssist('hint')}
+                    className="px-2 py-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-300 hover:bg-amber-100 rounded-lg transition-colors whitespace-nowrap"
+                  >
+                    Gợi ý
+                  </button>
+                )}
+                {liveActivity.word && (
+                  <button
+                    type="button"
+                    onClick={() => handleTriggerLiveAssist('speak-slow')}
+                    className="px-2 py-1 text-[11px] font-bold text-[#0369A1] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-lg transition-colors whitespace-nowrap"
+                  >
+                    Nghe chậm
+                  </button>
+                )}
+              </div>
+            ) : (
+              isSulky && (
+                <button
+                  type="button"
+                  onClick={handleSootheOrPet}
+                  className="mt-1.5 text-[11px] font-bold text-[#059669] hover:underline"
+                >
+                  {pats > 0
+                    ? `Nhấn để dỗ ${companion.companionName} hết giận →`
+                    : `Thắng thử thách để dỗ ${companion.companionName} →`}
+                </button>
+              )
             )}
           </div>
-          {proactivePrompt && (proactivePrompt.primary || proactivePrompt.secondary) ? (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {proactivePrompt.primary && (
-                <button
-                  type="button"
-                  onClick={() => executeNavOrCare(proactivePrompt.primary!.action)}
-                  className="px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
-                >
-                  {proactivePrompt.primary.label}
-                </button>
-              )}
-              {proactivePrompt.secondary && (
-                <button
-                  type="button"
-                  onClick={() => executeNavOrCare(proactivePrompt.secondary!.action)}
-                  className="px-2.5 py-1 text-[11px] font-bold text-[#0F2744] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-lg transition-colors whitespace-nowrap"
-                >
-                  {proactivePrompt.secondary.label}
-                </button>
-              )}
-            </div>
-          ) : (
-            isSulky && (
-              <button
-                type="button"
-                onClick={handleSootheOrPet}
-                className="mt-1.5 text-[11px] font-bold text-[#059669] hover:underline"
-              >
-                {pats > 0
-                  ? `Nhấn để dỗ ${companion.companionName} hết giận →`
-                  : `Thắng thử thách để dỗ ${companion.companionName} →`}
-              </button>
-            )
-          )}
-        </div>
-      )}
+        )}
 
       {/* Direct 3D Character Avatar Stage (Transparent over viewport, draggable) */}
       <div

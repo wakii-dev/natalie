@@ -1,85 +1,90 @@
-export interface BriefingInput {
-  nickname?: string;
-  dueCount: number;
-  patternTop?: { wordKey: string; missCount: number };
-  streak: number;
-}
+import { CompanionGuidance, getEffectiveStreakInfo, getLocalDateKey } from './companion';
+import { CompanionMemory, resolveNickname } from './companionMemory';
+import type { CloudCompanionState } from './firestoreSync';
 
-export interface Briefing {
+const BRIEFING_SPOKEN_PREFIX = 'flyers_briefing_spoken_v1_';
+
+export interface CompanionBriefing {
+  headline: string;
   line: string;
-  tone: 'due' | 'weak' | 'streak' | 'fresh';
-  cta: 'review' | null;
+  spokenLine: string;
 }
 
-// Hero Briefing: 1 câu chào + việc cần làm hôm nay. Ưu tiên due > weak > streak > fresh.
-export function buildBriefing(input: BriefingInput): Briefing {
-  const hi = input.nickname ? `${input.nickname} ơi, ` : '';
-  if (input.dueCount > 0) {
+export function buildBriefing(params: {
+  companion: CloudCompanionState;
+  guidance: CompanionGuidance;
+  memory: CompanionMemory;
+  user?: { displayName?: string | null; email?: string | null } | null;
+}): CompanionBriefing {
+  const { companion, guidance, memory, user } = params;
+  const buddyName = companion.companionName || 'Bubo';
+  const learnerName = resolveNickname(memory, user);
+  const streakInfo = getEffectiveStreakInfo(companion);
+  const dueCount = guidance.srsSummary?.dueCount || 0;
+
+  if (guidance.actionKind === 'signin') {
     return {
-      line: `${hi}có ${input.dueCount} từ đến hạn ôn hôm nay rồi đó — bấm ôn ngay nha!`,
-      tone: 'due',
-      cta: 'review',
+      headline: `Chào ${learnerName}!`,
+      line: `Mình là ${buddyName}. Đăng nhập Google để lưu chuỗi ngày và mở lộ trình lớp học nhé!`,
+      spokenLine: `Hello ${learnerName}! Sign in to start learning with ${buddyName}.`,
     };
   }
-  if (input.patternTop) {
+
+  if (guidance.actionKind === 'focus-join') {
     return {
-      line: `${hi}hôm nay không có từ đến hạn, nhưng '${input.patternTop.wordKey}' cứ hay sai với cậu — nhớ để ý từ đó nha.`,
-      tone: 'weak',
-      cta: null,
+      headline: `Chào ${learnerName}!`,
+      line: `Nhập mã lớp cô giáo gửi để ${buddyName} mở đúng bài học và trò chơi của lớp mình nhé!`,
+      spokenLine: `Welcome ${learnerName}! Enter your class code to unlock today's lessons.`,
     };
   }
-  if (input.streak >= 2) {
+
+  if (guidance.urgentNote) {
     return {
-      line: `${hi}chuỗi ${input.streak} ngày học liên tiếp rồi, giỏi lắm! Hôm nay học tiếp để giữ chuỗi nha.`,
-      tone: 'streak',
-      cta: null,
+      headline: `${buddyName} nhắc ${learnerName}`,
+      line: `${guidance.urgentNote}: ${guidance.headline}. Làm ngay để giữ tiến độ lớp (+${guidance.rewardXpHint} XP)!`,
+      spokenLine: `Hi ${learnerName}! You have an urgent task today.`,
     };
   }
-  return { line: `${hi}hôm nay học từ mới hay ôn bài đều được nè — bắt đầu khi cậu sẵn sàng nha!`, tone: 'fresh', cta: null };
+
+  if (dueCount >= 4) {
+    return {
+      headline: `Chào ${learnerName}!`,
+      line: `Có ${dueCount} từ sắp quên cần ôn hôm nay. Cùng ${buddyName} ôn nhanh 2 phút nhé!`,
+      spokenLine: `Hi ${learnerName}! You have ${dueCount} words ready to review.`,
+    };
+  }
+
+  if (streakInfo.atRiskToday && streakInfo.displayStreak > 0) {
+    return {
+      headline: `Chào ${learnerName}!`,
+      line: `Chuỗi ${streakInfo.displayStreak} ngày đang chờ bạn giữ lửa! Hoàn thành nhiệm vụ hôm nay nhé.`,
+      spokenLine: `Hi ${learnerName}! Let's keep your ${streakInfo.displayStreak} day streak alive.`,
+    };
+  }
+
+  const prefHint =
+    memory.preferences.length > 0 ? ` (${memory.preferences[0]})` : '';
+  return {
+    headline: `Chào ${learnerName}!`,
+    line: `Hôm nay ${buddyName} gợi ý: ${guidance.headline}${prefHint}.`,
+    spokenLine: `Hi ${learnerName}! Ready for today's Flyers practice?`,
+  };
 }
 
-const LAST_BRIEFING_KEY = 'flyers_last_briefing_at';
-const ASSISTANT_PREFS_KEY = 'flyers_3d_assistant_prefs_v2';
-
-interface AssistantPrefs {
-  muted: boolean;
-  voiceReply: boolean;
-}
-
-function readAssistantPrefs(): AssistantPrefs {
+export function shouldSpeakBriefing(uid?: string | null, todayKey: string = getLocalDateKey()): boolean {
   try {
-    const raw = localStorage.getItem(ASSISTANT_PREFS_KEY);
-    if (!raw) return { muted: false, voiceReply: true };
-    const parsed = JSON.parse(raw) as Partial<AssistantPrefs>;
-    return {
-      muted: Boolean(parsed.muted),
-      voiceReply: parsed.voiceReply === undefined ? true : Boolean(parsed.voiceReply),
-    };
-  } catch {
-    return { muted: false, voiceReply: true };
-  }
-}
-
-// Chỉ đọc to briefing 1 lần/ngày + tôn trọng muted/voiceReply của pill VA3D.
-export function shouldSpeakBriefing(now: number): boolean {
-  try {
-    const prefs = readAssistantPrefs();
-    if (prefs.muted || !prefs.voiceReply) return false;
-    const raw = localStorage.getItem(LAST_BRIEFING_KEY);
-    if (raw && new Date(Number(raw)).toDateString() === new Date(now).toDateString()) {
-      return false;
-    }
-    return true;
+    const key = `${BRIEFING_SPOKEN_PREFIX}${uid || 'guest'}`;
+    return globalThis.localStorage?.getItem(key) !== todayKey;
   } catch {
     return false;
   }
 }
 
-// Vẫn lưu timestamp dù muted — banner vẫn hiện, chỉ bỏ đọc to.
-export function markBriefingSpoken(now: number): void {
+export function markBriefingSpoken(uid?: string | null, todayKey: string = getLocalDateKey()): void {
   try {
-    localStorage.setItem(LAST_BRIEFING_KEY, String(now));
+    const key = `${BRIEFING_SPOKEN_PREFIX}${uid || 'guest'}`;
+    globalThis.localStorage?.setItem(key, todayKey);
   } catch {
-    // storage unavailable (private mode) — bỏ qua
+    // Ignore storage quota errors
   }
 }

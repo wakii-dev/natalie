@@ -13,7 +13,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { emitLiveActivityEvent } from '../utils/petBridge';
+import { recordVocabSignal } from '../utils/companion';
+import {
+  ASSISTANT_COACH_COMMAND_EVENT,
+  AssistantCoachCommandDetail,
+  emitLiveActivityEvent,
+} from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
 import {
   playBlitzCorrectFx,
@@ -21,8 +26,10 @@ import {
   playMissLetterFx,
   playVictoryFx,
 } from '../utils/soundFx';
+import { pickSrsPrioritizedPool, recordSrsReview } from '../utils/vocabSrs';
 
 interface WordBlitzGameProps {
+  uid?: string;
   items: VocabItem[];
   deckTitle: string;
 }
@@ -84,7 +91,7 @@ function buildQuestion(
   return { item: target, askEn, options };
 }
 
-export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
+export function WordBlitzGame({ uid, items, deckTitle }: WordBlitzGameProps) {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [blitzDir, setBlitzDir] = useState<BlitzDirection>('mixed');
   const [durationSec, setDurationSec] = useState<BlitzDuration>(60);
@@ -94,6 +101,7 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
   const [question, setQuestion] = useState<BlitzQuestion | null>(null);
   const [eliminatedIds, setEliminatedIds] = useState<string[]>([]);
   const [fiftyFiftyLeft, setFiftyFiftyLeft] = useState<number>(1);
+  const [buboBoostLeft, setBuboBoostLeft] = useState<number>(1);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
 
   const [score, setScore] = useState<number>(0);
@@ -140,7 +148,7 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
     (avoidId?: string): VocabItem | null => {
       if (uniquePool.length === 0) return null;
       if (queueRef.current.length === 0) {
-        const fresh = shuffleList(uniquePool);
+        const fresh = pickSrsPrioritizedPool(uid, uniquePool, uniquePool.length);
         if (fresh.length > 1 && avoidId && fresh[0].id === avoidId) {
           const lastIdx = fresh.length - 1;
           [fresh[0], fresh[lastIdx]] = [fresh[lastIdx], fresh[0]];
@@ -149,7 +157,7 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
       }
       return queueRef.current.shift() ?? uniquePool[0];
     },
-    [uniquePool]
+    [uniquePool, uid]
   );
 
   const loadQuestion = useCallback(
@@ -220,7 +228,7 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
 
   const startGame = (chosenDir: BlitzDirection = blitzDir, chosenDur: BlitzDuration = durationSec) => {
     clearNextTimer();
-    queueRef.current = shuffleList(uniquePool);
+    queueRef.current = pickSrsPrioritizedPool(uid, uniquePool, uniquePool.length);
     setBlitzDir(chosenDir);
     setDurationSec(chosenDur);
     setTimeLeft(chosenDur);
@@ -231,6 +239,7 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
     setTotalAnswered(0);
     setMissedItems([]);
     setFiftyFiftyLeft(1);
+    setBuboBoostLeft(1);
     setFeedbackBanner('Chọn nhanh đáp án đúng hoặc nhấn phím 1 - 4!');
     setGameState('PLAYING');
     loadQuestion(chosenDir);
@@ -244,7 +253,10 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
       score: 0,
       combo: 0,
       progressLabel: `${chosenDur}s · 0 đ`,
-      message: 'Đua Tốc Độ bắt đầu! Bấm nhanh đáp án đúng hoặc phím 1-4 nhé!',
+      assistKind: 'fifty-fifty',
+      assistLabel: 'Bubo 50/50 +8s',
+      assistReady: true,
+      message: 'Đua Tốc Độ bắt đầu! Bấm nhanh đáp án đúng hoặc gọi mình trợ giúp 50/50 +8s nhé!',
     });
   };
 
@@ -298,6 +310,9 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
       const multiplier = nextStreak >= 6 ? 3 : nextStreak >= 3 ? 2 : 1;
       const gained = 100 * multiplier;
       const timeBonus = nextStreak > 0 && nextStreak % 5 === 0 ? 3 : 0;
+
+      recordVocabSignal(uid, question.item, true, 'choice');
+      recordSrsReview(uid, question.item, multiplier >= 2 ? 5 : 4);
 
       setStreak(nextStreak);
       setMaxStreak((prev) => Math.max(prev, nextStreak));
@@ -356,6 +371,8 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
       }, 280);
     } else {
       setStreak(0);
+      recordVocabSignal(uid, question.item, false, 'choice');
+      recordSrsReview(uid, question.item, 1);
       if (soundEnabled) playMissLetterFx();
       setMissedItems((prev) =>
         prev.some((m) => m.id === question.item.id) ? prev : [...prev, question.item]
@@ -406,9 +423,60 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
       score,
       combo: streak,
       progressLabel: `${timeLeft}s · ${score}đ`,
+      assistKind: 'fifty-fifty',
+      assistLabel: buboBoostLeft > 0 ? 'Bubo +8s' : 'Đã dùng trợ giúp',
+      assistReady: buboBoostLeft > 0,
       message: 'Đã bật 50/50 gạch 2 đáp án sai cho cậu rồi nè!',
     });
   };
+
+  const handleBuboTimeBoost = () => {
+    if (gameState !== 'PLAYING' || buboBoostLeft <= 0) return;
+    setBuboBoostLeft(0);
+    setTimeLeft((prev) => prev + 8);
+    if (question && eliminatedIds.length === 0 && selectedOptionId === null) {
+      const wrongOpts = question.options.filter((opt) => !opt.isCorrect);
+      setEliminatedIds(shuffleList(wrongOpts).slice(0, 2).map((o) => o.id));
+    }
+    if (soundEnabled) playFeverUpFx();
+    setFeedbackBanner('Bubo tiếp sức +8 giây và loại bớt đáp án sai!');
+    emitLiveActivityEvent({
+      activityKind: 'blitz',
+      title: 'Đua Tốc Độ 60s',
+      phase: 'playing',
+      outcome: 'great',
+      emote: 'celebrate',
+      jumpSpin: true,
+      word: question
+        ? { en: question.item.en, vi: question.item.vi, example: question.item.example }
+        : null,
+      score,
+      combo: streak,
+      progressLabel: `${timeLeft + 8}s · ${score}đ`,
+      assistKind: 'fifty-fifty',
+      assistLabel: 'Đã tiếp sức +8s',
+      assistReady: false,
+      message: 'Tăng tốc! Mình vừa tiếp thêm +8 giây cho cậu rồi đó!',
+    });
+  };
+
+  useEffect(() => {
+    const onCoachCmd = (ev: Event) => {
+      const detail = (ev as CustomEvent<AssistantCoachCommandDetail>).detail;
+      if (!detail || gameState !== 'PLAYING') return;
+      if (detail.command === 'powerup') {
+        if (buboBoostLeft > 0) handleBuboTimeBoost();
+        else handleUseFiftyFifty();
+      } else if (detail.command === 'hint') {
+        if (fiftyFiftyLeft > 0) handleUseFiftyFifty();
+        else if (buboBoostLeft > 0) handleBuboTimeBoost();
+      } else if (detail.command === 'speak-slow' && question) {
+        speakEnglish(question.item.en, 0.7);
+      }
+    };
+    window.addEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+    return () => window.removeEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+  });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -661,6 +729,17 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
             >
               <Sparkles className="w-3.5 h-3.5" />
               50/50 ({fiftyFiftyLeft})
+            </button>
+
+            <button
+              type="button"
+              disabled={buboBoostLeft <= 0}
+              onClick={handleBuboTimeBoost}
+              title="Bubo tiếp sức +8 giây"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-xs font-extrabold text-slate-950 transition-colors"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              Bubo +8s ({buboBoostLeft})
             </button>
 
             <button

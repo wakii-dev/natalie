@@ -554,3 +554,64 @@ export function pickSrsWeightedChallengeTarget(
     isSrsDue: false,
   };
 }
+
+/**
+ * Pure helper: orders candidates by SRS priority (due & high-lapse & low-recall first),
+ * then unseen words, then strong words.
+ */
+export function sortItemsBySrsPriority(
+  candidates: VocabItem[],
+  srsMap: Record<string, VocabSrsCard>,
+  now: number = Date.now()
+): { item: VocabItem; priority: number; isDue: boolean }[] {
+  const seen = new Set<string>();
+  const scored: { item: VocabItem; priority: number; isDue: boolean }[] = [];
+
+  for (const item of candidates) {
+    const key = normalizeSrsWordKey(item.en);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+
+    const card = srsMap[key];
+    if (!card) {
+      // Unseen words get moderate priority so new vocabulary still mixes into games
+      scored.push({ item, priority: 260, isDue: false });
+      continue;
+    }
+
+    const strength = computeMemoryStrength(card, now);
+    scored.push({
+      item,
+      priority: strength.priorityScore,
+      isDue: strength.isDue,
+    });
+  }
+
+  scored.sort((a, b) => b.priority - a.priority);
+  return scored;
+}
+
+/**
+ * Picks up to `count` items prioritizing due/weak SRS words while keeping variety
+ * with slight randomization within priority tiers.
+ */
+export function pickSrsPrioritizedPool(
+  uid: string | undefined,
+  candidates: VocabItem[],
+  count: number,
+  now: number = Date.now()
+): VocabItem[] {
+  if (candidates.length === 0 || count <= 0) return [];
+  const srsMap = readVocabSrsMap(uid);
+  const ranked = sortItemsBySrsPriority(candidates, srsMap, now);
+  const take = Math.min(count, ranked.length);
+  const poolWindow = Math.min(ranked.length, Math.max(take + 4, Math.ceil(take * 1.4)));
+  const topSlice = ranked.slice(0, poolWindow).map((entry) => entry.item);
+
+  // Light Fisher-Yates shuffle on top priority slice so consecutive rounds stay fresh
+  for (let i = topSlice.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [topSlice[i], topSlice[j]] = [topSlice[j], topSlice[i]];
+  }
+  return topSlice.slice(0, take);
+}

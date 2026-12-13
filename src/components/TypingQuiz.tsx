@@ -1,8 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, HelpCircle, RotateCcw, SkipForward, Volume2, XCircle } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
 import { deriveTwoLetterPrefix } from '../utils/answerMatch';
+import {
+  ASSISTANT_COACH_COMMAND_EVENT,
+  AssistantCoachCommandDetail,
+  emitLiveActivityEvent,
+} from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
+import { buildProgressiveCoachCue } from '../utils/studyCoach';
+import { AssistantCoachBar } from './AssistantCoachBar';
 import { ExampleSentence } from './ExampleSentence';
 
 export type Direction = 'vi-to-en' | 'en-to-vi';
@@ -90,6 +97,7 @@ export function TypingQuiz({
 }: TypingQuizProps) {
   const [answer, setAnswer] = useState('');
   const [hintLevel, setHintLevel] = useState(0);
+  const [wrongAttempts, setWrongAttempts] = useState(0);
   const [showMeaning, setShowMeaning] = useState(false);
   const [showTwoLetterPrefix, setShowTwoLetterPrefix] = useState(
     () => dictationMode || deckTitle.toLowerCase().includes('part 1')
@@ -113,15 +121,68 @@ export function TypingQuiz({
     feedback?.status === 'correct' || feedback?.status === 'skipped';
 
   const isPart1Deck = deckTitle.toLowerCase().includes('part 1');
+  const activityKind = dictationMode ? 'review' : 'flashcards';
+  const activityTitle = dictationMode
+    ? `Nghe chính tả · ${deckTitle}`
+    : `Luyện gõ từ · ${deckTitle}`;
+
+  const coachCue = useMemo(() => {
+    if (!currentItem) return null;
+    return buildProgressiveCoachCue(currentItem, {
+      mode: dictationMode ? 'dictation' : 'typing',
+      direction: dictationMode ? 'vi-to-en' : direction,
+      hintLevel,
+      wrongAttempts,
+    });
+  }, [currentItem, dictationMode, direction, hintLevel, wrongAttempts]);
 
   useEffect(() => {
     setAnswer('');
     setHintLevel(0);
+    setWrongAttempts(0);
     setShowMeaning(isPart1Deck);
     setFeedback(null);
 
-    if (currentItem && (dictationMode || (direction === 'en-to-vi' && autoSpeak))) {
-      speakEnglish(currentItem.en);
+    if (currentItem) {
+      if (dictationMode || (direction === 'en-to-vi' && autoSpeak)) {
+        speakEnglish(currentItem.en);
+      }
+      const cue = buildProgressiveCoachCue(currentItem, {
+        mode: dictationMode ? 'dictation' : 'typing',
+        direction: dictationMode ? 'vi-to-en' : direction,
+        hintLevel: 0,
+        wrongAttempts: 0,
+      });
+      emitLiveActivityEvent({
+        activityKind,
+        title: activityTitle,
+        phase: 'playing',
+        outcome: 'info',
+        emote: 'nod',
+        silentSpeech: true,
+        word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+        progressLabel: `Câu ${currentIndex + 1}/${items.length}`,
+        hintText: cue.tip,
+        canHint: true,
+        assistLabel: 'Gợi ý chữ cái',
+        assistKind: 'hint',
+        assistReady: true,
+      });
+    } else if (items.length > 0 && isCompleted) {
+      const accuracy = Math.round((score / items.length) * 100);
+      emitLiveActivityEvent({
+        activityKind,
+        title: activityTitle,
+        phase: 'round_end',
+        outcome: accuracy >= 80 ? 'great' : 'good',
+        emote: accuracy >= 80 ? 'celebrate' : 'happy',
+        score,
+        progressLabel: `${score}/${items.length} (${accuracy}%)`,
+        message:
+          accuracy >= 80
+            ? `Xuất sắc ${score}/${items.length} câu! Chơi mini game ăn mừng cùng mình nhé!`
+            : `Cậu đã hoàn thành ${score}/${items.length} câu! Ôn thêm một vòng game nhẹ nhàng nha.`,
+      });
     }
 
     const focusTimer = window.setTimeout(() => {
@@ -129,7 +190,29 @@ export function TypingQuiz({
     }, 30);
 
     return () => window.clearTimeout(focusTimer);
-  }, [currentIndex, items, direction, autoSpeak, dictationMode, isPart1Deck]);
+  }, [
+    currentIndex,
+    items,
+    direction,
+    autoSpeak,
+    dictationMode,
+    isPart1Deck,
+    isCompleted,
+    score,
+    activityKind,
+    activityTitle,
+    currentItem,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      emitLiveActivityEvent({
+        activityKind,
+        title: activityTitle,
+        phase: 'exit',
+      });
+    };
+  }, [activityKind, activityTitle]);
 
   useEffect(() => {
     const onWindowKeyDown = (e: KeyboardEvent) => {
@@ -178,9 +261,9 @@ export function TypingQuiz({
       : currentItem.en
     : '';
 
-  const advanceToNext = () => {
+  const advanceToNext = useCallback(() => {
     onIndexChange(currentIndex + 1);
-  };
+  }, [currentIndex, onIndexChange]);
 
   const handleCheck = () => {
     if (!currentItem) return;
@@ -213,8 +296,22 @@ export function TypingQuiz({
       }
       setFeedback({
         status: 'correct',
-        message: 'Chính xác!',
+        message: 'Tuyệt vời! Chính xác rồi!',
         expected: targetAnswer,
+      });
+      emitLiveActivityEvent({
+        activityKind,
+        title: activityTitle,
+        phase: 'playing',
+        outcome: 'good',
+        emote: 'celebrate',
+        jumpSpin: true,
+        moodDelta: 4,
+        word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+        progressLabel: `Câu ${currentIndex + 1}/${items.length}`,
+        message: `Chính xác "${currentItem.en}"! Cậu nhớ rất chắc đấy!`,
+        canHint: false,
+        assistReady: false,
       });
       window.setTimeout(() => {
         nextBtnRef.current?.focus();
@@ -223,10 +320,33 @@ export function TypingQuiz({
       if (answeredIds[currentItem.id] === undefined) {
         onResult(currentItem.id, false);
       }
+      const nextWrong = wrongAttempts + 1;
+      setWrongAttempts(nextWrong);
+      const nextCue = buildProgressiveCoachCue(currentItem, {
+        mode: dictationMode ? 'dictation' : 'typing',
+        direction: effectiveDirection,
+        hintLevel,
+        wrongAttempts: nextWrong,
+      });
       setFeedback({
         status: 'wrong',
-        message: 'Chưa đúng. Hãy thử lại hoặc bấm Bỏ qua.',
+        message: 'Suýt đúng rồi! Xem gợi ý của Bubo bên trên rồi thử lại nhé.',
         expected: targetAnswer,
+      });
+      emitLiveActivityEvent({
+        activityKind,
+        title: activityTitle,
+        phase: 'playing',
+        outcome: 'miss',
+        emote: 'think',
+        word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+        progressLabel: `Câu ${currentIndex + 1}/${items.length}`,
+        hintText: nextCue.tip,
+        canHint: true,
+        assistLabel: 'Mở gợi ý chữ',
+        assistKind: 'hint',
+        assistReady: true,
+        message: nextCue.tip,
       });
       window.setTimeout(() => {
         inputRef.current?.focus();
@@ -244,20 +364,84 @@ export function TypingQuiz({
     }
     setFeedback({
       status: 'skipped',
-      message: 'Đã bỏ qua câu này.',
+      message: 'Không sao, xem đáp án và nhớ cho lần sau nhé!',
       expected: targetAnswer,
+    });
+    emitLiveActivityEvent({
+      activityKind,
+      title: activityTitle,
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'nod',
+      word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+      progressLabel: `Câu ${currentIndex + 1}/${items.length}`,
+      canHint: false,
+      assistReady: false,
+      message: `Đáp án là "${targetAnswer}" (${currentItem.vi}). Đọc nhẩm 1 lần nào!`,
     });
     window.setTimeout(() => {
       nextBtnRef.current?.focus();
     }, 20);
   };
 
-  const handleHint = () => {
+  const handleHint = useCallback(() => {
     if (!currentItem || isLocked) return;
     const letterCount = targetAnswer.replace(/[\s/]/g, '').length;
-    setHintLevel((prev) => Math.min(prev + 1, Math.max(1, letterCount - 1)));
+    const nextHint = Math.min(hintLevel + 1, Math.max(1, letterCount - 1));
+    setHintLevel(nextHint);
+    const nextCue = buildProgressiveCoachCue(currentItem, {
+      mode: dictationMode ? 'dictation' : 'typing',
+      direction: effectiveDirection,
+      hintLevel: nextHint,
+      wrongAttempts,
+    });
+    emitLiveActivityEvent({
+      activityKind,
+      title: activityTitle,
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'talk',
+      word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+      progressLabel: `Câu ${currentIndex + 1}/${items.length}`,
+      hintText: nextCue.tip,
+      canHint: true,
+      assistLabel: 'Thêm 1 chữ cái',
+      assistKind: 'hint',
+      assistReady: true,
+      message: `Mình hé lộ gợi ý: ${buildMaskedHint(targetAnswer, nextHint)}`,
+    });
     inputRef.current?.focus();
-  };
+  }, [
+    currentItem,
+    isLocked,
+    targetAnswer,
+    hintLevel,
+    dictationMode,
+    effectiveDirection,
+    wrongAttempts,
+    activityKind,
+    activityTitle,
+    currentIndex,
+    items.length,
+  ]);
+
+  useEffect(() => {
+    const onCoachCmd = (ev: Event) => {
+      const detail = (ev as CustomEvent<AssistantCoachCommandDetail>).detail;
+      if (!detail || isCompleted || !currentItem) return;
+      if (detail.command === 'hint' || detail.command === 'powerup') {
+        handleHint();
+      } else if (detail.command === 'speak-slow') {
+        speakEnglish(currentItem.en, 0.7);
+      } else if (detail.command === 'speak-normal') {
+        speakEnglish(currentItem.en, 0.96);
+      } else if (detail.command === 'next' && isLocked) {
+        advanceToNext();
+      }
+    };
+    window.addEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+    return () => window.removeEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+  }, [isCompleted, currentItem, isLocked, handleHint, advanceToNext]);
 
   if (items.length === 0) {
     return (
@@ -398,6 +582,37 @@ export function TypingQuiz({
           style={{ width: `${progressPercent}%` }}
         />
       </div>
+
+      {coachCue && (
+        <div className="mt-4">
+          <AssistantCoachBar
+            headline={
+              feedback?.status === 'correct'
+                ? 'Chính xác rồi! Giỏi lắm!'
+                : coachCue.headline
+            }
+            tip={
+              feedback?.status === 'correct'
+                ? `Cậu nắm rất chắc từ "${currentItem?.en}" rồi. Bấm Next để sang câu tiếp nhé!`
+                : coachCue.tip
+            }
+            badgeText={coachCue.syllableHint || undefined}
+            tone={
+              feedback?.status === 'correct'
+                ? 'good'
+                : wrongAttempts > 0
+                ? 'encourage'
+                : 'coach'
+            }
+            word={currentItem}
+            hintLabel="Mở 1 chữ"
+            hintDisabled={isLocked}
+            onHint={handleHint}
+            quickGameId={dictationMode ? 'scramble' : 'boss'}
+            quickGameLabel="Đấu Boss ôn từ"
+          />
+        </div>
+      )}
 
       {dictationMode ? (
         <div className="mt-5 mb-5 sm:mt-8 sm:mb-6 text-center">

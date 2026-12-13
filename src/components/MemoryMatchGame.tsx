@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   CheckCircle2,
   Clock,
+  Eye,
   Flame,
   Layers,
   RotateCcw,
@@ -13,7 +14,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { emitLiveActivityEvent } from '../utils/petBridge';
+import { recordVocabSignal } from '../utils/companion';
+import {
+  ASSISTANT_COACH_COMMAND_EVENT,
+  AssistantCoachCommandDetail,
+  emitLiveActivityEvent,
+} from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
 import {
   playFlipCardFx,
@@ -21,8 +27,10 @@ import {
   playMissLetterFx,
   playVictoryFx,
 } from '../utils/soundFx';
+import { pickSrsPrioritizedPool, recordSrsReview } from '../utils/vocabSrs';
 
 interface MemoryMatchGameProps {
+  uid?: string;
   items: VocabItem[];
   deckTitle: string;
 }
@@ -53,7 +61,7 @@ function formatDuration(sec: number): string {
   return `${mins}:${rem.toString().padStart(2, '0')}`;
 }
 
-export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
+export function MemoryMatchGame({ uid, items, deckTitle }: MemoryMatchGameProps) {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [matchMode, setMatchMode] = useState<MatchMode>('flip');
   const [pairSize, setPairSize] = useState<PairSize>(6);
@@ -64,6 +72,8 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
   const [selectedUids, setSelectedUids] = useState<string[]>([]);
   const [matchedPairIds, setMatchedPairIds] = useState<string[]>([]);
   const [mismatchUids, setMismatchUids] = useState<string[]>([]);
+  const [peekUids, setPeekUids] = useState<string[]>([]);
+  const [peekLeft, setPeekLeft] = useState<number>(1);
 
   const [moves, setMoves] = useState<number>(0);
   const [score, setScore] = useState<number>(0);
@@ -74,6 +84,7 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
   const [statusMessage, setStatusMessage] = useState<string>('');
 
   const lockTimeoutRef = useRef<number | null>(null);
+  const peekTimeoutRef = useRef<number | null>(null);
 
   const uniquePool = useMemo(() => {
     const seenEn = new Set<string>();
@@ -95,6 +106,10 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
     if (lockTimeoutRef.current !== null) {
       window.clearTimeout(lockTimeoutRef.current);
       lockTimeoutRef.current = null;
+    }
+    if (peekTimeoutRef.current !== null) {
+      window.clearTimeout(peekTimeoutRef.current);
+      peekTimeoutRef.current = null;
     }
   };
 
@@ -126,7 +141,7 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
   const startGame = (chosenMode: MatchMode = matchMode, chosenPairs: PairSize = pairSize) => {
     clearPendingTimeout();
     const targetPairs = Math.min(chosenPairs, uniquePool.length);
-    const picked = shuffleList(uniquePool).slice(0, targetPairs);
+    const picked = pickSrsPrioritizedPool(uid, uniquePool, targetPairs);
 
     const deckCards: MemoryCard[] = shuffleList(
       picked.flatMap((item) => [
@@ -152,6 +167,8 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
     setSelectedUids([]);
     setMatchedPairIds([]);
     setMismatchUids([]);
+    setPeekUids([]);
+    setPeekLeft(1);
     setMoves(0);
     setScore(0);
     setCombo(0);
@@ -174,12 +191,71 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
       score: 0,
       combo: 0,
       progressLabel: `0/${targetPairs} cặp`,
+      assistKind: 'peek-pair',
+      assistLabel: 'Bubo soi 1 cặp',
+      assistReady: true,
       message:
         chosenMode === 'flip'
-          ? 'Bắt đầu Lật Thẻ! Cậu lật thẻ đầu tiên đi nào!'
+          ? 'Bắt đầu Lật Thẻ! Cậu có thể nhờ mình soi giúp 1 cặp thẻ bất kỳ lúc nào nha!'
           : 'Nối Cặp Siêu Tốc bắt đầu! Ghép thật nhanh nhé!',
     });
   };
+
+  const handleBuboPeek = useCallback(() => {
+    if (gameState !== 'PLAYING' || peekLeft <= 0 || peekUids.length > 0) return;
+    const unmatchedItem = roundItems.find((item) => !matchedPairIds.includes(item.id));
+    if (!unmatchedItem) return;
+    const pairCards = cards.filter((c) => c.pairId === unmatchedItem.id).map((c) => c.uid);
+    if (pairCards.length < 2) return;
+
+    setPeekLeft((prev) => Math.max(0, prev - 1));
+    setPeekUids(pairCards);
+    setStatusMessage(
+      `Bubo soi giúp cặp "${unmatchedItem.en}" = "${unmatchedItem.vi}" trong 1.8 giây!`
+    );
+    if (soundEnabled) {
+      playFlipCardFx();
+      speakEnglish(unmatchedItem.en);
+    }
+    emitLiveActivityEvent({
+      activityKind: 'memory',
+      title: 'Lật Thẻ Ghép Cặp',
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'happy',
+      jumpSpin: true,
+      word: { en: unmatchedItem.en, vi: unmatchedItem.vi, example: unmatchedItem.example },
+      score,
+      combo,
+      progressLabel: `${matchedPairIds.length}/${roundItems.length} cặp`,
+      assistKind: 'peek-pair',
+      assistLabel: 'Đã dùng Soi cặp',
+      assistReady: false,
+      message: `Mình nhá sáng cặp "${unmatchedItem.en}" – "${unmatchedItem.vi}" rồi đó, bấm ghép ngay!`,
+    });
+
+    if (peekTimeoutRef.current !== null) {
+      window.clearTimeout(peekTimeoutRef.current);
+    }
+    peekTimeoutRef.current = window.setTimeout(() => {
+      setPeekUids([]);
+      peekTimeoutRef.current = null;
+    }, 1800);
+  }, [gameState, peekLeft, peekUids.length, roundItems, matchedPairIds, cards, soundEnabled, score, combo]);
+
+  useEffect(() => {
+    const onCoachCmd = (ev: Event) => {
+      const detail = (ev as CustomEvent<AssistantCoachCommandDetail>).detail;
+      if (!detail || gameState !== 'PLAYING') return;
+      if (detail.command === 'powerup' || detail.command === 'hint') {
+        handleBuboPeek();
+      } else if (detail.command === 'speak-slow' && lastMatchedItem) {
+        speakEnglish(lastMatchedItem.en, 0.7);
+      }
+    };
+    window.addEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+    return () => window.removeEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+  }, [gameState, handleBuboPeek, lastMatchedItem]);
 
   const handleCardClick = (card: MemoryCard) => {
     if (gameState !== 'PLAYING') return;
@@ -234,6 +310,9 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
         const nextScore = score + gained;
         const nextMaxCombo = Math.max(maxCombo, nextCombo);
         const nextMatched = [...matchedPairIds, card.pairId];
+
+        recordVocabSignal(uid, card.item, true, 'choice');
+        recordSrsReview(uid, card.item, nextCombo >= 2 ? 5 : 4);
 
         setMatchedPairIds(nextMatched);
         setSelectedUids([]);
@@ -311,6 +390,8 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
       } else {
         setCombo(0);
         setMismatchUids(pairSelection);
+        recordVocabSignal(uid, firstCard.item, false, 'choice');
+        recordSrsReview(uid, firstCard.item, 1);
         setStatusMessage('Chưa khớp! Hãy ghi nhớ vị trí thẻ và thử lại.');
         if (soundEnabled) playMissLetterFx();
 
@@ -570,6 +651,16 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
           <span className="font-mono tabular-nums">Lượt: {moves}</span>
           <button
             type="button"
+            disabled={peekLeft <= 0 || peekUids.length > 0}
+            onClick={handleBuboPeek}
+            title="Bubo soi giúp 1 cặp thẻ chưa ghép"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-45 text-slate-950 font-bold transition-colors"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Bubo soi ({peekLeft})</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setSoundEnabled((prev) => !prev)}
             title={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
             className="p-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-emerald-100 transition-colors"
@@ -604,7 +695,8 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
           const isMatched = matchedPairIds.includes(card.pairId);
           const isSelected = selectedUids.includes(card.uid);
           const isMismatch = mismatchUids.includes(card.uid);
-          const showFront = matchMode === 'open' || isMatched || isSelected;
+          const isPeeked = peekUids.includes(card.uid);
+          const showFront = matchMode === 'open' || isMatched || isSelected || isPeeked;
 
           return (
             <motion.button
@@ -613,11 +705,19 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
               disabled={isMatched}
               onClick={() => handleCardClick(card)}
               whileTap={!isMatched ? { scale: 0.96 } : undefined}
-              animate={isMismatch ? { x: [-4, 4, -3, 3, 0] } : { x: 0 }}
-              transition={{ duration: 0.2 }}
+              animate={
+                isMismatch
+                  ? { x: [-4, 4, -3, 3, 0] }
+                  : showFront
+                  ? { rotateY: 0, scale: isPeeked ? 1.03 : 1 }
+                  : { rotateY: 0, scale: 1 }
+              }
+              transition={{ duration: 0.22 }}
               className={`min-h-[104px] sm:min-h-[120px] p-2.5 rounded-xl border-2 flex flex-col items-center justify-center text-center transition-colors select-none ${
                 isMatched
                   ? 'bg-emerald-900/45 border-emerald-500/40 text-emerald-200/70 opacity-65 cursor-default'
+                  : isPeeked
+                  ? 'bg-amber-50 border-amber-400 text-slate-900 shadow-lg ring-2 ring-amber-300'
                   : isMismatch
                   ? 'bg-rose-50 border-rose-500 text-rose-900 shadow-md'
                   : isSelected

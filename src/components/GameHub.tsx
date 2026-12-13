@@ -6,11 +6,17 @@ import {
   Play,
   Puzzle,
   ShieldAlert,
+  Sparkles,
   Swords,
   Zap,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { emitLiveActivityEvent } from '../utils/petBridge';
+import {
+  MINIGAME_SELECT_EVENT,
+  SelectedMinigameId,
+  emitLiveActivityEvent,
+  openAssistantPanel,
+} from '../utils/petBridge';
 import { MemoryMatchGame } from './MemoryMatchGame';
 import { WordBlitzGame } from './WordBlitzGame';
 import { WordBossGame } from './WordBossGame';
@@ -32,9 +38,12 @@ const wordScrambleArt = assetUrl(wordScrambleArtAsset);
 interface GameHubProps {
   items: VocabItem[];
   deckTitle: string;
+  uid?: string;
+  initialGame?: SelectedMinigameId | null;
+  launchNonce?: number;
 }
 
-type SelectedGame = 'memory' | 'boss' | 'blitz' | 'rain' | 'scramble' | null;
+type SelectedGame = SelectedMinigameId | null;
 
 interface GameTheme {
   cardClass: string;
@@ -241,8 +250,31 @@ function GameArtwork({
   );
 }
 
-export function GameHub({ items, deckTitle }: GameHubProps) {
-  const [selectedGame, setSelectedGame] = useState<SelectedGame>(null);
+export function GameHub({
+  items,
+  deckTitle,
+  uid,
+  initialGame = null,
+  launchNonce,
+}: GameHubProps) {
+  const [selectedGame, setSelectedGame] = useState<SelectedGame>(initialGame);
+
+  useEffect(() => {
+    if (initialGame && launchNonce) {
+      setSelectedGame(initialGame);
+    }
+  }, [initialGame, launchNonce]);
+
+  useEffect(() => {
+    const onSelectGame = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ gameId?: SelectedMinigameId }>).detail;
+      if (detail?.gameId) {
+        setSelectedGame(detail.gameId);
+      }
+    };
+    window.addEventListener(MINIGAME_SELECT_EVENT, onSelectGame);
+    return () => window.removeEventListener(MINIGAME_SELECT_EVENT, onSelectGame);
+  }, []);
 
   useEffect(() => {
     if (selectedGame === null) {
@@ -290,8 +322,18 @@ export function GameHub({ items, deckTitle }: GameHubProps) {
               <span className="font-bold text-[#0F2744]">{deckTitle}</span>
             </p>
           </div>
-          <div className="text-xs font-semibold text-[#0369A1] tabular-nums shrink-0">
-            5 chế độ luyện tập
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs font-semibold text-[#0369A1] tabular-nums">
+              5 chế độ luyện tập
+            </span>
+            <button
+              type="button"
+              onClick={() => openAssistantPanel('play')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] border border-[#7DD3FC] hover:bg-[#BAE6FD] rounded-xl transition-colors whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Chơi cùng Bubo</span>
+            </button>
           </div>
         </header>
 
@@ -441,18 +483,27 @@ export function GameHub({ items, deckTitle }: GameHubProps) {
             );
           })}
         </div>
+
+        <button
+          type="button"
+          onClick={() => openAssistantPanel('play')}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-[#E0F2FE] border border-[#7DD3FC] hover:bg-[#BAE6FD] rounded-xl transition-colors whitespace-nowrap shrink-0"
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>Trợ giúp Bubo</span>
+        </button>
       </div>
 
       {selectedGame === 'memory' ? (
-        <MemoryMatchGame items={items} deckTitle={deckTitle} />
+        <MemoryMatchGame items={items} deckTitle={deckTitle} uid={uid} />
       ) : selectedGame === 'boss' ? (
-        <WordBossGame items={items} deckTitle={deckTitle} />
+        <WordBossGame items={items} deckTitle={deckTitle} uid={uid} />
       ) : selectedGame === 'blitz' ? (
-        <WordBlitzGame items={items} deckTitle={deckTitle} />
+        <WordBlitzGame items={items} deckTitle={deckTitle} uid={uid} />
       ) : selectedGame === 'rain' ? (
-        <WordRainGame items={items} deckTitle={deckTitle} />
+        <WordRainGame items={items} deckTitle={deckTitle} uid={uid} />
       ) : (
-        <WordScrambleGame items={items} deckTitle={deckTitle} />
+        <WordScrambleGame items={items} deckTitle={deckTitle} uid={uid} />
       )}
     </div>
   );

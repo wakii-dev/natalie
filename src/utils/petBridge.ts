@@ -13,6 +13,8 @@ export const ASSISTANT_OPEN_EVENT = 'flyers-assistant-open';
 export const HOME_TAB_CHANGE_EVENT = 'flyers-home-tab-change';
 export const PET_STAGE_OWNER_EVENT = 'flyers-pet-stage-owner';
 export const LIVE_ACTIVITY_EVENT = 'flyers-live-activity';
+export const MINIGAME_SELECT_EVENT = 'flyers-minigame-select';
+export const ASSISTANT_COACH_COMMAND_EVENT = 'flyers-assistant-coach-command';
 
 export const HERO_SLOT_ID = 'companion-3d-home-slot';
 
@@ -22,6 +24,7 @@ const DECAY_INTERVAL_MS = 8_000;
 
 export type HomeWorkspaceTab = 'pet' | 'classroom' | 'grammar' | 'games';
 export type PetStageOwner = 'hero' | 'floating';
+export type SelectedMinigameId = 'memory' | 'boss' | 'blitz' | 'rain' | 'scramble';
 
 export type AssistantNavTarget =
   | 'next-quest'
@@ -29,6 +32,11 @@ export type AssistantNavTarget =
   | 'grammar'
   | 'games'
   | 'minigame'
+  | 'game-memory'
+  | 'game-boss'
+  | 'game-blitz'
+  | 'game-rain'
+  | 'game-scramble'
   | 'part1'
   | 'part2'
   | 'flashcards'
@@ -85,6 +93,11 @@ export interface LiveActivityEvent {
     dances?: number;
     caption?: string;
   };
+  hintText?: string;
+  canHint?: boolean;
+  assistLabel?: string;
+  assistKind?: 'hint' | 'fifty-fifty' | 'freeze' | 'reveal-tile' | 'boss-assist' | 'peek-pair';
+  assistReady?: boolean;
   timestamp?: number;
 }
 
@@ -102,7 +115,21 @@ export interface PetStatusSnapshot {
 }
 
 export interface AssistantOpenDetail {
-  tab: 'chat' | 'play';
+  tab: 'chat' | 'play' | 'memory';
+  prefillQuestion?: string;
+}
+
+export type AssistantCoachCommandKind =
+  | 'hint'
+  | 'speak-slow'
+  | 'speak-normal'
+  | 'powerup'
+  | 'next';
+
+export interface AssistantCoachCommandDetail {
+  command: AssistantCoachCommandKind;
+  payload?: string;
+  timestamp: number;
 }
 
 let currentHomeTab: HomeWorkspaceTab = 'pet';
@@ -383,11 +410,35 @@ export function grantPetCareRewards(options: {
   return next;
 }
 
-export function openAssistantPanel(tab: 'chat' | 'play' = 'chat'): void {
+export function openAssistantPanel(
+  tab: 'chat' | 'play' | 'memory' = 'chat',
+  prefillQuestion?: string
+): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(
     new CustomEvent<AssistantOpenDetail>(ASSISTANT_OPEN_EVENT, {
-      detail: { tab },
+      detail: { tab, prefillQuestion },
+    })
+  );
+}
+
+export function launchMinigame(gameId: SelectedMinigameId): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<{ gameId: SelectedMinigameId; timestamp: number }>(MINIGAME_SELECT_EVENT, {
+      detail: { gameId, timestamp: Date.now() },
+    })
+  );
+}
+
+export function dispatchAssistantCoachCommand(
+  command: AssistantCoachCommandKind,
+  payload?: string
+): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<AssistantCoachCommandDetail>(ASSISTANT_COACH_COMMAND_EVENT, {
+      detail: { command, payload, timestamp: Date.now() },
     })
   );
 }

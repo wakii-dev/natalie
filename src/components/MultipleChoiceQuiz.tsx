@@ -1,7 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, RotateCcw, Volume2, XCircle } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
+import {
+  ASSISTANT_COACH_COMMAND_EVENT,
+  AssistantCoachCommandDetail,
+  emitLiveActivityEvent,
+} from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
+import { buildProgressiveCoachCue } from '../utils/studyCoach';
+import { AssistantCoachBar } from './AssistantCoachBar';
 import { Direction } from './TypingQuiz';
 
 interface MultipleChoiceQuizProps {
@@ -64,10 +71,13 @@ export function MultipleChoiceQuiz({
   onRetryMissed,
 }: MultipleChoiceQuizProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [eliminatedIds, setEliminatedIds] = useState<string[]>([]);
+  const [hintShown, setHintShown] = useState(false);
   const nextBtnRef = useRef<HTMLButtonElement>(null);
 
   const isCompleted = currentIndex >= items.length;
   const currentItem = !isCompleted ? items[currentIndex] : null;
+  const activityTitle = `Trắc nghiệm · ${deckTitle}`;
 
   const options = useMemo(() => {
     if (!currentItem) return [];
@@ -75,15 +85,123 @@ export function MultipleChoiceQuiz({
     return buildOptions(currentItem, pool, direction);
   }, [currentItem?.id, direction, items, allPoolItems]);
 
+  const coachCue = useMemo(() => {
+    if (!currentItem) return null;
+    return buildProgressiveCoachCue(currentItem, {
+      mode: 'mc',
+      direction,
+      hintLevel: hintShown ? 1 : 0,
+      wrongAttempts: selectedId && selectedId !== currentItem.id ? 1 : 0,
+    });
+  }, [currentItem, direction, hintShown, selectedId]);
+
   useEffect(() => {
     setSelectedId(null);
-    if (currentItem && direction === 'en-to-vi' && autoSpeak) {
-      speakEnglish(currentItem.en);
+    setEliminatedIds([]);
+    setHintShown(false);
+    if (currentItem) {
+      if (direction === 'en-to-vi' && autoSpeak) {
+        speakEnglish(currentItem.en);
+      }
+      const cue = buildProgressiveCoachCue(currentItem, {
+        mode: 'mc',
+        direction,
+        hintLevel: 0,
+        wrongAttempts: 0,
+      });
+      emitLiveActivityEvent({
+        activityKind: 'flashcards',
+        title: activityTitle,
+        phase: 'playing',
+        outcome: 'info',
+        emote: 'nod',
+        silentSpeech: true,
+        word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+        progressLabel: `Câu ${currentIndex + 1}/${items.length}`,
+        hintText: cue.tip,
+        canHint: true,
+        assistLabel: 'Loại 2 câu sai (50/50)',
+        assistKind: 'fifty-fifty',
+        assistReady: true,
+      });
+    } else if (isCompleted && items.length > 0) {
+      const accuracy = Math.round((score / items.length) * 100);
+      emitLiveActivityEvent({
+        activityKind: 'flashcards',
+        title: activityTitle,
+        phase: 'round_end',
+        outcome: accuracy >= 80 ? 'great' : 'good',
+        emote: accuracy >= 80 ? 'celebrate' : 'happy',
+        score,
+        progressLabel: `${score}/${items.length} (${accuracy}%)`,
+        message: `Hoàn thành trắc nghiệm ${score}/${items.length} câu! Thử sang Đua Tốc Độ 60s cùng mình nhé!`,
+      });
     }
-  }, [currentIndex, currentItem?.id, direction, autoSpeak]);
+  }, [currentIndex, currentItem?.id, direction, autoSpeak, isCompleted, items.length, score, activityTitle]);
+
+  useEffect(() => {
+    return () => {
+      emitLiveActivityEvent({
+        activityKind: 'flashcards',
+        title: activityTitle,
+        phase: 'exit',
+      });
+    };
+  }, [activityTitle]);
+
+  const handleEliminateTwo = useCallback(() => {
+    if (!currentItem || selectedId !== null || eliminatedIds.length > 0) return;
+    const wrongOptions = options
+      .filter((opt) => opt.id !== currentItem.id)
+      .sort(() => Math.random() - 0.5);
+    const toRemove = wrongOptions
+      .slice(0, Math.min(2, Math.max(0, wrongOptions.length - 1)))
+      .map((o) => o.id);
+    setEliminatedIds(toRemove);
+    setHintShown(true);
+    emitLiveActivityEvent({
+      activityKind: 'flashcards',
+      title: activityTitle,
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'talk',
+      word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+      progressLabel: `Câu ${currentIndex + 1}/${items.length}`,
+      message: 'Mình đã gạt bỏ 2 đáp án nhiễu rồi, giờ dễ chọn hẳn luôn!',
+      canHint: true,
+      assistKind: 'fifty-fifty',
+      assistLabel: 'Đã dùng 50/50',
+      assistReady: false,
+    });
+  }, [currentItem, selectedId, eliminatedIds.length, options, activityTitle, currentIndex, items.length]);
+
+  const handleHint = useCallback(() => {
+    if (!currentItem || selectedId !== null) return;
+    setHintShown(true);
+    const cue = buildProgressiveCoachCue(currentItem, {
+      mode: 'mc',
+      direction,
+      hintLevel: 1,
+      wrongAttempts: 0,
+    });
+    emitLiveActivityEvent({
+      activityKind: 'flashcards',
+      title: activityTitle,
+      phase: 'playing',
+      outcome: 'info',
+      emote: 'think',
+      word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+      progressLabel: `Câu ${currentIndex + 1}/${items.length}`,
+      canHint: true,
+      assistKind: 'fifty-fifty',
+      assistLabel: eliminatedIds.length === 0 ? 'Loại 2 câu sai (50/50)' : 'Đã dùng 50/50',
+      assistReady: eliminatedIds.length === 0,
+      message: cue.tip,
+    });
+  }, [currentItem, selectedId, direction, activityTitle, currentIndex, items.length, eliminatedIds.length]);
 
   const handleSelect = (option: VocabItem) => {
-    if (!currentItem || selectedId !== null) return;
+    if (!currentItem || selectedId !== null || eliminatedIds.includes(option.id)) return;
     setSelectedId(option.id);
 
     const isCorrect = option.id === currentItem.id;
@@ -95,10 +213,55 @@ export function MultipleChoiceQuiz({
       speakEnglish(currentItem.en);
     }
 
+    emitLiveActivityEvent({
+      activityKind: 'flashcards',
+      title: activityTitle,
+      phase: 'playing',
+      outcome: isCorrect ? 'good' : 'miss',
+      emote: isCorrect ? 'celebrate' : 'think',
+      jumpSpin: isCorrect,
+      moodDelta: isCorrect ? 4 : -1,
+      word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+      progressLabel: `Câu ${currentIndex + 1}/${items.length}`,
+      canHint: false,
+      assistReady: false,
+      message: isCorrect
+        ? `Chuẩn không cần chỉnh! "${currentItem.en}" = "${currentItem.vi}"!`
+        : `Đáp án đúng là "${direction === 'vi-to-en' ? currentItem.en : currentItem.vi}" nhé cậu ơi!`,
+    });
+
     window.setTimeout(() => {
       nextBtnRef.current?.focus();
     }, 20);
   };
+
+  useEffect(() => {
+    const onCoachCmd = (ev: Event) => {
+      const detail = (ev as CustomEvent<AssistantCoachCommandDetail>).detail;
+      if (!detail || isCompleted || !currentItem) return;
+      if (detail.command === 'powerup') {
+        handleEliminateTwo();
+      } else if (detail.command === 'hint') {
+        handleHint();
+      } else if (detail.command === 'speak-slow') {
+        speakEnglish(currentItem.en, 0.7);
+      } else if (detail.command === 'speak-normal') {
+        speakEnglish(currentItem.en, 0.96);
+      } else if (detail.command === 'next' && selectedId !== null) {
+        onIndexChange(currentIndex + 1);
+      }
+    };
+    window.addEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+    return () => window.removeEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+  }, [
+    isCompleted,
+    currentItem,
+    selectedId,
+    currentIndex,
+    onIndexChange,
+    handleEliminateTwo,
+    handleHint,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -223,6 +386,44 @@ export function MultipleChoiceQuiz({
         />
       </div>
 
+      {coachCue && (
+        <div className="mt-4">
+          <AssistantCoachBar
+            headline={
+              selectedId
+                ? selectedId === currentItem?.id
+                  ? 'Đúng rồi! Cậu phản xạ nhanh quá!'
+                  : `Đáp án đúng là "${direction === 'vi-to-en' ? currentItem?.en : currentItem?.vi}" nhé!`
+                : coachCue.headline
+            }
+            tip={
+              selectedId && currentItem?.example
+                ? `Ví dụ nhớ lâu: "${currentItem.example}"`
+                : coachCue.tip
+            }
+            badgeText={coachCue.syllableHint || undefined}
+            tone={
+              selectedId
+                ? selectedId === currentItem?.id
+                  ? 'good'
+                  : 'encourage'
+                : 'coach'
+            }
+            word={currentItem}
+            hintLabel="Gợi ý chữ"
+            hintDisabled={selectedId !== null || hintShown}
+            onHint={handleHint}
+            assistButton={{
+              label: eliminatedIds.length > 0 ? 'Đã loại 2 câu' : 'Loại 2 câu sai (50/50)',
+              onClick: handleEliminateTwo,
+              disabled: selectedId !== null || eliminatedIds.length > 0,
+            }}
+            quickGameId="blitz"
+            quickGameLabel="Đua 60s ngay"
+          />
+        </div>
+      )}
+
       <div className="mt-5 mb-5 sm:mt-8 sm:mb-8 text-center">
         {currentItem?.image && (direction === 'vi-to-en' || selectedId !== null) && (
           <img
@@ -245,12 +446,15 @@ export function MultipleChoiceQuiz({
         {options.map((opt, idx) => {
           const isChosen = selectedId === opt.id;
           const isCorrectOpt = opt.id === currentItem?.id;
+          const isEliminated = eliminatedIds.includes(opt.id);
           const showResult = selectedId !== null;
 
           let cardClass =
             'bg-[#F8FBFF] border-[#DCE7F5] text-[#0F2744] hover:border-[#0EA5E9] hover:bg-[#EFF6FF]';
 
-          if (showResult) {
+          if (isEliminated && !showResult) {
+            cardClass = 'bg-slate-100 border-slate-200 text-slate-400 opacity-45 line-through cursor-not-allowed';
+          } else if (showResult) {
             if (isCorrectOpt) {
               cardClass = 'bg-emerald-50 border-emerald-500 text-emerald-950';
             } else if (isChosen) {
@@ -264,7 +468,7 @@ export function MultipleChoiceQuiz({
             <button
               key={opt.id}
               type="button"
-              disabled={selectedId !== null}
+              disabled={selectedId !== null || isEliminated}
               onClick={() => handleSelect(opt)}
               className={`flex items-center justify-between gap-3 px-3.5 sm:px-4 py-3.5 sm:py-4 border rounded-2xl text-left transition-colors ${cardClass}`}
             >

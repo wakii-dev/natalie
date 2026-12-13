@@ -53,6 +53,7 @@ import {
   loadClassLessons,
   loadClassWorksheetById,
   loadClassWorksheets,
+  loadCompanionMemoryFromCloud,
   loadCompanionStateFromCloud,
   loadMyClassWorksheetSubmissions,
   loadStudentMemberships,
@@ -66,6 +67,7 @@ import {
   saveAssignmentToCloud,
   saveCustomDeckToCloud,
   syncAssignmentSubmissionToCloud,
+  syncCompanionMemoryToCloud,
   syncCompanionStateToCloud,
   syncDeckProgressToCloud,
   syncUserPreferencesToCloud,
@@ -89,6 +91,11 @@ import {
   recordVocabSignal,
 } from './utils/companion';
 import {
+  mergeCompanionMemory,
+  readCompanionMemory,
+  writeCompanionMemory,
+} from './utils/companionMemory';
+import {
   VOCAB_SRS_UPDATED_EVENT,
   recordSrsReview,
   seedLessonVocabIntoSrs,
@@ -96,7 +103,12 @@ import {
 import { Assistant3DEmote } from './three/companionBuilder';
 import { AssistantPulseEvent, VirtualAssistant3D } from './components/VirtualAssistant3D';
 import { speakEnglish } from './utils/speech';
-import { grantPetCareRewards } from './utils/petBridge';
+import {
+  AssistantNavTarget,
+  MINIGAME_SELECT_EVENT,
+  SelectedMinigameId,
+  grantPetCareRewards,
+} from './utils/petBridge';
 import {
   AppRoute,
   buildAdminUrl,
@@ -235,6 +247,10 @@ export default function App() {
   const [answeredIds, setAnsweredIds] = useState<Record<string, 'correct' | 'wrong'>>({});
   const [assistantPulse, setAssistantPulse] = useState<AssistantPulseEvent | null>(null);
   const [srsRevision, setSrsRevision] = useState(0);
+  const [requestedMinigame, setRequestedMinigame] = useState<{
+    id: SelectedMinigameId;
+    nonce: number;
+  } | null>(null);
   const pulseCounterRef = useRef<number>(0);
 
   const emitAssistantPulse = useCallback(
@@ -398,19 +414,36 @@ export default function App() {
           );
         }
 
-        const [{ progressList, customDecks: cloudDecks }, cloudAssignments, cloudCompanion] =
-          await Promise.all([
-            loadUserCloudData(nextUser.uid),
-            loadAssignmentsForRole(resolvedRole === 'teacher', scopedClassIds),
-            loadCompanionStateFromCloud(nextUser.uid).catch((companionErr) => {
-              console.warn('Companion load skipped:', companionErr);
-              return null;
-            }),
-          ]);
+        const [
+          { progressList, customDecks: cloudDecks },
+          cloudAssignments,
+          cloudCompanion,
+          cloudCompanionMemory,
+        ] = await Promise.all([
+          loadUserCloudData(nextUser.uid),
+          loadAssignmentsForRole(resolvedRole === 'teacher', scopedClassIds),
+          loadCompanionStateFromCloud(nextUser.uid).catch((companionErr) => {
+            console.warn('Companion load skipped:', companionErr);
+            return null;
+          }),
+          loadCompanionMemoryFromCloud(nextUser.uid).catch((memErr) => {
+            console.warn('Companion memory load skipped:', memErr);
+            return null;
+          }),
+        ]);
         setAssignments(cloudAssignments);
 
         const mergedCompanion = mergeCompanionStates(snapshot.companion, cloudCompanion);
         setCompanion(mergedCompanion);
+
+        const localMemory = readCompanionMemory(nextUser.uid);
+        const guestMemory = readCompanionMemory(null);
+        const baseLocalMemory =
+          localMemory.updatedAt > 0 || localMemory.nickname || localMemory.preferences.length > 0
+            ? localMemory
+            : guestMemory;
+        const mergedMemory = mergeCompanionMemory(baseLocalMemory, cloudCompanionMemory);
+        writeCompanionMemory(mergedMemory, { uid: nextUser.uid, skipCloudSync: true });
 
         const mergedDecksMap = new Map<string, VocabDeck>();
         for (const d of cloudDecks) {
@@ -473,12 +506,23 @@ export default function App() {
         const companionNeedsSync =
           !cloudCompanion ||
           JSON.stringify(mergedCompanion) !== JSON.stringify(cloudCompanion);
+        const memoryHasContent =
+          Boolean(mergedMemory.nickname) ||
+          mergedMemory.preferences.length > 0 ||
+          mergedMemory.chatTurns > 0;
+        const memoryNeedsSync =
+          memoryHasContent &&
+          (!cloudCompanionMemory ||
+            JSON.stringify(mergedMemory) !== JSON.stringify(cloudCompanionMemory));
 
         const pushResults = await Promise.allSettled([
           ...decksToUpload.map((deck) => saveCustomDeckToCloud(nextUser.uid, deck)),
           ...progressSyncPromises,
           ...(companionNeedsSync
             ? [syncCompanionStateToCloud(nextUser.uid, mergedCompanion)]
+            : []),
+          ...(memoryNeedsSync
+            ? [syncCompanionMemoryToCloud(nextUser.uid, mergedMemory)]
             : []),
         ]);
         const failedPush = pushResults.find(
@@ -1164,7 +1208,8 @@ export default function App() {
     const keepOverride =
       deck.id.startsWith('lesson-') ||
       deck.id.startsWith('srs-review-') ||
-      deck.id.startsWith('weak-review-');
+      deck.id.startsWith('weak-review-') ||
+      deck.id.startsWith('bubo-arena-');
     setStudyOverrideDeck(keepOverride ? deck : null);
     setLastDeckId(deck.id);
     if (user && user.emailVerified) {
@@ -2061,8 +2106,62 @@ export default function App() {
     }
   }, [assistantGuidance, selectedClassId]);
 
+  const openMinigameWithFallback = useCallback(
+    (gameId: SelectedMinigameId) => {
+      const bestExistingDeck =
+        (activeDeck && activeDeck.items.length >= 4 ? activeDeck : null) ||
+        (assistantGuidance.targetDeck && assistantGuidance.targetDeck.items.length >= 4
+          ? assistantGuidance.targetDeck
+          : null) ||
+        classScopedDecks.find((d) => d.id === lastDeckId && d.items.length >= 4) ||
+        classScopedDecks.find((d) => d.items.length >= 4) ||
+        null;
+
+      const fallbackItems =
+        assistantVocabPool.length >= 4 ? assistantVocabPool : DEFAULT_DECKS[0].items;
+      const chosenDeck: VocabDeck = bestExistingDeck || {
+        id: 'bubo-arena-vocab',
+        title: 'Đấu trường Từ vựng cùng Bubo',
+        subtitle: `${fallbackItems.length} từ vựng luyện tập`,
+        isCustom: true,
+        items: fallbackItems,
+      };
+
+      setRequestedMinigame({ id: gameId, nonce: Date.now() });
+      if (route.view === 'study' && activeDeck && activeDeck.id === chosenDeck.id) {
+        setMode('game');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      openDeck(chosenDeck, 'game');
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      activeDeck,
+      assistantGuidance.targetDeck,
+      assistantVocabPool,
+      classScopedDecks,
+      lastDeckId,
+      route.view,
+    ]
+  );
+
+  const openMinigameRef = useRef(openMinigameWithFallback);
+  openMinigameRef.current = openMinigameWithFallback;
+
+  useEffect(() => {
+    const onSelectMinigame = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ gameId?: SelectedMinigameId }>).detail;
+      if (detail?.gameId) {
+        openMinigameRef.current(detail.gameId);
+      }
+    };
+    window.addEventListener(MINIGAME_SELECT_EVENT, onSelectMinigame);
+    return () => window.removeEventListener(MINIGAME_SELECT_EVENT, onSelectMinigame);
+  }, []);
+
   const handleAssistantNavAction = useCallback(
-    (target: import('./utils/petBridge').AssistantNavTarget) => {
+    (target: AssistantNavTarget) => {
       const targetDeck =
         assistantGuidance.targetDeck ||
         classScopedDecks.find((d) => d.id === lastDeckId) ||
@@ -2090,7 +2189,7 @@ export default function App() {
               if (route.view !== 'home') {
                 navigateTo(returnHomeUrl);
               }
-              setActiveHomeTab(hasActiveSelectedClass ? 'games' : 'classroom');
+              setActiveHomeTab('games');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             });
           }
@@ -2121,11 +2220,26 @@ export default function App() {
           navigateTo(buildReviewUrl('part2', undefined, false, selectedClassId || undefined));
           break;
         case 'minigame':
-          if (targetDeck) {
+          if (targetDeck && targetDeck.items.length >= 4) {
             openDeck(targetDeck, 'game');
           } else {
-            handleAssistantGuidanceAction();
+            openMinigameWithFallback('memory');
           }
+          break;
+        case 'game-memory':
+          openMinigameWithFallback('memory');
+          break;
+        case 'game-boss':
+          openMinigameWithFallback('boss');
+          break;
+        case 'game-blitz':
+          openMinigameWithFallback('blitz');
+          break;
+        case 'game-rain':
+          openMinigameWithFallback('rain');
+          break;
+        case 'game-scramble':
+          openMinigameWithFallback('scramble');
           break;
         case 'flashcards':
           if (targetDeck) {
@@ -2143,6 +2257,7 @@ export default function App() {
           break;
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       assistantGuidance.targetDeck,
       assistantGuidance.targetGrammarTopicId,
@@ -2151,6 +2266,7 @@ export default function App() {
       handleAssistantGuidanceAction,
       hasActiveSelectedClass,
       lastDeckId,
+      openMinigameWithFallback,
       returnHomeUrl,
       role,
       route.view,
@@ -2974,6 +3090,9 @@ export default function App() {
               <GameHub
                 items={activeDeck.items}
                 deckTitle={activeDeck.title}
+                uid={user?.uid}
+                initialGame={requestedMinigame?.id ?? null}
+                launchNonce={requestedMinigame?.nonce}
               />
             )}
           </div>

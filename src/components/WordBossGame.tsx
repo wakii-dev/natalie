@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
@@ -15,7 +15,12 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { emitLiveActivityEvent } from '../utils/petBridge';
+import { recordVocabSignal } from '../utils/companion';
+import {
+  ASSISTANT_COACH_COMMAND_EVENT,
+  AssistantCoachCommandDetail,
+  emitLiveActivityEvent,
+} from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
 import { ExampleSentence } from './ExampleSentence';
 import {
@@ -25,8 +30,10 @@ import {
   playMissLetterFx,
   playVictoryFx,
 } from '../utils/soundFx';
+import { pickSrsPrioritizedPool, recordSrsReview } from '../utils/vocabSrs';
 
 interface WordBossGameProps {
+  uid?: string;
   items: VocabItem[];
   deckTitle: string;
 }
@@ -94,7 +101,7 @@ function maskTargetInSentence(sentence: string, target: string): string {
   return sentence.replace(new RegExp(escaped, 'gi'), '_____');
 }
 
-export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
+export function WordBossGame({ uid, items, deckTitle }: WordBossGameProps) {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
@@ -110,6 +117,8 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
   const [guessedLetters, setGuessedLetters] = useState<string[]>([]);
   const [showExampleHint, setShowExampleHint] = useState<boolean>(false);
   const [usedLetterHint, setUsedLetterHint] = useState<boolean>(false);
+  const [buboAssistLeft, setBuboAssistLeft] = useState<number>(1);
+  const [bossHitPulse, setBossHitPulse] = useState<number>(0);
 
   const [score, setScore] = useState<number>(0);
   const [combo, setCombo] = useState<number>(0);
@@ -157,12 +166,12 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
   const startGame = (selectedDifficulty: Difficulty = difficulty) => {
     const cfg = DIFFICULTY_CONFIG[selectedDifficulty];
     const guessablePool = items.filter((item) => /[a-z]/i.test(getPuzzleTarget(item.en)));
-    const pool = shuffleList(guessablePool.length > 0 ? guessablePool : items);
+    const rawPool = guessablePool.length > 0 ? guessablePool : items;
+    const pool = pickSrsPrioritizedPool(uid, rawPool, Math.min(cfg.rounds, rawPool.length));
     const chosen: VocabItem[] = [];
     while (chosen.length < Math.min(cfg.rounds, pool.length)) {
       chosen.push(pool[chosen.length]);
     }
-    // If deck is smaller than desired rounds, pad with shuffled repeats so Boss HP stays fair
     while (chosen.length < cfg.rounds && pool.length > 0) {
       chosen.push(pool[chosen.length % pool.length]);
     }
@@ -179,6 +188,8 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
     setGuessedLetters([]);
     setShowExampleHint(false);
     setUsedLetterHint(false);
+    setBuboAssistLeft(1);
+    setBossHitPulse(0);
     setScore(0);
     setCombo(0);
     setMaxCombo(0);
@@ -199,6 +210,9 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
       score: 0,
       combo: 0,
       progressLabel: `Boss ${totalHp}/${totalHp} HP · ${MAX_PLAYER_HEARTS} tim`,
+      assistKind: 'boss-assist',
+      assistLabel: 'Bubo mở chữ + hồi khiên',
+      assistReady: true,
       message: firstItem
         ? `${cfg.bossName} xuất hiện! Nghĩa là "${firstItem.vi}", đoán chữ đi cậu!`
         : `${cfg.bossName} xuất hiện rồi! Cố lên cậu ơi!`,
@@ -229,7 +243,11 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
         const nextCombo = combo + 1;
         const earned = (100 + nextCombo * 25 + (isCrit ? 50 : 0));
 
+        recordVocabSignal(uid, currentItem, true, 'typing');
+        recordSrsReview(uid, currentItem, isCrit ? 5 : 4);
+
         setBossHp(nextBossHp);
+        setBossHitPulse((prev) => prev + 1);
         setCombo(nextCombo);
         setMaxCombo((prev) => Math.max(prev, nextCombo));
         setScore((prev) => prev + earned);
@@ -310,6 +328,9 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
           score: nextScore,
           combo,
           progressLabel: `Boss ${bossHp}/${bossMaxHp} HP · ${shields} khiên`,
+          assistKind: 'boss-assist',
+          assistLabel: buboAssistLeft > 0 ? 'Bubo mở chữ + hồi khiên' : 'Đã dùng Bubo trợ chiến',
+          assistReady: buboAssistLeft > 0,
           message: `Đúng chữ "${letter}" cho từ "${currentItem.vi}" rồi! Tiếp nào!`,
         });
       }
@@ -320,6 +341,8 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
       if (nextShields <= 0) {
         if (soundEnabled) playBossHitPlayerFx();
         const nextHearts = Math.max(0, playerHearts - 1);
+        recordVocabSignal(uid, currentItem, false, 'typing');
+        recordSrsReview(uid, currentItem, 1);
         setPlayerHearts(nextHearts);
         setCombo(0);
         setFailedCount((prev) => prev + 1);
@@ -394,6 +417,67 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
     setScore((prev) => Math.max(0, prev - 30));
     handleGuessLetter(pick);
   };
+
+  const handleBuboCoopStrike = useCallback(() => {
+    if (gameState !== 'PLAYING' || buboAssistLeft <= 0 || !currentItem) return;
+    const remaining = Array.from(requiredLetters).filter(
+      (l) => !guessedLetters.includes(l)
+    );
+    setBuboAssistLeft((prev) => Math.max(0, prev - 1));
+    setShields((prev) => Math.min(config.maxShields, prev + 1));
+    if (remaining.length > 0) {
+      const pick = remaining[Math.floor(Math.random() * remaining.length)];
+      setBattleBanner(`Bubo trợ chiến! Hồi +1 khiên và mở giúp chữ "${pick}"!`);
+      handleGuessLetter(pick);
+    } else {
+      setBattleBanner('Bubo trợ chiến! Đã hồi +1 khiên bảo vệ!');
+    }
+    if (remaining.length !== 1) {
+      emitLiveActivityEvent({
+        activityKind: 'boss',
+        title: 'Đấu Boss Đoán Chữ',
+        phase: 'playing',
+        outcome: 'great',
+        emote: 'celebrate',
+        jumpSpin: true,
+        word: { en: currentItem.en, vi: currentItem.vi, example: currentItem.example },
+        score,
+        combo,
+        progressLabel: `Boss ${bossHp}/${bossMaxHp} HP`,
+        assistKind: 'boss-assist',
+        assistLabel: 'Đã dùng Bubo trợ chiến',
+        assistReady: false,
+        message: 'Mình vừa hồi thêm khiên và mở sẵn 1 chữ cái giúp cậu đánh Boss rồi nè!',
+      });
+    }
+  }, [
+    gameState,
+    buboAssistLeft,
+    currentItem,
+    requiredLetters,
+    guessedLetters,
+    config.maxShields,
+    score,
+    combo,
+    bossHp,
+    bossMaxHp,
+  ]);
+
+  useEffect(() => {
+    const onCoachCmd = (ev: Event) => {
+      const detail = (ev as CustomEvent<AssistantCoachCommandDetail>).detail;
+      if (!detail) return;
+      if (gameState === 'PLAYING' && (detail.command === 'powerup' || detail.command === 'hint')) {
+        handleBuboCoopStrike();
+      } else if (gameState === 'PLAYING' && detail.command === 'speak-slow' && currentItem) {
+        speakEnglish(currentItem.en, 0.7);
+      } else if (gameState === 'ROUND_RESULT' && detail.command === 'next') {
+        handleNextRound();
+      }
+    };
+    window.addEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+    return () => window.removeEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
+  });
 
   const handleNextRound = () => {
     if (roundIndex + 1 >= roundItems.length) {
@@ -475,6 +559,9 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
       score,
       combo,
       progressLabel: `Lượt ${nextIdx + 1}/${roundItems.length} · Boss ${bossHp}/${bossMaxHp} HP`,
+      assistKind: 'boss-assist',
+      assistLabel: buboAssistLeft > 0 ? 'Bubo mở chữ + hồi khiên' : 'Đã dùng Bubo trợ chiến',
+      assistReady: buboAssistLeft > 0,
       message: nextItem
         ? `Lượt mới! Boss còn ${bossHp} HP · Nghĩa: "${nextItem.vi}"`
         : 'Lượt mới! Tấn công Boss tiếp nào!',
@@ -722,13 +809,21 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
           </button>
         </div>
 
-        {/* Boss HP Bar */}
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-rose-300 flex items-center gap-1 truncate">
-              <Skull className="w-3.5 h-3.5 shrink-0" />
-              {config.bossName}
-            </span>
+        {/* Boss HP Bar + Animated Boss Avatar */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <motion.span
+                key={bossHitPulse}
+                initial={bossHitPulse > 0 ? { x: [-4, 4, -3, 3, 0], scale: 1.15 } : false}
+                animate={{ x: 0, scale: 1 }}
+                transition={{ duration: 0.25 }}
+                className="w-7 h-7 rounded-lg bg-rose-500/20 border border-rose-400/50 text-rose-300 flex items-center justify-center shrink-0"
+              >
+                <Skull className="w-4 h-4" />
+              </motion.span>
+              <span className="font-bold text-rose-300 truncate">{config.bossName}</span>
+            </div>
             <span className="font-mono text-rose-200 tabular-nums shrink-0">
               HP: {bossHp}/{bossMaxHp}
             </span>
@@ -834,6 +929,16 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   Mở 1 chữ (-30đ)
+                </button>
+
+                <button
+                  type="button"
+                  disabled={buboAssistLeft <= 0}
+                  onClick={handleBuboCoopStrike}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-amber-950 bg-amber-300 hover:bg-amber-200 disabled:opacity-45 rounded-lg transition-colors"
+                >
+                  <Swords className="w-3.5 h-3.5" />
+                  Bubo trợ chiến ({buboAssistLeft})
                 </button>
               </>
             )}

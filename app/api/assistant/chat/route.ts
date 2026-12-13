@@ -305,25 +305,31 @@ export async function POST(req: Request) {
       const baseUrl = process.env.CC_DRIVER_GLM_BASE_URL?.trim();
       const model = process.env.CC_DRIVER_GLM_MODEL?.trim();
 
-      const result = await askLLM<NormalizedAssistantPayload>(promptText, {
-        provider: 'glm',
-        providerProfile: {
-          authToken: ccDriverToken,
-          ...(baseUrl ? { baseUrl } : {}),
-          ...(model ? { model } : {}),
-        },
-        system: jsonContractInstruction,
-        schema: assistantReplyParser,
-        temperature: 0.65,
-        maxTokens: 700,
-        retries: 2,
-        timeoutMs: 30_000,
-      });
+      try {
+        const result = await askLLM<NormalizedAssistantPayload>(promptText, {
+          provider: 'glm',
+          providerProfile: {
+            authToken: ccDriverToken,
+            ...(baseUrl ? { baseUrl } : {}),
+            ...(model ? { model } : {}),
+          },
+          system: jsonContractInstruction,
+          schema: assistantReplyParser,
+          temperature: 0.65,
+          maxTokens: 700,
+          retries: 2,
+          timeoutMs: 30_000,
+        });
 
-      return Response.json(result);
+        return Response.json(result);
+      } catch (err) {
+        // GLM hết hạn / lỗi → rơi xuống Gemini bên dưới
+        console.warn('[assistant/chat] cc-driver unavailable, falling back to Gemini:', err);
+        if (!geminiApiKey) throw err;
+      }
     }
 
-    // Fallback server-side Gemini path when only GEMINI_API_KEY is configured
+    // Fallback server-side Gemini path (khi không có cc-driver hoặc cc-driver lỗi)
     const ai = new GoogleGenAI({
       apiKey: geminiApiKey,
       httpOptions: {

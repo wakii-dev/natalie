@@ -242,6 +242,22 @@ interface AssistantChatResponsePayload {
   error?: string;
 }
 
+// Proactivity 2.0: LLM viết lời nhắc chủ động — dùng chung route chat; lỗi/sai shape → engine fallback template.
+async function generateProactiveLine(prompt: string): Promise<string> {
+  const res = await fetch('/api/assistant/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: prompt, history: [], context: {} }),
+  });
+  if (!res.ok) throw new Error(`proactive llm HTTP ${res.status}`);
+  const data = (await res.json()) as { replyVi?: unknown; englishPhrase?: unknown };
+  if (typeof data.replyVi !== 'string' || !data.replyVi.trim()) throw new Error('proactive llm empty reply');
+  return JSON.stringify({
+    text: data.replyVi,
+    englishPhrase: typeof data.englishPhrase === 'string' ? data.englishPhrase : undefined,
+  });
+}
+
 const NAV_ACTION_DEFAULT_LABEL: Record<AssistantNavTarget, string> = {
   'next-quest': 'Làm nhiệm vụ tiếp theo',
   classroom: 'Mở Lộ trình lớp',
@@ -428,7 +444,7 @@ export function VirtualAssistant3D({
   const speechRecRef = useRef<{ stop: () => void } | null>(null);
   // Spec A proactivity engine (thuần logic) + activity tracking cho snapshot
   const proactivityRef = useRef<ProactivityEngine | null>(null);
-  if (!proactivityRef.current) proactivityRef.current = createProactivityEngine();
+  if (!proactivityRef.current) proactivityRef.current = createProactivityEngine({ llmGenerate: generateProactiveLine });
   const lastActivityAtRef = useRef<number>(Date.now());
   const awaySinceRef = useRef<number | null>(null);
 
@@ -2465,8 +2481,8 @@ export function VirtualAssistant3D({
       }
       proactivityRef.current?.setFocus(focused, now);
       if (focused) {
-        const msg = proactivityRef.current?.pendingFocusMessage();
-        if (msg) displayProactiveMessage(msg);
+        const engine = proactivityRef.current;
+        if (engine) void engine.pendingFocusMessage().then((msg) => { if (msg) displayProactiveMessage(msg); });
       }
     };
     const onUserActivity = () => {
@@ -2533,8 +2549,8 @@ export function VirtualAssistant3D({
     syncSnapshot();
     const tick = window.setInterval(() => {
       syncSnapshot();
-      const msg = proactivityRef.current?.evaluateScheduled(Date.now());
-      if (msg) displayProactiveMsgRef.current(msg);
+      const engine = proactivityRef.current;
+      if (engine) void engine.evaluateScheduled(Date.now()).then((msg) => { if (msg) displayProactiveMsgRef.current(msg); });
     }, 45000);
     return () => window.clearInterval(tick);
   }, [activeTab, expanded, guidance?.srsSummary, streak]);

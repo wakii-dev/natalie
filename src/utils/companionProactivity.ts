@@ -103,10 +103,13 @@ const TRIGGER_ORDER: ProactiveTrigger[] = [
 
 export interface ProactivityEngineOptions {
   getNow?: () => number;
+  // LLM sinh nội dung cho trigger động (welcome/streak/srs/check-in); lỗi/JSON hỏng → fallback template.
+  llmGenerate?: (prompt: string) => Promise<string>;
 }
 
 export function createProactivityEngine(options: ProactivityEngineOptions = {}) {
   const getNow = options.getNow ?? (() => Date.now());
+  const llmGenerate = options.llmGenerate;
   const now0 = getNow();
 
   let lastActivityAt = now0;
@@ -116,6 +119,7 @@ export function createProactivityEngine(options: ProactivityEngineOptions = {}) 
   let welcomePending = false;
   let srsDueFiredThisSession = false;
   let tickPresent = false; // đã có tick evaluateScheduled khi focus trước đó
+  let generating = false; // LLM đang sinh → tick chồng trả null, chặn double-fire
   const lastFiredAt: Partial<Record<ProactiveTrigger, number>> = {};
   let snapshot: ProactivitySnapshot = defaultProactivitySnapshot();
 
@@ -188,6 +192,47 @@ export function createProactivityEngine(options: ProactivityEngineOptions = {}) 
     }
   }
 
+  // Trigger được LLM viết nội dung; care-nudge + game-comment cần tức thì → giữ template.
+  const DYNAMIC_TRIGGERS: ReadonlySet<ProactiveTrigger> = new Set([
+    'welcome-back',
+    'streak-save',
+    'srs-due',
+    'check-in',
+  ]);
+
+  function buildLlmPrompt(trigger: ProactiveTrigger): string {
+    return [
+      'Bạn là Bubo — bạn học phong cách JARVIS, xưng "mình", gọi học trò 9-12 tuổi là "cậu" (tiếng Anh Flyers).',
+      `Sinh 1 lời nhắc chủ động NGẮN cho trigger "${trigger}" — tối đa 2 câu tiếng Việt, thân thiện, vui, không emoji.`,
+      'Chỉ trả về JSON thuần (không markdown): {"kind":"question"|"info"|"cheer"|"comment","text":"...","englishPhrase":"1 câu tiếng Anh ngắn"}',
+      `Dữ liệu hiện tại: ${JSON.stringify({ trigger, snapshot })}`,
+    ].join('\n');
+  }
+
+  async function enrichWithLlm(base: ProactiveMessage): Promise<ProactiveMessage> {
+    if (!llmGenerate || !DYNAMIC_TRIGGERS.has(base.trigger)) return base;
+    generating = true;
+    try {
+      const raw = await llmGenerate(buildLlmPrompt(base.trigger));
+      const parsed = JSON.parse(raw) as { text?: unknown; kind?: unknown; englishPhrase?: unknown };
+      const text = typeof parsed.text === 'string' ? parsed.text.trim().slice(0, 200) : '';
+      if (!text) return base;
+      const kind =
+        parsed.kind === 'question' || parsed.kind === 'info' || parsed.kind === 'cheer' || parsed.kind === 'comment'
+          ? parsed.kind
+          : base.kind;
+      const englishPhrase =
+        typeof parsed.englishPhrase === 'string' && parsed.englishPhrase.trim()
+          ? parsed.englishPhrase.trim()
+          : base.englishPhrase;
+      return { ...base, text, kind, englishPhrase };
+    } catch {
+      return base; // LLM ném lỗi / JSON hỏng → template
+    } finally {
+      generating = false;
+    }
+  }
+
   function passesVolumeCap(now: number): boolean {
     firedTimestamps = firedTimestamps.filter((t) => now - t < 60 * 60_000);
     return firedTimestamps.length < PROACTIVE_HOURLY_CAP;
@@ -216,11 +261,12 @@ export function createProactivityEngine(options: ProactivityEngineOptions = {}) 
     welcomePending = false;
   }
 
-  function evaluateScheduled(now: number): ProactiveMessage | null {
+  async function evaluateScheduled(now: number): Promise<ProactiveMessage | null> {
+    if (generating) return null; // tick chồng trong lúc LLM đang sinh
     if (!passesVolumeCap(now)) return null;
     if (!passesGlobalCooldown(now)) return null;
     if (welcomeDataOk(now)) {
-      if (hasFocus) return buildWelcomeMessage();
+      if (hasFocus) return enrichWithLlm(buildWelcomeMessage());
       welcomePending = true;
     }
     // Tick scheduler khi focus = tín hiệu hiện diện (user đang mở tab, app đang chạy) —
@@ -253,7 +299,7 @@ export function createProactivityEngine(options: ProactivityEngineOptions = {}) 
         continue;
       }
       const msg = buildScheduledMessage(trigger);
-      if (msg) return msg;
+      if (msg) return enrichWithLlm(msg);
     }
     return null;
   }
@@ -279,10 +325,10 @@ export function createProactivityEngine(options: ProactivityEngineOptions = {}) 
     };
   }
 
-  function pendingFocusMessage(): ProactiveMessage | null {
-    if (!welcomePending) return null;
+  async function pendingFocusMessage(): Promise<ProactiveMessage | null> {
+    if (!welcomePending || generating) return null;
     welcomePending = false;
-    return buildWelcomeMessage();
+    return enrichWithLlm(buildWelcomeMessage());
   }
 
   return {

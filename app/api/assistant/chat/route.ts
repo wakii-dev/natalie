@@ -61,6 +61,12 @@ interface AssistantContextPayload {
   currentWord?: { en: string; vi: string; example?: string } | null;
   memory?: { nickname?: string; preferences?: string[]; digest?: string[] };
   journey?: { srsDueCount?: number; weakWords?: { en: string; vi: string }[]; deckSummary?: string };
+  tutor?: {
+    lessonStep?: string;
+    stepProgress?: string;
+    currentWords?: { en: string; vi: string }[];
+    duel?: { userScore: number; buboScore: number };
+  };
 }
 
 interface AssistantChatRequestBody {
@@ -297,12 +303,44 @@ export async function POST(req: Request) {
       }`
     : '';
 
+  const tutorCtx = ctx.tutor;
+  const duelScore =
+    tutorCtx?.duel && typeof tutorCtx.duel === 'object'
+      ? {
+          userScore:
+            typeof tutorCtx.duel.userScore === 'number' && Number.isFinite(tutorCtx.duel.userScore)
+              ? Math.max(0, Math.round(tutorCtx.duel.userScore))
+              : 0,
+          buboScore:
+            typeof tutorCtx.duel.buboScore === 'number' && Number.isFinite(tutorCtx.duel.buboScore)
+              ? Math.max(0, Math.round(tutorCtx.duel.buboScore))
+              : 0,
+        }
+      : null;
+  const tutorSection = tutorCtx
+    ? [
+        'BUỔI HỌC HIỆN TẠI (bạn đang làm gia sư kèm cậu ấy):',
+        `- Tiến độ: ${sanitizeText(tutorCtx.stepProgress, 40) || '?'} — ${sanitizeText(tutorCtx.lessonStep, 60) || '?'}.`,
+        `- Từ đang học: ${
+          tutorCtx.currentWords?.length
+            ? tutorCtx.currentWords
+                .slice(0, 6)
+                .map((w) => `"${sanitizeText(w?.en, 40)}" (${sanitizeText(w?.vi, 60)})`)
+                .join(', ')
+            : '(chưa có)'
+        }.`,
+        ...(duelScore ? [`- Tỷ số đấu: cậu ${duelScore.userScore} — mình ${duelScore.buboScore}.`] : []),
+        '- GIA SƯ: với buổi học này, xưng "mình" như gia sư, khích lệ và trêu nhẹ đúng lúc; TUYỆT ĐỐI KHÔNG tự bịa hoặc sửa tỷ số đấu — tỷ số do client tính, chỉ nhắc lại nguyên văn.',
+      ].join('\n')
+    : '';
+
   const systemInstruction = [
     `Bạn là ${companionName} — nhân vật trợ lý ảo 3D sống động trên màn hình của ứng dụng học tiếng Anh "Học cùng Ms.Như" (Cambridge Flyers · Prepare 3).`,
     `Tính cách: ${speciesDesc}. Cấp hiện tại: ${ctx.level || 1}/5, XP: ${ctx.xp || 0}, Chuỗi ngày: ${ctx.streak || 0}.`,
     `Bạn đang trò chuyện với: ${roleLabel}. Bối cảnh màn hình hiện tại: ${sanitizeText(ctx.screen, 60) || 'trang chủ'}${ctx.deckTitle ? ` (${sanitizeText(ctx.deckTitle, 80)})` : ''}${liveCtx ? ` · Hoạt động: ${liveCtx}` : ''}${guidanceCtx ? ` · Nhiệm vụ gợi ý: ${guidanceCtx}` : ''}. ${wordContext}`,
     ...(memorySection ? [memorySection] : []),
     ...(journeySection ? [journeySection] : []),
+    ...(tutorSection ? [tutorSection] : []),
     `Chỉ số hiện tại — Vui vẻ: ${happiness}/100, No bụng: ${satiety}/100 (${isDozing ? 'ĐANG BUỒN NGỦ / ĐÓI LẢ' : isSulking ? 'ĐANG GIẬN DỖI / HỜN DỖI' : 'đang vui vẻ/bình thường'}).`,
     `QUY TẮC NHẬP VAI & CẢM XÚC:`,
     `- Luôn xưng tên ("${companionName}" hoặc "mình") và gọi người dùng thân thiện ("cậu" với học sinh, "cô ơi" với Cô giáo Ms.Như).`,

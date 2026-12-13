@@ -154,3 +154,76 @@ describe('assistant chat memory + journey context', () => {
     expect(data.memoryNote).toBe('');
   });
 });
+
+describe('assistant chat tutor context', () => {
+  it('context có tutor → prompt nhét BUỔI HỌC HIỆN TẠI + tỷ số đấu', async () => {
+    askLLM.mockImplementation((_prompt: string, opts: { system?: string }) => {
+      capturedSystem = opts.system || '';
+      return { ...GEMINI_REPLY };
+    });
+
+    const res = await POST(
+      chatRequest({
+        message: 'học tới đâu rồi?',
+        context: {
+          tutor: {
+            lessonStep: 'Luyện',
+            stepProgress: 'Bước 3/5',
+            currentWords: [
+              { en: 'backyard', vi: 'sân sau' },
+              { en: 'garden', vi: 'vườn' },
+            ],
+            duel: { userScore: 7, buboScore: 5 },
+          },
+        },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(capturedSystem).toContain('BUỔI HỌC HIỆN TẠI');
+    expect(capturedSystem).toContain('Bước 3/5 — Luyện');
+    expect(capturedSystem).toContain('backyard');
+    expect(capturedSystem).toContain('cậu 7 — mình 5');
+    expect(capturedSystem).toContain('KHÔNG tự bịa');
+  });
+
+  it('thiếu tutor → prompt bỏ mục buổi học, vẫn 200', async () => {
+    askLLM.mockImplementation((_prompt: string, opts: { system?: string }) => {
+      capturedSystem = opts.system || '';
+      return { ...GEMINI_REPLY };
+    });
+
+    const res = await POST(chatRequest({ message: 'xin chào' }));
+
+    expect(res.status).toBe(200);
+    expect(capturedSystem).not.toContain('BUỔI HỌC HIỆN TẠI');
+  });
+
+  it('tutor fields lạ → sanitize: step cắt, từ còn 6, score âm/NaN → 0', async () => {
+    askLLM.mockImplementation((_prompt: string, opts: { system?: string }) => {
+      capturedSystem = opts.system || '';
+      return { ...GEMINI_REPLY };
+    });
+
+    const res = await POST(
+      chatRequest({
+        message: 'tiếp đi',
+        context: {
+          tutor: {
+            lessonStep: 'x'.repeat(100),
+            stepProgress: 'y'.repeat(80),
+            currentWords: Array.from({ length: 8 }, (_, i) => ({ en: `w${i}`, vi: `từ ${i}` })),
+            duel: { userScore: -3, buboScore: Number.NaN },
+          },
+        },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(capturedSystem).toContain('x'.repeat(60));
+    expect(capturedSystem).not.toContain('x'.repeat(61));
+    expect(capturedSystem).toContain('cậu 0 — mình 0');
+    expect(capturedSystem).toContain('w5');
+    expect(capturedSystem).not.toContain('w6');
+  });
+});

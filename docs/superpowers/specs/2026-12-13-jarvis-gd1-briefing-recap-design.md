@@ -18,9 +18,9 @@
 
 ## Kiến trúc
 
-- **Pure util mới `src/utils/companionBriefing.ts`** + test: `buildBriefing(input) → { line: string; tone: 'due'|'weak'|'streak'|'fresh'; cta: 'review'|'tutor'|null }`. Không đụng DOM — test thuần vitest.
+- **Pure util mới `src/utils/companionBriefing.ts`** + test: `buildBriefing(input) → { line: string; tone: 'due'|'weak'|'streak'|'fresh'; cta: 'review'|null }`. Không đụng DOM — test thuần vitest. (CTA chỉ 'review' — HomePage không có handler mở tutor từ banner; tutor vào qua pill VA3D.)
 - **Pure helper `duelOutcomeOf(user, bubo)` export từ `companionTutor.ts`** — dùng chung cho `settleDuel` (refactor nhẹ, giữ behavior) và recap ở VA3D. Test trong `companionTutor.test.ts`.
-- **HomePage**: banner luôn hiện (vùng Priority Alerts), render `line` + nút CTA. CTA gọi handler có sẵn: `'review'` → `onOpenReview`, `'tutor'` → `onOpenLesson` (khớp `guidance.actionKind` dispatch tại HomePage.tsx:501-516 — dùng đúng handler nào switch đó đang gọi cho kind tương ứng).
+- **HomePage**: banner luôn hiện (vùng Priority Alerts), render `line` + nút CTA. CTA chỉ `'review'` → gọi `onOpenReview?.('part1', undefined, activeClassInfo?.id)` (cùng form với dispatch review-part1 tại HomePage.tsx:522).
 - **Speak-once/ngày**: storage key `flyers_last_briefing_at` (convention `flyers_*_v1`); chỉ nói khi `!muted && voiceReply`; vẫn lưu timestamp dù muted (banner vẫn hiện, chỉ bỏ đọc to).
 - **Recap** tại VA3D nhánh `next.plan === null` (~1908): trước `advanceStep`, capture `base.plan` → số từ mới (`plan.newWords.length`), danh sách sai (`plan.review.weakWords`, tối đa nêu 2), duel outcome từ `duelOutcomeOf(duelScoreRef.current.user, .bubo)` + tỷ số.
 - **Consent** trong `startTutorPlan` (VA3D:1814): nếu `inputs.patternBoost?.length > 0` → line biến thể "mình để ý cậu hay sai mấy từ nên chèn vào buổi này".
@@ -28,13 +28,13 @@
 
 ## Dữ liệu vào buildBriefing
 
-`{ nickname?: string; dueCount: number; weakCount: number; patternTop?: { wordKey: string; missCount: number }; streak: number; completedSessions: number }` — HomePage tự gom từ `guidance.srsSummary`, `readCompanionMemory()`, `topErrorPatternBoosts()`, tutor state.
+`{ nickname?: string; dueCount: number; patternTop?: { wordKey: string; missCount: number }; streak: number }` — HomePage tự gom từ `guidance.srsSummary.dueEntries`, `readCompanionMemory()`, `topErrorPatternBoosts()[0]`, `companion.streak` (prop `CloudCompanionState`).
 
 ## Ưu tiên tone (buildBriefing)
 
 1. `due` — `dueCount > 0`: "Cậu à, có N từ đến hạn ôn…" → CTA review.
-2. `weak` — `patternTop` tồn tại: nhắc từ hay sai → CTA tutor.
-3. `streak` — `streak >= 2`: khen streak → CTA tutor.
+2. `weak` — `patternTop` tồn tại: nhắc từ hay sai → CTA null.
+3. `streak` — `streak >= 2`: khen streak → CTA null.
 4. `fresh` — fallback chào nhẹ → CTA null.
 
 ## Edge cases
@@ -47,6 +47,6 @@
 ## Testing
 
 - `companionBriefing.test.ts`: 4 tone + edge (nickname có/không, dueCount 0, patternTop undefined).
-- `companionErrorMemory.test.ts`: entry 13 ngày còn vào boost, 15 ngày thì không (freeze time).
+- `companionErrorMemory.test.ts`: entry 13 ngày còn vào boost, 15 ngày thì không (truyền `now` tường minh vào `topErrorPatternBoosts(cap, now)`).
 - `companionTutor.test.ts`: `duelOutcomeOf` 3 nhánh.
 - Component/banner + recap line + consent: verify bằng cách chạy app (`npm run dev`) + kiểm tra logic qua unit test của util.

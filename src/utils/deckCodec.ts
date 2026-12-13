@@ -6,41 +6,34 @@ interface CompactDeckPayload {
   i: Array<[string, string, string?, string?, string?, string?]>;
 }
 
-export function encodeDeckPayload(deck: VocabDeck): string {
-  const compact: CompactDeckPayload = {
-    t: deck.title,
-    s: deck.subtitle,
-    i: deck.items.map((item) => [
-      item.vi,
-      item.en,
-      item.pos || '',
-      item.ipa || '',
-      item.example || '',
-      item.exampleVi || '',
-    ]),
-  };
-  const json = JSON.stringify(compact);
-  const bytes = new TextEncoder().encode(json);
-  let binary = '';
-  for (let idx = 0; idx < bytes.length; idx += 1) {
-    binary += String.fromCharCode(bytes[idx]);
+// 'z.' prefix marks a deflate-raw compressed payload; '.' never appears in base64url
+const COMPRESSED_PREFIX = 'z.';
+
+function base64UrlToBytes(encoded: string): Uint8Array {
+  const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let idx = 0; idx < binary.length; idx += 1) {
+    bytes[idx] = binary.charCodeAt(idx);
   }
-  return btoa(binary)
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
+  return bytes;
 }
 
-export function decodeDeckPayload(encoded: string, deckId: string): VocabDeck | null {
+async function pipeDeflate(bytes: Uint8Array, mode: 'deflate' | 'inflate'): Promise<Uint8Array> {
+  const transform =
+    mode === 'deflate' ? new CompressionStream('deflate-raw') : new DecompressionStream('deflate-raw');
+  const stream = new Blob([bytes.slice()]).stream().pipeThrough(transform);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+export async function decodeDeckPayload(encoded: string, deckId: string): Promise<VocabDeck | null> {
   try {
-    const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
-    const binary = atob(padded);
-    const bytes = new Uint8Array(binary.length);
-    for (let idx = 0; idx < binary.length; idx += 1) {
-      bytes[idx] = binary.charCodeAt(idx);
-    }
-    const json = new TextDecoder().decode(bytes);
+    const isCompressed = encoded.startsWith(COMPRESSED_PREFIX);
+    const body = isCompressed ? encoded.slice(COMPRESSED_PREFIX.length) : encoded;
+    const bytes = base64UrlToBytes(body);
+    const jsonBytes = isCompressed ? await pipeDeflate(bytes, 'inflate') : bytes;
+    const json = new TextDecoder().decode(jsonBytes);
     const parsed = JSON.parse(json) as CompactDeckPayload;
 
     if (!parsed || typeof parsed.t !== 'string' || !Array.isArray(parsed.i)) {
@@ -86,12 +79,9 @@ export function getBasePath(): string {
   return path || '/';
 }
 
-export function buildDeckUrl(deck: VocabDeck, absolute = true): string {
+export async function buildDeckUrl(deck: VocabDeck, absolute = true): Promise<string> {
   const params = new URLSearchParams();
   params.set('deck', deck.id);
-  if (deck.isCustom) {
-    params.set('d', encodeDeckPayload(deck));
-  }
   const relative = `${getBasePath()}?${params.toString()}`;
   if (!absolute || typeof window === 'undefined') {
     return relative;

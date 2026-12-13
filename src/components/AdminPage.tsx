@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
 import { VocabDeck, VocabItem } from '../data/flyersDecks';
 import { buildDeckUrl } from '../utils/deckCodec';
@@ -85,11 +85,39 @@ export function AdminPage({
   const [formError, setFormError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [lastSavedDeck, setLastSavedDeck] = useState<VocabDeck | null>(null);
+  const [savedDeckUrl, setSavedDeckUrl] = useState('');
+  const [deckUrls, setDeckUrls] = useState<Record<string, string>>({});
 
   const allDecks = useMemo(
     () => [...customDecks, ...builtInDecks],
     [customDecks, builtInDecks]
   );
+
+  useEffect(() => {
+    if (!lastSavedDeck) {
+      setSavedDeckUrl('');
+      return;
+    }
+    let cancelled = false;
+    void buildDeckUrl(lastSavedDeck, true).then((url) => {
+      if (!cancelled) setSavedDeckUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [lastSavedDeck]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all(
+      allDecks.map(async (deck) => [deck.id, await buildDeckUrl(deck, false)] as const)
+    ).then((pairs) => {
+      if (!cancelled) setDeckUrls(Object.fromEntries(pairs));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [allDecks]);
 
   const previewItems = useMemo(
     () => parseDeckLines(rawLines, editingDeckId || 'preview'),
@@ -98,7 +126,7 @@ export function AdminPage({
 
 
   const handleCopyLink = async (deck: VocabDeck) => {
-    const url = buildDeckUrl(deck, true);
+    const url = await buildDeckUrl(deck, true);
     try {
       await navigator.clipboard.writeText(url);
       setCopiedId(deck.id);
@@ -275,7 +303,7 @@ export function AdminPage({
                 Đã lưu bộ từ "{lastSavedDeck.title}" ({lastSavedDeck.items.length} từ)
               </p>
               <p className="mt-1 font-mono text-xs text-emerald-800 break-all">
-                {buildDeckUrl(lastSavedDeck, true)}
+                {savedDeckUrl}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -336,7 +364,7 @@ export function AdminPage({
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {allDecks.map((deck) => {
-                    const sharePath = buildDeckUrl(deck, false);
+                    const sharePath = deckUrls[deck.id] || '';
                     const isCopied = copiedId === deck.id;
                     return (
                       <tr key={deck.id} className="hover:bg-slate-50/70 transition-colors">

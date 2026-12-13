@@ -99,32 +99,79 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const resolvedDeckResult = useMemo<{
+  const [resolvedDeckResult, setResolvedDeckResult] = useState<{
     deck: VocabDeck | null;
     notFound: boolean;
+    decoding: boolean;
   }>(() => {
     if (!route.deckId) {
-      return { deck: DEFAULT_DECKS[0], notFound: false };
+      return { deck: DEFAULT_DECKS[0], notFound: false, decoding: false };
     }
 
     const builtInMatch = DEFAULT_DECKS.find((d) => d.id === route.deckId);
     if (builtInMatch) {
-      return { deck: builtInMatch, notFound: false };
+      return { deck: builtInMatch, notFound: false, decoding: false };
     }
 
     if (route.encodedData) {
-      const decoded = decodeDeckPayload(route.encodedData, route.deckId);
-      if (decoded) {
-        return { deck: decoded, notFound: false };
-      }
+      return { deck: null, notFound: false, decoding: true };
     }
 
     const localMatch = customDecks.find((d) => d.id === route.deckId);
     if (localMatch) {
-      return { deck: localMatch, notFound: false };
+      return { deck: localMatch, notFound: false, decoding: false };
     }
 
-    return { deck: null, notFound: true };
+    return { deck: null, notFound: true, decoding: false };
+  });
+
+  useEffect(() => {
+    const deckId = route.deckId;
+    if (!deckId) {
+      setResolvedDeckResult({ deck: DEFAULT_DECKS[0], notFound: false, decoding: false });
+      return;
+    }
+
+    const builtInMatch = DEFAULT_DECKS.find((d) => d.id === deckId);
+    if (builtInMatch) {
+      setResolvedDeckResult({ deck: builtInMatch, notFound: false, decoding: false });
+      return;
+    }
+
+    let cancelled = false;
+    const resolveAsync = async () => {
+      let result: { deck: VocabDeck | null; notFound: boolean; decoding: boolean } = {
+        deck: null,
+        notFound: true,
+        decoding: false,
+      };
+      if (route.encodedData) {
+        const decoded = await decodeDeckPayload(route.encodedData, deckId);
+        if (cancelled) return;
+        if (decoded) {
+          result = { deck: decoded, notFound: false, decoding: false };
+        }
+      }
+      if (result.notFound) {
+        const localMatch = customDecks.find((d) => d.id === deckId);
+        if (localMatch) {
+          result = { deck: localMatch, notFound: false, decoding: false };
+        }
+      }
+      if (!cancelled) {
+        setResolvedDeckResult(result);
+      }
+    };
+
+    if (route.encodedData) {
+      setResolvedDeckResult({ deck: null, notFound: false, decoding: true });
+    } else {
+      setResolvedDeckResult({ deck: null, notFound: true, decoding: false });
+    }
+    void resolveAsync();
+    return () => {
+      cancelled = true;
+    };
   }, [route.deckId, route.encodedData, customDecks]);
 
   const activeDeck = resolvedDeckResult.deck;
@@ -298,9 +345,15 @@ export default function App() {
         customDecks={customDecks}
         onSaveCustomDeck={handleSaveCustomDeck}
         onDeleteCustomDeck={handleDeleteCustomDeck}
-        onOpenDeckLink={(deck) => navigateTo(buildDeckUrl(deck, false))}
+        onOpenDeckLink={(deck) => {
+          void buildDeckUrl(deck, false).then(navigateTo);
+        }}
       />
     );
+  }
+
+  if (resolvedDeckResult.decoding) {
+    return <div className="min-h-screen bg-[#F8FAFC]" />;
   }
 
   if (resolvedDeckResult.notFound || !activeDeck) {

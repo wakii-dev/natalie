@@ -678,16 +678,16 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 **Files:** không đổi code.
 
-- [ ] **Step 1: Chạy toàn bộ test utils**
+- [x] **Step 1: Chạy toàn bộ test utils**
 
 Run: `npx vitest run src/utils/`
 Expected: tất cả PASS (baseline 51 + test mới).
 
-- [ ] **Step 2: Lint + build**
+- [x] **Step 2: Lint + build**
 
 Run: `npm run lint && npm run build`
 Expected: 0 lỗi.
 
-- [ ] **Step 3: Completion report**
+- [x] **Step 3: Completion report**
 
 Báo user: 4 tính năng shipped (briefing banner, recap, consent, decay), số test, link commit. KHÔNG tự deploy vercel (chờ user yêu cầu).

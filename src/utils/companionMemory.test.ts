@@ -104,4 +104,32 @@ describe('companionMemory', () => {
     expect(log[1]).toBe('Bubo: First sentence.');
     expect(log.every((l) => l.length <= 80 + 'Người dùng: '.length)).toBe(true);
   });
+
+  describe('resolveNickname — user đăng nhập cung cấp tên', () => {
+    it('nickname trong memory ưu tiên hơn displayName', async () => {
+      const { resolveNickname } = await import('./companionMemory');
+      expect(resolveNickname('Bơ', 'Vu Khac Hoi')).toBe('Bơ');
+    });
+
+    it('memory trống → dùng displayName tài khoản đăng nhập', async () => {
+      const { resolveNickname } = await import('./companionMemory');
+      expect(resolveNickname('', 'Vu Khac Hoi')).toBe('Vu Khac Hoi');
+    });
+
+    it('cả hai trống → undefined (LLM hỏi tên)', async () => {
+      const { resolveNickname } = await import('./companionMemory');
+      expect(resolveNickname('', undefined)).toBeUndefined();
+      expect(resolveNickname('', '')).toBeUndefined();
+    });
+
+    it('displayName chỉ toàn khoảng trắng → undefined', async () => {
+      const { resolveNickname } = await import('./companionMemory');
+      expect(resolveNickname('', '   ')).toBeUndefined();
+    });
+
+    it('displayName quá 40 ký tự → cắt còn 40', async () => {
+      const { resolveNickname } = await import('./companionMemory');
+      expect(resolveNickname('', 'x'.repeat(50))).toHaveLength(40);
+    });
+  });
 });

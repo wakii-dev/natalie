@@ -39,7 +39,7 @@ import {
 import { computeLearningPathGuidance, sanitizeClassroomCopy } from '../utils/companion';
 import { buildBriefing, shouldSpeakBriefing, markBriefingSpoken } from '../utils/companionBriefing';
 import { topErrorPatternBoosts } from '../utils/companionErrorMemory';
-import { readCompanionMemory } from '../utils/companionMemory';
+import { readCompanionMemory, resolveNickname } from '../utils/companionMemory';
 import { speakVietnameseOrMixed } from '../utils/assistantAudio';
 import { FLYERS_GRAMMAR_TOPICS, GrammarTopic } from '../data/flyersGrammarData';
 import { GrammarProgressRecord } from './GrammarStudio';
@@ -482,7 +482,7 @@ export function HomePage({
   const briefing = useMemo(() => {
     const patternTop = topErrorPatternBoosts(1)[0];
     return buildBriefing({
-      nickname: readCompanionMemory().nickname || undefined,
+      nickname: resolveNickname(readCompanionMemory().nickname, user?.displayName),
       dueCount: guidance.srsSummary?.dueEntries?.length ?? 0,
       patternTop,
       streak: companion.streak ?? 0,

@@ -58,7 +58,7 @@ import {
   type SessionPlan,
   type TutorSessionState,
 } from '../utils/companionTutor';
-import { readCompanionMemory } from '../utils/companionMemory';
+import { readCompanionMemory, resolveNickname } from '../utils/companionMemory';
 import { buildErrorPatternContext, topErrorPatternBoosts } from '../utils/companionErrorMemory';
 import {
   createSpeechRecognizer,
@@ -2103,7 +2103,7 @@ export function VirtualAssistant3D({
               memory: (() => {
                 const mem = readCompanionMemory();
                 return {
-                  nickname: mem.nickname || undefined,
+                  nickname: resolveNickname(mem.nickname, user?.displayName),
                   preferences: mem.preferences.length ? mem.preferences : undefined,
                   digest: mem.chatDigest.length
                     ? mem.chatDigest.slice(-3)
@@ -2255,9 +2255,9 @@ export function VirtualAssistant3D({
       },
       onError: (code) => {
         if (code === 'not-allowed' || code === 'service-not-allowed') {
-          showFloatingLine('Ngài ơi, mình cần quyền microphone để nghe ngài. Cho phép mic rồi thử lại nhé!');
+          showFloatingLine('Cậu ơi, mình cần quyền microphone để nghe cậu. Cho phép mic rồi thử lại nhé!');
         } else if (code === 'no-speech') {
-          showFloatingLine('Mình không nghe rõ — ngài thử nói lại giúp mình nhé!');
+          showFloatingLine('Mình không nghe rõ — cậu thử nói lại giúp mình nhé!');
         }
         setIsListening(false);
       },

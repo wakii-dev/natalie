@@ -122,6 +122,15 @@ export function applyUserMessageMemory(memory: CompanionMemory, userText: string
   return memory;
 }
 
+// Tên để gọi user: nickname đã học ưu tiên, fallback displayName tài khoản đăng nhập.
+export function resolveNickname(memoryNickname: string, authDisplayName?: string | null): string | undefined {
+  const fromMemory = memoryNickname.trim();
+  if (fromMemory) return fromMemory.slice(0, 40);
+  const fromAuth = (authDisplayName ?? '').trim();
+  if (fromAuth) return fromAuth.slice(0, 40);
+  return undefined;
+}
+
 // Nhật ký hội thoại nén — module-level, không persistent (digest mới persistent)
 let chatTurnLog: string[] = [];
 

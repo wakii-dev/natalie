@@ -800,6 +800,15 @@ export function VirtualAssistant3D({
           source: 'floating',
         });
       }
+      // Mirror emote về habitat canvas (trang chủ hero slot vẽ pet riêng) qua event 'chat'
+      writePetStatus({
+        happiness: nextHappiness,
+        satiety: nextSatiety,
+        lastAction: 'chat',
+        emote: nextEmote,
+        jumpSpin: options?.jumpSpin,
+        source: 'floating',
+      });
       if (options?.line) {
         showFloatingLine(options.line, options.durationMs ? Math.max(3200, options.durationMs) : 4600);
         if (options.speakLine) {

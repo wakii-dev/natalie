@@ -53,7 +53,7 @@ interface CompanionMemory {
   nickname: string;        // "" = chưa biết tên
   preferences: string[];   // tối đa 5, ví dụ "thích game Word Rain"
   chatDigest: string[];    // tối đa 12 dòng nén hội thoại cũ
-  lastSession: { endedAt: number; excerpt: string }; // 12 tin nhắn phiên trước
+  lastSession: { endedAt: number; excerpt: string }; // 12 tin nhắn phiên trước, nối "Người dùng: ... | Bubo: ..."
   updatedAt: number;
 }
 ```

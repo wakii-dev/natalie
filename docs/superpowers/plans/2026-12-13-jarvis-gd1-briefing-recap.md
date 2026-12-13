@@ -567,7 +567,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 - Consumes: `duelOutcomeOf(userScore, buboScore)` (Task 1 — VA3D đã import các hàm từ `'../utils/companionTutor'`, thêm `duelOutcomeOf` vào import đó); `duelScoreRef` có sẵn; `base.plan` trước `advanceStep`.
 - Produces: câu recap thay dòng generic ở nhánh `next.plan === null`.
 
-- [ ] **Step 1: Capture plan + score trước advanceStep**
+- [x] **Step 1: Capture plan + score trước advanceStep**
 
 Trong `completeTutorStep`, dòng ngay trước `const next = advanceStep(base, Date.now());` (~1892), thêm:
 
@@ -576,7 +576,7 @@ Trong `completeTutorStep`, dòng ngay trước `const next = advanceStep(base, D
     const doneScore = { ...duelScoreRef.current };
 ```
 
-- [ ] **Step 2: Thay nhánh else (kết buổi) bằng recap**
+- [x] **Step 2: Thay nhánh else (kết buổi) bằng recap**
 
 Thay khối `} else { // peak-end: kết buổi … }` (~1908-1917) bằng:
 
@@ -607,12 +607,12 @@ Thay khối `} else { // peak-end: kết buổi … }` (~1908-1917) bằng:
     }
 ```
 
-- [ ] **Step 3: Verify**
+- [x] **Step 3: Verify**
 
 Run: `npx vitest run src/utils/companionTutor.test.ts`
 Expected: PASS. Chạy `npm run dev`, hoàn thành 1 buổi tutor (bấm "Xong bước" đủ 5 bước): câu kết buổi nêu số từ mới + từ sai + tỷ số duel (nếu có chơi).
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add src/components/VirtualAssistant3D.tsx
@@ -633,7 +633,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 - Consumes: `inputs.patternBoost` từ `collectPlanInputs` (có sẵn tại :1817-1822).
 - Produces: dòng consent biến thể thứ 3.
 
-- [ ] **Step 1: Thêm biến thể consent**
+- [x] **Step 1: Thêm biến thể consent**
 
 Trong `startTutorPlan`, sau `const inputs = collectPlanInputs({...});` (~1822), thêm:
 
@@ -658,12 +658,12 @@ Thay khối `triggerEmoteAction('cheer', { line: checkDuelDebt(next) ? … : …
 
 Consent ưu tiên hơn debt-tease (lý do chèn từ quan trọng hơn tease).
 
-- [ ] **Step 2: Verify**
+- [x] **Step 2: Verify**
 
 Run: `npm run lint` (hoặc `npx next lint`)
 Expected: không lỗi mới. Chạy app: khi memory có từ sai ≥ ngưỡng, câu start buổi là câu consent; ngược lại giữ 2 câu cũ.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add src/components/VirtualAssistant3D.tsx

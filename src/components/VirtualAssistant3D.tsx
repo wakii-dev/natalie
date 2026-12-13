@@ -1815,20 +1815,24 @@ export function VirtualAssistant3D({
 
   const startTutorPlan = useCallback(() => {
     try {
+      const patternBoost = topErrorPatternBoosts(); // Autonomy: tự chèn từ hay sai vào buổi học
       const inputs = collectPlanInputs({
         uid: user?.uid,
         poolItems: vocabPool,
         masteryMap: {},
-        patternBoost: topErrorPatternBoosts(), // Autonomy: tự chèn từ hay sai vào buổi học
+        patternBoost,
       });
+      const boosted = patternBoost.length > 0;
       const next = startSession(tutorSessionRef.current, inputs, Date.now());
       commitTutor(next);
       offPlanCommentedRef.current = false;
       tutorStepDoneRef.current = -1;
       triggerEmoteAction('cheer', {
-        line: checkDuelDebt(next)
-          ? 'Còn nợ mình một trận đó nha! Buổi này trả nợ thôi, mình dẫn đường nhé.'
-          : 'Bắt đầu buổi học nè! Mình dẫn đường nhé.',
+        line: boosted
+          ? 'Mình để ý cậu hay sai mấy từ cũ nên chèn vào buổi này luôn — coi như ôn lại nha!'
+          : checkDuelDebt(next)
+            ? 'Còn nợ mình một trận đó nha! Buổi này trả nợ thôi, mình dẫn đường nhé.'
+            : 'Bắt đầu buổi học nè! Mình dẫn đường nhé.',
         speakLine: true,
         sound: 'celebrate',
         autoReset: true,

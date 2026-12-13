@@ -325,17 +325,17 @@ export function rollBuboAnswer(accuracy: number, rng: () => number = Math.random
 
 export type DuelOutcome = 'user-win' | 'bubo-win' | 'draw';
 
+// Tỷ số → kết quả trận (dùng chung settleDuel + session recap).
+export function duelOutcomeOf(userScore: number, buboScore: number): DuelOutcome {
+  return userScore > buboScore ? 'user-win' : userScore < buboScore ? 'bubo-win' : 'draw';
+}
+
 // Chốt trận khi exit/thắng/thua: Bubo thắng → ghi nợ trận, user thắng ở buổi sau → trả nợ
 export function settleDuel(
   state: TutorSessionState,
   input: { userScore: number; buboScore: number; now: number }
 ): { state: TutorSessionState; outcome: DuelOutcome } {
-  const outcome: DuelOutcome =
-    input.userScore > input.buboScore
-      ? 'user-win'
-      : input.userScore < input.buboScore
-        ? 'bubo-win'
-        : 'draw';
+  const outcome: DuelOutcome = duelOutcomeOf(input.userScore, input.buboScore);
   let next = state;
   if (outcome === 'bubo-win') {
     next = { ...state, duelDebtOwedAt: input.now };

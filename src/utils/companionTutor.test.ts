@@ -15,6 +15,7 @@ import {
   collectPlanInputs,
   currentPlanWords,
   defaultTutorSession,
+  duelOutcomeOf,
   getRandomTeaseFromBucket,
   orderedStepIndexes,
   readTutorSession,
@@ -360,5 +361,19 @@ describe('duel + tease + unlock', () => {
     expect(shouldTriggerFeynman(3)).toBe(false);
     expect(shouldTriggerFeynman(5)).toBe(true);
     expect(shouldTriggerFeynman(8)).toBe(true);
+  });
+});
+
+describe('duelOutcomeOf', () => {
+  it('userScore > buboScore → user-win', () => {
+    expect(duelOutcomeOf(3, 1)).toBe('user-win');
+  });
+
+  it('userScore < buboScore → bubo-win', () => {
+    expect(duelOutcomeOf(1, 4)).toBe('bubo-win');
+  });
+
+  it('hòa → draw', () => {
+    expect(duelOutcomeOf(2, 2)).toBe('draw');
   });
 });

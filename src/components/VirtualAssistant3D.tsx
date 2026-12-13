@@ -37,14 +37,18 @@ import {
 import {
   LESSON_STEP_LABELS,
   STEP_COUNT,
+  TEASE_TEMPLATES,
   advanceStep,
   buboAccuracyForLevel,
+  checkDuelDebt,
   collectPlanInputs,
   currentPlanWords,
   orderedStepIndexes,
   readTutorSession,
   rollBuboAnswer,
+  settleDuel,
   setStepOrder,
+  shouldTriggerFeynman,
   startSession,
   type SessionPlan,
   type TutorSessionState,
@@ -432,6 +436,7 @@ export function VirtualAssistant3D({
   const [duelScore, setDuelScore] = useState({ user: 0, bubo: 0 });
   const duelScoreRef = useRef(duelScore);
   const offPlanCommentedRef = useRef(false);
+  const [feynmanQuiz, setFeynmanQuiz] = useState<{ word: VocabItem; options: VocabItem[]; done: boolean } | null>(null);
   const tutorStepDoneRef = useRef<number>(-1);
   const duelSoftTimerRef = useRef<number | null>(null);
 
@@ -1708,12 +1713,34 @@ export function VirtualAssistant3D({
       } else if (step === 3) {
         duelScoreRef.current = { user: 0, bubo: 0 };
         setDuelScore({ user: 0, bubo: 0 });
-        triggerEmoteAction('cheer', {
-          line: 'Đấu trí thôi! Thắng mình thử xem 😏',
-          speakLine: true,
-          sound: 'celebrate',
-          autoReset: true,
-        });
+        // Feynman teach (spec §6a): mỗi 3 buổi — Bubo "giả quên" 1 từ yếu, chip chọn nghĩa, không LLM
+        const weak =
+          state.plan.review.weakWords[1] || state.plan.review.weakWords[0] || null;
+        if (shouldTriggerFeynman(state.completedSessions) && weak) {
+          const distractors = vocabPool
+            .filter((w) => w.en !== weak.en)
+            .sort(() => Math.random() - 0.5)
+            .slice(0, 2);
+          setFeynmanQuiz({
+            word: weak,
+            options: [weak, ...distractors].sort(() => Math.random() - 0.5),
+            done: false,
+          });
+          triggerEmoteAction('think', {
+            line: `Ủa mình quên mất '${weak.en}' rồi... Nghĩa là gì nhỉ? Chọn giúp mình với!`,
+            speakLine: true,
+            sound: 'think',
+            autoReset: true,
+          });
+        } else {
+          setFeynmanQuiz(null);
+          triggerEmoteAction('cheer', {
+            line: 'Đấu trí thôi! Thắng mình thử xem 😏',
+            speakLine: true,
+            sound: 'celebrate',
+            autoReset: true,
+          });
+        }
         executeNavOrCare('minigame');
         // 10 phút không thấy LIVE_ACTIVITY → hỏi chơi tiếp không (soft timeout)
         if (duelSoftTimerRef.current) window.clearTimeout(duelSoftTimerRef.current);
@@ -1738,7 +1765,7 @@ export function VirtualAssistant3D({
         });
       }
     },
-    [executeNavOrCare, onSpeakWord, triggerEmoteAction]
+    [executeNavOrCare, onSpeakWord, triggerEmoteAction, vocabPool]
   );
 
   const startTutorPlan = useCallback(() => {
@@ -1749,7 +1776,9 @@ export function VirtualAssistant3D({
       offPlanCommentedRef.current = false;
       tutorStepDoneRef.current = -1;
       triggerEmoteAction('cheer', {
-        line: 'Bắt đầu buổi học nè! Mình dẫn đường nhé.',
+        line: checkDuelDebt(next)
+          ? 'Còn nợ mình một trận đó nha! Buổi này trả nợ thôi, mình dẫn đường nhé.'
+          : 'Bắt đầu buổi học nè! Mình dẫn đường nhé.',
         speakLine: true,
         sound: 'celebrate',
         autoReset: true,
@@ -1789,19 +1818,43 @@ export function VirtualAssistant3D({
     setDances(updated.dances);
     setHappiness(updated.happiness);
     setSatiety(updated.satiety);
-    const next = advanceStep(state, Date.now());
+    // Spec B: bước đấu trí xong → chốt tỷ số (Bubo thắng ghi nợ, user thắng ở buổi sau xoá nợ) + tease
+    let base = state;
+    let teaseSpoken = false;
+    if (step === 3) {
+      const settle = settleDuel(state, {
+        userScore: duelScoreRef.current.user,
+        buboScore: duelScoreRef.current.bubo,
+        now: Date.now(),
+      });
+      base = settle.state;
+      if (settle.outcome !== 'draw') {
+        const won = settle.outcome === 'user-win';
+        const templates = TEASE_TEMPLATES[won ? 'user-win' : 'bubo-win'];
+        triggerEmoteAction(won ? 'sulky' : 'cheer', {
+          line: templates[Math.floor(Math.random() * templates.length)],
+          speakLine: true,
+          sound: won ? 'sulky' : 'celebrate',
+          autoReset: true,
+        });
+        teaseSpoken = true;
+      }
+    }
+    const next = advanceStep(base, Date.now());
     commitTutor(next);
     if (next.plan) {
       const nextStep = orderedStepIndexes(next)[next.stepIndex];
-      triggerEmoteAction('cheer', {
-        line:
-          next.stepIndex === STEP_COUNT - 1
-            ? 'Xong bước này, chỉ còn chốt thôi! Cố lên nè.'
-            : `Xong bước "${LESSON_STEP_LABELS[step]}"! Sang "${LESSON_STEP_LABELS[nextStep]}" nè.`,
-        speakLine: true,
-        sound: 'celebrate',
-        autoReset: true,
-      });
+      if (!teaseSpoken) {
+        triggerEmoteAction('cheer', {
+          line:
+            next.stepIndex === STEP_COUNT - 1
+              ? 'Xong bước này, chỉ còn chốt thôi! Cố lên nè.'
+              : `Xong bước "${LESSON_STEP_LABELS[step]}"! Sang "${LESSON_STEP_LABELS[nextStep]}" nè.`,
+          speakLine: true,
+          sound: 'celebrate',
+          autoReset: true,
+        });
+      }
       driveTutorStep(next, next.stepIndex);
     } else {
       // peak-end: kết buổi
@@ -1820,6 +1873,30 @@ export function VirtualAssistant3D({
       commitTutor(setStepOrder(tutorSessionRef.current, swap));
     },
     [commitTutor]
+  );
+
+  // Spec B §6a: Feynman teach — user chọn nghĩa cho từ Bubo "quên", đúng → khen, sai → reveal
+  const handleFeynmanAnswer = useCallback(
+    (option: VocabItem) => {
+      if (!feynmanQuiz || feynmanQuiz.done) return;
+      setFeynmanQuiz((q) => (q && !q.done ? { ...q, done: true } : q));
+      if (option.en === feynmanQuiz.word.en) {
+        triggerEmoteAction('cheer', {
+          line: `Chuẩn luôn! '${option.en}' là '${option.vi}'. Cảm ơn cậu nha!`,
+          speakLine: true,
+          sound: 'celebrate',
+          autoReset: true,
+        });
+      } else {
+        triggerEmoteAction('happy', {
+          line: `À đúng rồi, '${feynmanQuiz.word.en}' là '${feynmanQuiz.word.vi}'! Mình nhớ rồi đó.`,
+          speakLine: true,
+          sound: 'happy',
+          autoReset: true,
+        });
+      }
+    },
+    [feynmanQuiz, triggerEmoteAction]
   );
 
   // Spec B: LIVE_ACTIVITY → cộng điểm đấu + completion event + nhận xét off-plan (1×/buổi)
@@ -2733,11 +2810,28 @@ export function VirtualAssistant3D({
                   Học từ mới trước
                 </button>
               )}
-              {tutorSession.stepIndex === 3 && (
-                <span className="px-2 py-0.5 rounded-lg bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] font-bold">
-                  Cậu {duelScore.user} — Bubo {duelScore.bubo}
-                </span>
-              )}
+              {tutorSession.stepIndex === 3 &&
+                (feynmanQuiz && !feynmanQuiz.done ? (
+                  <span className="flex items-center gap-1 flex-wrap">
+                    <span className="text-[#92400E] font-bold">
+                      Bubo quên '{feynmanQuiz.word.en}' — nghĩa là?
+                    </span>
+                    {feynmanQuiz.options.map((opt) => (
+                      <button
+                        key={opt.en}
+                        type="button"
+                        onClick={() => handleFeynmanAnswer(opt)}
+                        className="px-2 py-0.5 rounded-lg bg-white border border-[#BFDBFE] text-[#0369A1] hover:bg-[#E0F2FE] font-bold"
+                      >
+                        {opt.vi}
+                      </button>
+                    ))}
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-lg bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] font-bold">
+                    Cậu {duelScore.user} — Bubo {duelScore.bubo}
+                  </span>
+                ))}
               <button
                 type="button"
                 onClick={completeTutorStep}

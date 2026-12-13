@@ -102,6 +102,44 @@ describe('assistant chat JARVIS persona', () => {
   });
 });
 
+describe('assistant chat English fallback (browser không đọc được tiếng Việt)', () => {
+  it('voiceEnglish=true → prompt đổi: englishPhrase là BẢN DỊCH TIẾNG ANH ĐẦY ĐỦ của replyVi, bỏ rule luyện ngắn', async () => {
+    askLLM.mockImplementation((_prompt: string, opts: { system?: string }) => {
+      capturedSystem = opts.system || '';
+      return { ...GEMINI_REPLY };
+    });
+
+    const res = await POST(chatRequest({ message: 'xin chào', voiceEnglish: true }));
+
+    expect(res.status).toBe(200);
+    expect(capturedSystem).toContain('BẢN DỊCH TIẾNG ANH ĐẦY ĐỦ');
+    expect(capturedSystem).not.toContain('kèm thêm 1 câu/cụm tiếng Anh ngắn');
+  });
+
+  it('mặc định (không flag): giữ rule trả lời tiếng Việt + englishPhrase luyện ngắn', async () => {
+    askLLM.mockImplementation((_prompt: string, opts: { system?: string }) => {
+      capturedSystem = opts.system || '';
+      return { ...GEMINI_REPLY };
+    });
+
+    const res = await POST(chatRequest({ message: 'xin chào' }));
+
+    expect(res.status).toBe(200);
+    expect(capturedSystem).toContain('kèm thêm 1 câu/cụm tiếng Anh ngắn');
+    expect(capturedSystem).not.toContain('BẢN DỊCH TIẾNG ANH ĐẦY ĐỦ');
+  });
+
+  it('voiceEnglish=true → englishPhrase dài (bản dịch đầy đủ) không bị cắt ở 160 ký tự', async () => {
+    askLLM.mockResolvedValue({ ...GEMINI_REPLY, englishPhrase: 'x'.repeat(400) });
+
+    const res = await POST(chatRequest({ message: 'xin chào', voiceEnglish: true }));
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.englishPhrase).toHaveLength(400);
+  });
+});
+
 describe('assistant chat memory + journey context', () => {
   it('nhét memory + journey vào system prompt khi context có', async () => {
     askLLM.mockImplementation((_prompt: string, opts: { system?: string }) => {

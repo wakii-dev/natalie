@@ -2019,6 +2019,10 @@ export function VirtualAssistant3D({
             ? 'sulky'
             : 'happy';
 
+        // Browser không đọc được tiếng Việt (thiếu giọng vi hoặc Chrome poison) →
+        // xin LLM bản dịch tiếng Anh đầy đủ, bubble + speech dùng bản dịch đó.
+        const voiceEnglish = !canSpeakVietnamese();
+
         const response = await fetch('/api/assistant/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2026,6 +2030,7 @@ export function VirtualAssistant3D({
           body: JSON.stringify({
             message: trimmed,
             history: historyPayload,
+            voiceEnglish,
             context: {
               companionName: companion.companionName,
               companionType: companion.companionType,
@@ -2100,6 +2105,10 @@ export function VirtualAssistant3D({
 
         const replyText =
           (data.replyVi || '').trim() || 'Mình nghe rõ rồi nè! Cậu muốn học tiếp phần nào?';
+        // voiceEnglish: englishPhrase là bản dịch đầy đủ → bubble + speech dùng nó,
+        // tắt chip luyện ngắn (nội dung trùng bubble), vẫn giữ followUp để client nói.
+        const englishText = data.englishPhrase?.trim() || '';
+        const displayText = voiceEnglish && englishText ? englishText : replyText;
         const nextEmote = (data.action || data.emotion || 'talk') as Assistant3DEmote;
         const delta =
           typeof data.moodDelta === 'number' && Number.isFinite(data.moodDelta)
@@ -2119,8 +2128,8 @@ export function VirtualAssistant3D({
         const assistantMsg: ChatMessage = {
           id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           sender: 'assistant',
-          text: replyText,
-          englishPhrase: data.englishPhrase?.trim() || undefined,
+          text: displayText,
+          englishPhrase: !voiceEnglish && englishText ? englishText : undefined,
           suggestedAction,
           suggestedActionLabel: data.suggestedActionLabel?.trim() || undefined,
         };
@@ -2133,7 +2142,7 @@ export function VirtualAssistant3D({
           lastAction: 'chat',
           emote: nextEmote,
           jumpSpin: shouldJump,
-          caption: replyText,
+          caption: displayText,
           source: 'floating',
         });
 
@@ -2141,11 +2150,11 @@ export function VirtualAssistant3D({
           durationMs: nextEmote === 'dance' || nextEmote === 'sulky' ? 3600 : 2800,
           jumpSpin: shouldJump,
           sound: mapEmoteToSound(nextEmote),
-          line: replyText,
+          line: displayText,
           speakLine: liveStatusRef.current.voiceReply,
-          followUp: data.englishPhrase?.trim()
-            ? { text: data.englishPhrase.trim() }
-            : undefined,
+          // Khi voiceEnglish, speech chỉ chạy qua followUp (branch !canSpeakVietnamese
+          // không đọc line) — không được bỏ followUp dù bubble đã là tiếng Anh.
+          followUp: englishText ? { text: englishText } : undefined,
         });
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return;

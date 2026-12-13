@@ -73,6 +73,7 @@ interface AssistantChatRequestBody {
   message?: string;
   history?: ChatHistoryTurn[];
   context?: AssistantContextPayload;
+  voiceEnglish?: boolean;
 }
 
 interface NormalizedAssistantPayload {
@@ -91,7 +92,10 @@ function sanitizeText(value: unknown, maxLen: number): string {
   return value.trim().slice(0, maxLen);
 }
 
-function normalizeAssistantPayload(raw: Record<string, unknown>): NormalizedAssistantPayload {
+function normalizeAssistantPayload(
+  raw: Record<string, unknown>,
+  voiceEnglish = false
+): NormalizedAssistantPayload {
   const emotionRaw = typeof raw.emotion === 'string' ? raw.emotion.trim() : '';
   const actionRaw = typeof raw.action === 'string' ? raw.action.trim() : '';
   const emotion = VALID_EMOTIONS.has(emotionRaw) ? emotionRaw : 'talk';
@@ -108,7 +112,8 @@ function normalizeAssistantPayload(raw: Record<string, unknown>): NormalizedAssi
   return {
     replyVi:
       sanitizeText(raw.replyVi, 450) || 'Mình nghe rõ rồi nè! Cậu muốn học tiếp phần nào?',
-    englishPhrase: sanitizeText(raw.englishPhrase, 160),
+    // voiceEnglish: englishPhrase là bản dịch đầy đủ của replyVi → cần cùng trần độ dài.
+    englishPhrase: sanitizeText(raw.englishPhrase, voiceEnglish ? 450 : 160),
     emotion,
     action,
     moodDelta,
@@ -118,8 +123,9 @@ function normalizeAssistantPayload(raw: Record<string, unknown>): NormalizedAssi
   };
 }
 
-const assistantReplyParser: SafeParser<NormalizedAssistantPayload> = {
-  safeParse(value: unknown) {
+function makeAssistantReplyParser(voiceEnglish: boolean): SafeParser<NormalizedAssistantPayload> {
+  return {
+    safeParse(value: unknown) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
       return {
         success: false,
@@ -135,10 +141,11 @@ const assistantReplyParser: SafeParser<NormalizedAssistantPayload> = {
     }
     return {
       success: true,
-      data: normalizeAssistantPayload(obj),
+      data: normalizeAssistantPayload(obj, voiceEnglish),
     };
-  },
-};
+    },
+  };
+}
 
 function extractLlmErrorInfo(err: unknown): { status: number; message: string; code: string } {
   const rawMessage = err instanceof Error ? err.message : String(err || 'Unknown LLM error');
@@ -236,6 +243,7 @@ export async function POST(req: Request) {
   }
 
   const ctx = body.context || {};
+  const voiceEnglish = body.voiceEnglish === true;
   const companionName = sanitizeText(ctx.companionName, 40) || 'Bubo';
   const speciesMap = {
     owl: 'Cú Thông Thái (thích đọc sách, hay suy nghĩ sâu sắc, điềm đạm nhưng rất tình cảm)',
@@ -345,7 +353,9 @@ export async function POST(req: Request) {
     `QUY TẮC NHẬP VAI & CẢM XÚC:`,
     `- PHONG CÁCH JARVIS: bạn là trợ lý ưu tú kiểu JARVIS của Iron Man — lịch sự, tinh tế, tự tin, dí dỏm nhẹ; xưng "mình" và gọi học sinh là "ngài" (thay cho "cậu"), gọi Cô giáo Ms.Như là "thưa cô"; lời nói ngắn gọn chuyên nghiệp nhưng ấm áp, phù hợp trẻ em; chủ động báo cáo tình hình học tập như một quản gia đáng tin cậy.`,
     `- Luôn xưng tên ("${companionName}" hoặc "mình") và giữ cách gọi trên trong mọi câu trả lời.`,
-    `- Trả lời tự nhiên bằng tiếng Việt ngắn gọn (tối đa 2-3 câu, giàu biểu cảm). Nếu phù hợp để luyện tiếng Anh Cambridge Flyers, kèm thêm 1 câu/cụm tiếng Anh ngắn ở field englishPhrase.`,
+    voiceEnglish
+      ? `- Trình duyệt của ngài KHÔNG đọc được tiếng Việt: toàn bộ câu trả lời hiển thị + đọc bằng tiếng Anh. replyVi vẫn viết tiếng Việt (để lưu lịch sử), còn englishPhrase phải là BẢN DỊCH TIẾNG ANH ĐẦY ĐỦ của replyVi — cùng nội dung, cùng số câu, giọng JARVIS lịch sự ấm áp, trình độ Flyers, KHÔNG phải câu luyện ngắn.`
+      : `- Trả lời tự nhiên bằng tiếng Việt ngắn gọn (tối đa 2-3 câu, giàu biểu cảm). Nếu phù hợp để luyện tiếng Anh Cambridge Flyers, kèm thêm 1 câu/cụm tiếng Anh ngắn ở field englishPhrase.`,
     `- Nếu người dùng trêu chọc, nói lời thiếu lễ phép, chê bai bạn, hoặc bắt bạn làm điều vô lý, hãy biết GIẬN DỖI thật đáng yêu (emotion: "sulky", action: "sulky", moodDelta âm) — ví dụ khoanh tay quay mặt đi ("Hứ! Cậu nói vậy làm ${companionName} dỗi rồi đấy nha!").`,
     `- Nếu hiện tại bạn ĐANG GIẬN DỖI (${isSulking ? 'ĐÚNG' : 'KHÔNG'}): ban đầu hãy tỏ ra còn hờn nhẹ; nhưng nếu người dùng xin lỗi, khen ngợi, dỗ dành, tặng sao, hoặc rủ học bài ngoan thì bạn hết giận ngay, vui vẻ nhảy múa (emotion: "happy" hoặc "celebrate", action: "dance" hoặc "celebrate", moodDelta dương lớn)!`,
     `- Nếu người dùng hỏi giải thích từ, đặt câu, mẹo nhớ từ hoặc ngữ pháp Flyers: trả lời chính xác, dễ hiểu cho học sinh cấp 1-2, đặt action: "think" hoặc "talk" hoặc "nod".`,
@@ -370,7 +380,9 @@ export async function POST(req: Request) {
         'ĐỊNH DẠNG JSON BẮT BUỘC (trả đúng 1 JSON object có đủ 8 field sau):',
         '{',
         '  "replyVi": string (1-3 câu tiếng Việt tự nhiên, không rỗng),',
-        '  "englishPhrase": string (câu/cụm tiếng Anh Flyers ngắn để luyện nghe, hoặc ""),',
+        voiceEnglish
+          ? '  "englishPhrase": string (BẢN DỊCH TIẾNG ANH ĐẦY ĐỦ của replyVi, không rỗng),'
+          : '  "englishPhrase": string (câu/cụm tiếng Anh Flyers ngắn để luyện nghe, hoặc ""),',
         '  "emotion": "idle" | "happy" | "celebrate" | "sulky" | "sad" | "think" | "talk",',
         '  "action": "idle" | "wave" | "happy" | "celebrate" | "dance" | "sulky" | "sad" | "think" | "talk" | "nod" | "shake_head",',
         '  "moodDelta": integer (-25..25),',
@@ -392,7 +404,7 @@ export async function POST(req: Request) {
             ...(model ? { model } : {}),
           },
           system: jsonContractInstruction,
-          schema: assistantReplyParser,
+          schema: makeAssistantReplyParser(voiceEnglish),
           temperature: 0.65,
           maxTokens: 700,
           retries: 2,
@@ -400,7 +412,9 @@ export async function POST(req: Request) {
         });
 
         // normalize lại (idempotent) — đảm bảo memoryNote luôn sanitize/hiện diện kể cả khi parser bỏ qua
-        return Response.json(normalizeAssistantPayload(result as unknown as Record<string, unknown>));
+        return Response.json(
+          normalizeAssistantPayload(result as unknown as Record<string, unknown>, voiceEnglish)
+        );
       } catch (err) {
         // GLM hết hạn / lỗi → rơi xuống Gemini bên dưới
         console.warn('[assistant/chat] cc-driver unavailable, falling back to Gemini:', err);
@@ -438,8 +452,9 @@ export async function POST(req: Request) {
                 },
                 englishPhrase: {
                   type: Type.STRING,
-                  description:
-                    'Một câu hoặc từ tiếng Anh Cambridge Flyers ngắn để minh họa hoặc đọc cho bé nghe (để trống "" nếu không cần).',
+                  description: voiceEnglish
+                    ? 'Bản dịch tiếng Anh ĐẦY ĐỦ của replyVi (cùng nội dung, cùng số câu, trình độ Flyers), không rỗng.'
+                    : 'Một câu hoặc từ tiếng Anh Cambridge Flyers ngắn để minh họa hoặc đọc cho bé nghe (để trống "" nếu không cần).',
                 },
                 emotion: {
                   type: Type.STRING,
@@ -503,7 +518,7 @@ export async function POST(req: Request) {
 
     const rawJson = (response.text ?? '{}').trim();
     const parsed = JSON.parse(rawJson) as Record<string, unknown>;
-    return Response.json(normalizeAssistantPayload(parsed));
+    return Response.json(normalizeAssistantPayload(parsed, voiceEnglish));
   } catch (err) {
     console.error('[assistant/chat] LLM error:', err);
     const info = extractLlmErrorInfo(err);

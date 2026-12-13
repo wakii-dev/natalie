@@ -47,6 +47,7 @@ import {
   checkDuelDebt,
   collectPlanInputs,
   currentPlanWords,
+  duelOutcomeOf,
   orderedStepIndexes,
   readTutorSession,
   rollBuboAnswer,
@@ -1889,6 +1890,8 @@ export function VirtualAssistant3D({
         teaseSpoken = true;
       }
     }
+    const donePlan = base.plan;
+    const doneScore = { ...duelScoreRef.current };
     const next = advanceStep(base, Date.now());
     commitTutor(next);
     if (next.plan) {
@@ -1906,9 +1909,23 @@ export function VirtualAssistant3D({
       }
       driveTutorStep(next, next.stepIndex);
     } else {
-      // peak-end: kết buổi
+      // peak-end: kết buổi — recap bằng dữ liệu thật của buổi vừa xong
+      let recapLine = `Buổi học hoàn thành! Cậu vừa xong ${next.completedSessions} buổi rồi đó. Nghỉ tí rồi học tiếp nha!`;
+      if (donePlan) {
+        const newCount = donePlan.newWords.length;
+        const weak = donePlan.review.weakWords.slice(0, 2).map((w) => `'${w.en}'`);
+        const outcome = duelOutcomeOf(doneScore.user, doneScore.bubo);
+        const duelPart =
+          outcome === 'draw' || (doneScore.user === 0 && doneScore.bubo === 0)
+            ? ''
+            : outcome === 'user-win'
+              ? ` Trận đấu cậu thắng ${doneScore.user}–${doneScore.bubo} luôn, đỉnh quá!`
+              : ` Trận đấu mình thắng ${doneScore.bubo}–${doneScore.user} nè, trả gươm buổi sau nha!`;
+        const weakPart = weak.length ? ` Từ cần nhớ lại: ${weak.join(', ')}.` : '';
+        recapLine = `Buổi học hoàn thành! Cậu học ${newCount} từ mới.${weakPart}${duelPart} Nghỉ tí rồi học tiếp nha!`;
+      }
       triggerEmoteAction('dance', {
-        line: `Buổi học hoàn thành! Cậu vừa xong ${next.completedSessions} buổi rồi đó. Nghỉ tí rồi học tiếp nha!`,
+        line: recapLine,
         speakLine: true,
         sound: 'dance',
         jumpSpin: true,

@@ -87,6 +87,7 @@ export function AdminPage({
   const [lastSavedDeck, setLastSavedDeck] = useState<VocabDeck | null>(null);
   const [savedDeckUrl, setSavedDeckUrl] = useState('');
   const [deckUrls, setDeckUrls] = useState<Record<string, string>>({});
+  const [publishState, setPublishState] = useState<'idle' | 'publishing' | 'published' | 'local-only'>('idle');
 
   const allDecks = useMemo(
     () => [...customDecks, ...builtInDecks],
@@ -155,6 +156,7 @@ export function AdminPage({
     setRawLines(SAMPLE_PAIRS);
     setFormError('');
     setLastSavedDeck(null);
+    setPublishState('idle');
     setActiveTab('editor');
   };
 
@@ -165,6 +167,7 @@ export function AdminPage({
     setRawLines(serializeDeckLines(deck.items));
     setFormError('');
     setLastSavedDeck(null);
+    setPublishState('idle');
     setActiveTab('editor');
   };
 
@@ -195,6 +198,14 @@ export function AdminPage({
     onSaveCustomDeck(deck, Boolean(editingDeckId));
     setLastSavedDeck(deck);
     setActiveTab('list');
+    setPublishState('publishing');
+    fetch(`/api/decks/${deck.id}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(deck),
+    })
+      .then((res) => setPublishState(res.ok ? 'published' : 'local-only'))
+      .catch(() => setPublishState('local-only'));
   };
 
   return (
@@ -304,6 +315,11 @@ export function AdminPage({
               </p>
               <p className="mt-1 font-mono text-xs text-emerald-800 break-all">
                 {savedDeckUrl}
+              </p>
+              <p className="mt-1 text-xs text-emerald-700">
+                {publishState === 'publishing' && 'Đang lưu bộ từ lên máy chủ…'}
+                {publishState === 'published' && 'Bộ từ đã lưu trên máy chủ — link mở được trên mọi máy.'}
+                {publishState === 'local-only' && 'Không lưu được lên máy chủ — link này chỉ mở được trên máy này.'}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">

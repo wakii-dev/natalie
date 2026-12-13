@@ -158,6 +158,19 @@ export default function App() {
           result = { deck: localMatch, notFound: false, decoding: false };
         }
       }
+      if (result.notFound) {
+        try {
+          const res = await fetch(`/api/decks/${encodeURIComponent(deckId)}`);
+          if (res.ok) {
+            const data = (await res.json()) as VocabDeck;
+            if (data && typeof data.title === 'string' && Array.isArray(data.items) && data.items.length > 0) {
+              result = { deck: { ...data, id: deckId, isCustom: true }, notFound: false, decoding: false };
+            }
+          }
+        } catch {
+          // offline or API unavailable — stays notFound
+        }
+      }
       if (!cancelled) {
         setResolvedDeckResult(result);
       }

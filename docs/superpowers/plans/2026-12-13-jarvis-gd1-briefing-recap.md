@@ -476,7 +476,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 - Consumes: `buildBriefing` (Task 3), `shouldSpeakBriefing`/`markBriefingSpoken` (Task 4), `topErrorPatternBoosts()` (Task 2, gọi không `now`), `readCompanionMemory()` từ `src/utils/companionMemory.ts`, `speakVietnameseOrMixed` từ `src/utils/assistantAudio.ts`, `onOpenReview` prop có sẵn (form gọi tại HomePage.tsx:522: `onOpenReview?.('part1', undefined, activeClassInfo?.id)`), `guidance.srsSummary?.dueEntries`, `companion.streak`.
 - Produces: banner JSX trong vùng Priority Alerts (giữa pendingInvite và routeJoinCode).
 
-- [ ] **Step 1: Thêm imports**
+- [x] **Step 1: Thêm imports**
 
 Vào import block của `src/components/HomePage.tsx` (sau import từ `'../utils/companion'`):
 
@@ -488,7 +488,7 @@ import { speakVietnameseOrMixed } from '../utils/assistantAudio';
 
 `Sparkles` đã import sẵn (dòng ~20) — dùng cho icon banner.
 
-- [ ] **Step 2: Thêm hooks trong component**
+- [x] **Step 2: Thêm hooks trong component**
 
 Đặt sau khối `srsDueKeySet` (~dòng 475). LƯU Ý: đọc `activeClassInfo` quanh dòng 476-500 trước khi viết — biến phải được định nghĩa trước chỗ dùng. `useEffect` TTS đặt sau cùng cụm hooks guidance.
 
@@ -516,7 +516,7 @@ useEffect(() => {
 
 `topErrorPatternBoosts` cần import từ `'../utils/companionErrorMemory'`; `useMemo`/`useRef`/`useEffect` đã có trong import React (kiểm dòng 1-5).
 
-- [ ] **Step 3: Chèn banner JSX**
+- [x] **Step 3: Chèn banner JSX**
 
 Giữa `)}` đóng pendingInvite (~732) và `{!user && authReady && routeJoinCode && (` (~734):
 
@@ -539,14 +539,14 @@ Giữa `)}` đóng pendingInvite (~732) và `{!user && authReady && routeJoinCod
 </div>
 ```
 
-- [ ] **Step 4: Verify**
+- [x] **Step 4: Verify**
 
 Run: `npx vitest run src/utils/ && npx next lint 2>/dev/null || npm run lint`
 Expected: tất cả PASS, lint không lỗi mới.
 
 Chạy `npm run dev`, mở trang chủ: banner hiện với câu briefing; CTA "Ôn ngay" chỉ khi tone due; reload trang → không đọc to lại (TTS), banner vẫn hiện.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/components/HomePage.tsx

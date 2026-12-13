@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { voiceDiagnostics, formatVoiceDiagnostics } from './assistantAudio';
+import {
+  voiceDiagnostics,
+  formatVoiceDiagnostics,
+  canSpeakVietnamese,
+  speakVietnameseOrMixed,
+  primeSpeechSynthesis,
+} from './assistantAudio';
 
 type StubVoice = { name: string; lang: string; localService?: boolean };
 
@@ -48,7 +54,7 @@ describe('voiceDiagnostics', () => {
     expect(d.enVoiceName).toBe('Daniel');
   });
 
-  it('Chrome có Google remote → canSpeakVi false dù máy có giọng vi', () => {
+  it('Chrome có Google remote vẫn đọc được vi — route theo utterance.lang sang Google Tiếng Việt', () => {
     stubWindow([
       { name: 'Linh', lang: 'vi-VN' },
       { name: 'Google Tiếng Việt', lang: 'vi-VN', localService: false },
@@ -59,7 +65,7 @@ describe('voiceDiagnostics', () => {
 
     expect(d.hasVi).toBe(true);
     expect(d.hasGoogleRemote).toBe(true);
-    expect(d.canSpeakVi).toBe(false);
+    expect(d.canSpeakVi).toBe(true);
     expect(d.viVoiceName).toBe('Linh');
     expect(d.enVoiceName).toBe('Google US English');
   });
@@ -111,7 +117,7 @@ describe('formatVoiceDiagnostics', () => {
     expect(text).toContain('khởi động lại');
   });
 
-  it('Google remote → verdict nói rõ đang dùng giọng Google remote', () => {
+  it('Google remote + giọng vi → verdict bình thường, nói rõ Chrome dùng Google Tiếng Việt', () => {
     stubWindow([
       { name: 'Linh', lang: 'vi-VN' },
       { name: 'Google Tiếng Việt', lang: 'vi-VN', localService: false },
@@ -120,6 +126,7 @@ describe('formatVoiceDiagnostics', () => {
 
     const text = formatVoiceDiagnostics(d);
 
+    expect(text).toContain('bình thường');
     expect(text).toContain('Google');
     expect(text).toContain('Linh');
   });
@@ -144,5 +151,92 @@ describe('formatVoiceDiagnostics', () => {
 
     expect(text).toContain('Linh @ vi-VN');
     expect(text).toContain('Daniel @ en-GB');
+  });
+});
+
+describe('speakVietnameseOrMixed', () => {
+  function stubSpeakCapture(voices: StubVoice[]) {
+    const utterances: Array<{
+      text: string;
+      lang: string;
+      voiceName: string | null;
+      volume: number;
+    }> = [];
+    const synth = {
+      getVoices: () =>
+        voices.map((v) => ({ ...v, localService: v.localService ?? true, default: false })),
+      cancel: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      speak: (u: {
+        text: string;
+        lang: string;
+        volume: number;
+        voice: { name: string } | null;
+        onend?: () => void;
+      }) => {
+        utterances.push({
+          text: u.text,
+          lang: u.lang,
+          voiceName: u.voice ? u.voice.name : null,
+          volume: u.volume,
+        });
+        u.onend?.();
+      },
+    };
+    vi.stubGlobal('window', {
+      speechSynthesis: synth,
+      setTimeout: globalThis.setTimeout,
+      clearTimeout: globalThis.clearTimeout,
+    });
+    vi.stubGlobal(
+      'SpeechSynthesisUtterance',
+      class {
+        text: string;
+        lang = '';
+        voice: { name: string } | null = null;
+        rate = 1;
+        pitch = 1;
+        volume = 1;
+        onstart: (() => void) | null = null;
+        onend: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        constructor(text: string) {
+          this.text = text;
+        }
+      }
+    );
+    return utterances;
+  }
+
+  it('gán voice vi vẫn set utterance.lang — Chrome bỏ qua voice thì route theo lang sang giọng vi', () => {
+    const utts = stubSpeakCapture([
+      { name: 'Linh', lang: 'vi-VN' },
+      { name: 'Google US English', lang: 'en-US', localService: false },
+    ]);
+
+    speakVietnameseOrMixed('Chào cậu nhé');
+
+    expect(utts.length).toBe(1);
+    expect(utts[0].voiceName).toBe('Linh');
+    expect(utts[0].lang).toBe('vi-VN');
+  });
+
+  it('primeSpeechSynthesis phát 1 utterance volume 0 — mở khóa synth cho speak async trên Safari', () => {
+    const utts = stubSpeakCapture([{ name: 'Linh', lang: 'vi-VN' }]);
+
+    primeSpeechSynthesis();
+
+    expect(utts.length).toBe(1);
+    expect(utts[0].text).toBe(' ');
+    expect(utts[0].volume).toBe(0);
+  });
+
+  it('primeSpeechSynthesis không crash khi speechSynthesis không tồn tại', () => {
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('SpeechSynthesisUtterance', class {});
+
+    expect(() => primeSpeechSynthesis()).not.toThrow();
+    expect(typeof window.speechSynthesis).toBe('undefined');
   });
 });

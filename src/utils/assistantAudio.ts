@@ -117,16 +117,13 @@ export function splitLangSegments(text: string): LangSegment[] {
   return [{ lang: VI_CHAR_RE.test(text) ? 'vi' : 'en', text }];
 }
 
-// "Có tiếng Việt" theo nghĩa ĐỌC ĐÚNG ĐƯỢC, không phải chỉ có voice vi trong danh sách:
-// Chrome khi có Google remote voices (network, name bắt đầu "Google") sẽ bỏ qua
-// utterance.voice — kể cả khi máy có giọng vi local (Linh) → đọc vi sai kiểu Anh.
-// Thấy poison → coi như không đọc vi được, caller fallback sang tiếng Anh.
+// "Có tiếng Việt" theo nghĩa ĐỌC ĐÚNG ĐƯỢC: chỉ cần có voice vi trong danh sách.
+// Chrome có Google remote voices bỏ qua utterance.voice nhưng route theo
+// utterance.lang → runPart luôn set lang vi-VN để Chrome dùng đúng Google Tiếng Việt.
 export function canSpeakVietnamese(): boolean {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
   const voices = window.speechSynthesis.getVoices();
-  const hasVi = voices.some((v) => v.lang.toLowerCase().startsWith('vi'));
-  const hasGoogleRemote = voices.some((v) => v.name.startsWith('Google'));
-  return hasVi && !hasGoogleRemote;
+  return voices.some((v) => v.lang.toLowerCase().startsWith('vi'));
 }
 
 export interface VoiceDiagnostics {
@@ -184,19 +181,32 @@ export function formatVoiceDiagnostics(d: VoiceDiagnostics): string {
   if (d.voicesCount === 0) {
     lines.push('Trình duyệt không nạp được giọng nào → khởi động lại browser rồi mở lại trang.');
   } else if (d.canSpeakVi) {
-    lines.push(`Mọi thứ bình thường — giọng vi: ${d.viVoiceName}.`);
-  } else if (d.hasGoogleRemote) {
     lines.push(
-      `Chrome có giọng Google remote nên app đọc tiếng Anh thay vì tiếng Việt (máy có giọng vi: ${d.viVoiceName ?? 'không'}).`
+      d.hasGoogleRemote
+        ? `Mọi thứ bình thường — Chrome sẽ đọc tiếng Việt qua Google Tiếng Việt (remote); máy có giọng vi local: ${d.viVoiceName}.`
+        : `Mọi thứ bình thường — giọng vi: ${d.viVoiceName}.`
     );
-  } else if (!d.hasVi) {
-    lines.push('Không có giọng tiếng Việt nào → app sẽ đọc tiếng Anh.');
   } else {
-    lines.push('Có giọng vi nhưng app không dùng được — báo dev kèm danh sách dưới.');
+    lines.push('Không có giọng tiếng Việt nào → app sẽ đọc tiếng Anh.');
   }
   lines.push('Danh sách giọng (paste lại cho dev nếu vẫn im lặng):');
   lines.push(...(d.voices.length ? d.voices : ['(rỗng)']));
   return lines.join('\n');
+}
+
+// Safari chặn speechSynthesis.speak() nếu lượt gọi không nằm trong user gesture:
+// speak sau await fetch bị im lặng hoàn toàn. Gọi hàm này TRONG gesture đầu tiên
+// (click mở drawer / nút chat) để "mở khóa" synth cho các lượt speak async sau đó.
+// Utterance volume 0, rỗng tiếng → không phát âm thanh gì.
+export function primeSpeechSynthesis(): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    const utterance = new SpeechSynthesisUtterance(' ');
+    utterance.volume = 0;
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    // môi trường không có SpeechSynthesisUtterance — bỏ qua
+  }
 }
 
 export function speakVietnameseOrMixed(
@@ -244,9 +254,11 @@ export function speakVietnameseOrMixed(
           utterance.lang = 'en-GB';
         }
       } else if (viVoice) {
-        // KHÔNG set utterance.lang khi đã gán voice: voice tự mang lang của nó,
-        // Chrome có Google remote voices sẽ route theo utterance.lang và bỏ qua giọng local.
+        // Set CẢ voice (Safari/macOS dùng local voice) VÀ lang: Chrome có Google
+        // remote voices bỏ qua utterance.voice nhưng route theo utterance.lang
+        // → chọn đúng Google Tiếng Việt thay vì đọc tiếng Việt kiểu Anh.
         utterance.voice = viVoice;
+        utterance.lang = viVoice.lang;
       } else {
         utterance.lang = 'vi-VN';
       }

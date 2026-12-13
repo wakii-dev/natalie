@@ -28,6 +28,7 @@ import {
   playAssistantChime,
   canSpeakVietnamese,
   speakVietnameseOrMixed,
+  primeSpeechSynthesis,
   voiceDiagnostics,
   formatVoiceDiagnostics,
 } from '../utils/assistantAudio';
@@ -840,8 +841,8 @@ export function VirtualAssistant3D({
               followUp: options.followUp,
             });
           } else if (options.followUp?.text) {
-            // Chrome có Google remote voices (bỏ qua utterance.voice) hoặc thiếu giọng vi:
-            // nói English thay vì đọc vi kiểu Anh. Bubble text vẫn tiếng Việt.
+            // Máy KHÔNG có giọng vi nào: nói English thay vì đọc vi kiểu Anh.
+            // Bubble text vẫn tiếng Việt.
             speakVietnameseOrMixed(options.followUp.text, {
               muted: snap.muted || !snap.voiceReply,
             });
@@ -2044,8 +2045,9 @@ export function VirtualAssistant3D({
             ? 'sulky'
             : 'happy';
 
-        // Browser không đọc được tiếng Việt (thiếu giọng vi hoặc Chrome poison) →
-        // xin LLM bản dịch tiếng Anh đầy đủ, bubble + speech dùng bản dịch đó.
+        // Máy không có giọng vi nào → xin LLM bản dịch tiếng Anh đầy đủ,
+        // bubble + speech dùng bản dịch đó. Chrome có Google Tiếng Việt remote
+        // thì canSpeakVietnamese() đã true → đọc tiếng Việt thật.
         const voiceEnglish = !canSpeakVietnamese();
 
         const response = await fetch('/api/assistant/chat', {
@@ -3309,6 +3311,9 @@ export function VirtualAssistant3D({
           <button
             type="button"
             onClick={() => {
+              // Gesture đầu tiên của trợ lý: mở khóa speechSynthesis cho Safari
+              // (speak sau await fetch không nằm trong gesture → bị im lặng).
+              primeSpeechSynthesis();
               setMinimized(false);
               setExpanded(true);
               setProactivePrompt(null);

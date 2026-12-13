@@ -28,6 +28,8 @@ import {
   playAssistantChime,
   canSpeakVietnamese,
   speakVietnameseOrMixed,
+  voiceDiagnostics,
+  formatVoiceDiagnostics,
 } from '../utils/assistantAudio';
 import { COMPANION_CATALOG, CompanionGuidance, getCompanionStage } from '../utils/companion';
 import {
@@ -338,6 +340,7 @@ export function VirtualAssistant3D({
   const [muted, setMuted] = useState(initialPrefs.muted);
   const [voiceReply, setVoiceReply] = useState(initialPrefs.voiceReply);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [voiceDiagText, setVoiceDiagText] = useState<string | null>(null);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
@@ -2611,6 +2614,25 @@ export function VirtualAssistant3D({
             </button>
             <button
               type="button"
+              onClick={() => {
+                if (voiceDiagText !== null) {
+                  setVoiceDiagText(null);
+                  return;
+                }
+                speakVietnameseOrMixed('Bubo thử giọng nói đây. Bạn nghe rõ không?');
+                setVoiceDiagText(formatVoiceDiagnostics(voiceDiagnostics()));
+              }}
+              title={voiceDiagText !== null ? 'Ẩn kiểm tra giọng nói' : 'Kiểm tra giọng nói (bấm để nghe thử + xem báo cáo)'}
+              className={`p-1.5 rounded-lg border transition-colors ${
+                voiceDiagText !== null
+                  ? 'bg-amber-50 border-amber-300 text-amber-700'
+                  : 'bg-[#F8FBFF] border-[#DCE7F5] text-[#5A6577] hover:text-[#0284C7]'
+              }`}
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
               onClick={() => setRoamEnabled((r) => !r)}
               title={roamEnabled ? 'Tự dạo quanh màn hình: Bật' : 'Tự dạo: Tắt'}
               className={`p-1.5 rounded-lg border transition-colors ${
@@ -2654,6 +2676,13 @@ export function VirtualAssistant3D({
             </button>
           </div>
         </div>
+
+        {voiceDiagText !== null && (
+          <div className="bg-[#FFFBEB] border border-[#FCD34D] rounded-xl p-2.5 text-[11px] text-[#334155]">
+            <div className="font-bold text-[#92400E] mb-1">Kiểm tra giọng nói — chụp màn hình / copy gửi lại thầy nếu vẫn không nghe được</div>
+            <pre className="whitespace-pre-wrap font-mono leading-relaxed max-h-32 overflow-y-auto">{voiceDiagText}</pre>
+          </div>
+        )}
 
         {showShortcuts && (
           <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl p-2.5 text-[11px] text-[#334155] grid grid-cols-2 gap-x-2.5 gap-y-1">

@@ -129,6 +129,76 @@ export function canSpeakVietnamese(): boolean {
   return hasVi && !hasGoogleRemote;
 }
 
+export interface VoiceDiagnostics {
+  synthSupported: boolean;
+  voicesCount: number;
+  voices: string[]; // "Name @ lang [local|remote]"
+  hasVi: boolean;
+  hasGoogleRemote: boolean;
+  canSpeakVi: boolean;
+  viVoiceName: string | null;
+  enVoiceName: string | null;
+}
+
+// Chẩn đoán môi trường giọng nói: bấm nút trong drawer → user paste verdict
+// về cho dev thay vì đoán mò tại sao không nghe được tiếng.
+export function voiceDiagnostics(): VoiceDiagnostics {
+  const supported =
+    typeof window !== 'undefined' && 'speechSynthesis' in window && !!window.speechSynthesis;
+  if (!supported) {
+    return {
+      synthSupported: false,
+      voicesCount: 0,
+      voices: [],
+      hasVi: false,
+      hasGoogleRemote: false,
+      canSpeakVi: false,
+      viVoiceName: null,
+      enVoiceName: null,
+    };
+  }
+  const voices = window.speechSynthesis.getVoices();
+  const viVoice = voices.find((v) => v.lang.toLowerCase().startsWith('vi'));
+  const enVoice =
+    voices.find((v) => v.lang.toLowerCase().startsWith('en-gb')) ||
+    voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+  return {
+    synthSupported: true,
+    voicesCount: voices.length,
+    voices: voices.map(
+      (v) => `${v.name} @ ${v.lang} [${v.localService ? 'local' : 'remote'}]`
+    ),
+    hasVi: !!viVoice,
+    hasGoogleRemote: voices.some((v) => v.name.startsWith('Google')),
+    canSpeakVi: canSpeakVietnamese(),
+    viVoiceName: viVoice?.name ?? null,
+    enVoiceName: enVoice?.name ?? null,
+  };
+}
+
+export function formatVoiceDiagnostics(d: VoiceDiagnostics): string {
+  if (!d.synthSupported) {
+    return 'Trình duyệt không hỗ trợ giọng đọc (speechSynthesis). Thử Chrome/Safari mới hơn.';
+  }
+  const lines: string[] = [];
+  if (d.voicesCount === 0) {
+    lines.push('Trình duyệt không nạp được giọng nào → khởi động lại browser rồi mở lại trang.');
+  } else if (d.canSpeakVi) {
+    lines.push(`Mọi thứ bình thường — giọng vi: ${d.viVoiceName}.`);
+  } else if (d.hasGoogleRemote) {
+    lines.push(
+      `Chrome có giọng Google remote nên app đọc tiếng Anh thay vì tiếng Việt (máy có giọng vi: ${d.viVoiceName ?? 'không'}).`
+    );
+  } else if (!d.hasVi) {
+    lines.push('Không có giọng tiếng Việt nào → app sẽ đọc tiếng Anh.');
+  } else {
+    lines.push('Có giọng vi nhưng app không dùng được — báo dev kèm danh sách dưới.');
+  }
+  lines.push('Danh sách giọng (paste lại cho dev nếu vẫn im lặng):');
+  lines.push(...(d.voices.length ? d.voices : ['(rỗng)']));
+  return lines.join('\n');
+}
+
 export function speakVietnameseOrMixed(
   text: string,
   options?: {

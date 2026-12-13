@@ -1,205 +1,148 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { canSpeakVietnamese, splitLangSegments, speakVietnameseOrMixed } from './assistantAudio';
+import { voiceDiagnostics, formatVoiceDiagnostics } from './assistantAudio';
 
-type StubVoice = { lang: string; name: string; localService?: boolean };
+type StubVoice = { name: string; lang: string; localService?: boolean };
 
-class FakeUtterance {
-  text: string;
-  lang = '';
-  voice: StubVoice | null = null;
-  rate = 1;
-  pitch = 1;
-  onstart: (() => void) | null = null;
-  onend: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  constructor(text: string) {
-    this.text = text;
+function stubWindow(voices: StubVoice[], opts?: { supported?: boolean }) {
+  const synth = {
+    getVoices: () =>
+      voices.map((v) => ({ ...v, localService: v.localService ?? true, default: false })),
+  };
+  const supported = opts?.supported !== false;
+  vi.stubGlobal('window', {
+    speechSynthesis: supported ? synth : undefined,
+  });
+  if (!supported) {
+    // 'speechSynthesis' in window phải false khi không hỗ trợ
+    (window as unknown as Record<string, unknown>).speechSynthesis = undefined;
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: undefined,
+      configurable: true,
+    });
   }
 }
 
-function stubSpeech(voices: StubVoice[], initialVoices?: StubVoice[]) {
-  const spoken: FakeUtterance[] = [];
-  const listeners: Record<string, Array<() => void>> = {};
-  let loaded = initialVoices === undefined;
-  const synth = {
-    getVoices: () => (loaded ? voices : (initialVoices as StubVoice[])),
-    cancel: () => {},
-    addEventListener: (ev: string, cb: () => void) => {
-      (listeners[ev] ||= []).push(() => {
-        loaded = true;
-        cb();
-      });
-    },
-    removeEventListener: () => {},
-    speak: (u: FakeUtterance) => {
-      spoken.push(u);
-      u.onend?.();
-    },
-  };
-  vi.stubGlobal('window', {
-    speechSynthesis: synth,
-    setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
-    clearTimeout: (t: number) => clearTimeout(t),
-  });
-  vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
-  return Object.assign(spoken, { listeners });
-}
+beforeEach(() => {
+  vi.stubGlobal('navigator', { clipboard: { writeText: () => Promise.resolve() } });
+});
 
-describe('splitLangSegments', () => {
-  it('câu trộn vi/en (có dấu Việt) đọc bằng giọng vi — từ vựng en lồng trong câu vi đọc kèm', () => {
-    expect(splitLangSegments('Con này gọi là lion nhé.')).toEqual([
-      { lang: 'vi', text: 'Con này gọi là lion nhé.' },
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('voiceDiagnostics', () => {
+  it('macOS thuần: giọng vi local + en, không Google remote → canSpeakVi true', () => {
+    stubWindow([
+      { name: 'Linh', lang: 'vi-VN' },
+      { name: 'Daniel', lang: 'en-GB' },
     ]);
+
+    const d = voiceDiagnostics();
+
+    expect(d.synthSupported).toBe(true);
+    expect(d.voicesCount).toBe(2);
+    expect(d.hasVi).toBe(true);
+    expect(d.hasGoogleRemote).toBe(false);
+    expect(d.canSpeakVi).toBe(true);
+    expect(d.viVoiceName).toBe('Linh');
+    expect(d.enVoiceName).toBe('Daniel');
   });
 
-  it('câu thuần tiếng Việt giữ nguyên 1 đoạn vi', () => {
-    expect(splitLangSegments('Chào bạn, mình ở đây nhé!')).toEqual([
-      { lang: 'vi', text: 'Chào bạn, mình ở đây nhé!' },
+  it('Chrome có Google remote → canSpeakVi false dù máy có giọng vi', () => {
+    stubWindow([
+      { name: 'Linh', lang: 'vi-VN' },
+      { name: 'Google Tiếng Việt', lang: 'vi-VN', localService: false },
+      { name: 'Google US English', lang: 'en-US', localService: false },
     ]);
+
+    const d = voiceDiagnostics();
+
+    expect(d.hasVi).toBe(true);
+    expect(d.hasGoogleRemote).toBe(true);
+    expect(d.canSpeakVi).toBe(false);
+    expect(d.viVoiceName).toBe('Linh');
+    expect(d.enVoiceName).toBe('Google US English');
   });
 
-  it('câu thuần tiếng Anh thành 1 đoạn en', () => {
-    expect(splitLangSegments('The lion has a big orange mane.')).toEqual([
-      { lang: 'en', text: 'The lion has a big orange mane.' },
-    ]);
+  it('voices rỗng (Chrome chết TTS / headless) → canSpeakVi false, vi/en null', () => {
+    stubWindow([]);
+
+    const d = voiceDiagnostics();
+
+    expect(d.voicesCount).toBe(0);
+    expect(d.canSpeakVi).toBe(false);
+    expect(d.viVoiceName).toBeNull();
+    expect(d.enVoiceName).toBeNull();
   });
 
-  it('chữ số và dấu câu trung tính bám vào đoạn hiện tại', () => {
-    expect(splitLangSegments('Đáp án là 3 điểm, chính xác!')).toEqual([
-      { lang: 'vi', text: 'Đáp án là 3 điểm, chính xác!' },
-    ]);
-  });
+  it('không có giọng vi nào → canSpeakVi false', () => {
+    stubWindow([{ name: 'Daniel', lang: 'en-GB' }]);
 
-  it('dấu câu đầu/cuối bám vào đoạn kế cạnh', () => {
-    expect(splitLangSegments('... lion.')).toEqual([{ lang: 'en', text: '... lion.' }]);
-  });
+    const d = voiceDiagnostics();
 
-  it('text rỗng/trắng ra mảng rỗng', () => {
-    expect(splitLangSegments('')).toEqual([]);
-    expect(splitLangSegments('   ')).toEqual([{ lang: 'en', text: '   ' }]);
+    expect(d.hasVi).toBe(false);
+    expect(d.canSpeakVi).toBe(false);
+    expect(d.viVoiceName).toBeNull();
+    expect(d.enVoiceName).toBe('Daniel');
   });
 });
 
-describe('canSpeakVietnamese', () => {
-  const viVoice = { lang: 'vi-VN', name: 'Linh', localService: true };
-  const enVoice = { lang: 'en-US', name: 'Sam', localService: true };
-  const googleEn = { lang: 'en-US', name: 'Google US English', localService: false };
+describe('formatVoiceDiagnostics', () => {
+  it('mọi thứ ok → verdict "bình thường" kèm tên giọng vi', () => {
+    stubWindow([
+      { name: 'Linh', lang: 'vi-VN' },
+      { name: 'Daniel', lang: 'en-GB' },
+    ]);
+    const d = voiceDiagnostics();
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
+    const text = formatVoiceDiagnostics(d);
+
+    expect(text).toContain('bình thường');
+    expect(text).toContain('Linh');
   });
 
-  it('có giọng vi, không Google remote: true — đọc vi đúng được', () => {
-    stubSpeech([enVoice, viVoice]);
-    expect(canSpeakVietnamese()).toBe(true);
+  it('voices rỗng → verdict chỉ dẫn khởi động lại browser', () => {
+    stubWindow([]);
+    const d = voiceDiagnostics();
+
+    const text = formatVoiceDiagnostics(d);
+
+    expect(text).toContain('không nạp được giọng nào');
+    expect(text).toContain('khởi động lại');
   });
 
-  it('không có giọng vi: false', () => {
-    stubSpeech([enVoice, googleEn]);
-    expect(canSpeakVietnamese()).toBe(false);
+  it('Google remote → verdict nói rõ đang dùng giọng Google remote', () => {
+    stubWindow([
+      { name: 'Linh', lang: 'vi-VN' },
+      { name: 'Google Tiếng Việt', lang: 'vi-VN', localService: false },
+    ]);
+    const d = voiceDiagnostics();
+
+    const text = formatVoiceDiagnostics(d);
+
+    expect(text).toContain('Google');
+    expect(text).toContain('Linh');
   });
 
-  it('có giọng vi nhưng Chrome có Google remote voices (poison — Chrome bỏ qua utterance.voice): false', () => {
-    stubSpeech([enVoice, viVoice, googleEn]);
-    expect(canSpeakVietnamese()).toBe(false);
+  it('không hỗ trợ speechSynthesis → verdict nói trình duyệt không hỗ trợ', () => {
+    stubWindow([], { supported: false });
+    const d = voiceDiagnostics();
+
+    const text = formatVoiceDiagnostics(d);
+
+    expect(text).toContain('không hỗ trợ');
   });
 
-  it('không có speechSynthesis hoặc voices chưa nạp (rỗng): false', () => {
-    vi.stubGlobal('window', {});
-    expect(canSpeakVietnamese()).toBe(false);
-    stubSpeech([enVoice, viVoice], []);
-    expect(canSpeakVietnamese()).toBe(false);
-  });
-});
+  it('luôn kèm danh sách voice nguyên văn để user paste lại', () => {
+    stubWindow([
+      { name: 'Linh', lang: 'vi-VN' },
+      { name: 'Daniel', lang: 'en-GB' },
+    ]);
+    const d = voiceDiagnostics();
 
-describe('speakVietnameseOrMixed', () => {
-  const enVoice = { lang: 'en-US', name: 'Sam' };
-  const viVoice = { lang: 'vi-VN', name: 'Nam Minh' };
+    const text = formatVoiceDiagnostics(d);
 
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
-  it('không có giọng vi: câu tiếng Việt KHÔNG bị ép giọng en (fix lỗi đọc vi kiểu anh)', () => {
-    const spoken = stubSpeech([enVoice]);
-    const onEnd = vi.fn();
-    speakVietnameseOrMixed('Con này gọi là lion nhé.', { onEnd });
-    expect(spoken.length).toBe(1);
-    expect(spoken[0].lang).toBe('vi-VN');
-    expect(spoken[0].voice).toBeNull();
-    expect(onEnd).toHaveBeenCalled();
-  });
-
-  it('có giọng vi: câu tiếng Việt dùng giọng vi', () => {
-    const spoken = stubSpeech([enVoice, viVoice]);
-    speakVietnameseOrMixed('Con này gọi là lion nhé.', { rate: 1.0 });
-    expect(spoken[0].voice).toBe(viVoice);
-    expect(spoken[0].rate).toBe(1.0);
-  });
-
-  it('đã gán giọng vi: KHÔNG set utterance.lang (Chrome có Google remote voices sẽ route theo lang và bỏ qua giọng local)', () => {
-    const spoken = stubSpeech([viVoice]);
-    speakVietnameseOrMixed('Chào bạn nhé!');
-    expect(spoken[0].voice).toBe(viVoice);
-    expect(spoken[0].lang).toBe(''); // voice tự mang lang của nó — engine tự suy từ voice
-  });
-
-  it('câu thuần tiếng Anh dùng giọng en chậm hơn', () => {
-    const spoken = stubSpeech([enVoice, viVoice]);
-    speakVietnameseOrMixed('The lion has a big orange mane.', { rate: 1.0 });
-    expect(spoken.length).toBe(1);
-    expect(spoken[0].voice).toBe(enVoice);
-    expect(spoken[0].lang).toBe('en-US');
-    expect(spoken[0].rate).toBeLessThan(1.0);
-  });
-
-  it('câu thuần vi chỉ nói 1 utterance', () => {
-    const spoken = stubSpeech([viVoice]);
-    speakVietnameseOrMixed('Chào bạn nhé!');
-    expect(spoken.length).toBe(1);
-    expect(spoken[0].voice).toBe(viVoice); // có giọng vi → chỉ gán voice, không set lang
-    expect(spoken[0].lang).toBe('');
-  });
-
-  it('muted thì không nói gì nhưng vẫn gọi onEnd', () => {
-    const spoken = stubSpeech([viVoice]);
-    const onEnd = vi.fn();
-    speakVietnameseOrMixed('Chào bạn!', { muted: true, onEnd });
-    expect(spoken.length).toBe(0);
-    expect(onEnd).toHaveBeenCalled();
-  });
-
-  it('followUp vẫn đọc sau đoạn chính bằng giọng en', () => {
-    const spoken = stubSpeech([enVoice, viVoice]);
-    speakVietnameseOrMixed('Chào bạn!', { followUp: { text: 'Well done!' } });
-    const last = spoken[spoken.length - 1];
-    expect(last.text).toBe('Well done!');
-    expect(last.lang).toBe('en-US');
-  });
-
-  it('getVoices() rỗng lúc gọi (Chrome nạp voices bất đồng bộ): chờ voiceschanged rồi mới nói bằng giọng vi', () => {
-    const spoken = stubSpeech([enVoice, viVoice], []);
-    speakVietnameseOrMixed('Chào bạn nhé!');
-    expect(spoken.length).toBe(0); // chưa nói ngay khi danh sách voices rỗng
-    spoken.listeners['voiceschanged'].forEach((cb) => cb()); // Chrome nạp xong
-    expect(spoken.length).toBe(1);
-    expect(spoken[0].voice).toBe(viVoice);
-  });
-
-  it('voices không bao giờ nạp (voiceschanged không fire): timeout vẫn nói với lang vi-VN, không treo', () => {
-    const spoken = stubSpeech([enVoice, viVoice], []);
-    const onEnd = vi.fn();
-    speakVietnameseOrMixed('Chào bạn nhé!', { onEnd });
-    vi.advanceTimersByTime(500);
-    expect(spoken.length).toBe(1);
-    expect(spoken[0].lang).toBe('vi-VN');
-    expect(spoken[0].voice).toBeNull();
-    expect(onEnd).toHaveBeenCalled();
+    expect(text).toContain('Linh @ vi-VN');
+    expect(text).toContain('Daniel @ en-GB');
   });
 });

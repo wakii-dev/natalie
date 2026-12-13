@@ -29,6 +29,12 @@ import {
   speakVietnameseOrMixed,
 } from '../utils/assistantAudio';
 import { COMPANION_CATALOG, CompanionGuidance, getCompanionStage } from '../utils/companion';
+import {
+  createProactivityEngine,
+  type ProactiveMessage,
+  type ProactivityEngine,
+} from '../utils/companionProactivity';
+import { readTutorSession, STEP_COUNT } from '../utils/companionTutor';
 import { CloudCompanionState, CompanionType, UserRole } from '../utils/firestoreSync';
 import { PracticeMode } from './Header';
 import { Companion3DCanvas } from './Companion3DCanvas';
@@ -396,6 +402,11 @@ export function VirtualAssistant3D({
   const chatInputRef = useRef<HTMLInputElement | null>(null);
   const chatAbortRef = useRef<AbortController | null>(null);
   const speechRecRef = useRef<{ stop: () => void } | null>(null);
+  // Spec A proactivity engine (thuần logic) + activity tracking cho snapshot
+  const proactivityRef = useRef<ProactivityEngine | null>(null);
+  if (!proactivityRef.current) proactivityRef.current = createProactivityEngine();
+  const lastActivityAtRef = useRef<number>(Date.now());
+  const awaySinceRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -785,6 +796,32 @@ export function VirtualAssistant3D({
     [resolveRestEmote, showFloatingLine]
   );
 
+  // Hiển thị message engine: bubble + emote + TTS qua pipeline có sẵn, markFired tại đây
+  const displayProactiveMessage = useCallback(
+    (msg: ProactiveMessage) => {
+      const now = Date.now();
+      proactivityRef.current?.markFired(msg.trigger, now);
+      proactiveCooldownRef.current = now; // giữ idle scheduler 14s sau message engine
+      setProactivePrompt({
+        id: `pro-${now}`,
+        text: msg.text,
+        primary: msg.suggestedAction
+          ? {
+              label: msg.chips?.[0] || NAV_ACTION_DEFAULT_LABEL[msg.suggestedAction],
+              action: msg.suggestedAction,
+            }
+          : undefined,
+      });
+      triggerEmoteAction(msg.emote, {
+        line: msg.text,
+        speakLine: true,
+        sound: mapEmoteToSound(msg.emote),
+        autoReset: true,
+      });
+    },
+    [triggerEmoteAction]
+  );
+
   // Clear live activity banner when back on home pet habitat tab
   useEffect(() => {
     if (routeView === 'home' && homeTab === 'pet') {
@@ -926,11 +963,19 @@ export function VirtualAssistant3D({
         satietyDelta: ev.careReward ? undefined : ev.satietyDelta,
         autoReset: true,
       });
+
+      // Spec A: comment trận game (chỉ khi đang focus, engine tự giữ cooldown + cap)
+      const gameOutcome =
+        ev.phase === 'win' ? 'win' : ev.outcome === 'combo' ? 'combo' : ev.outcome === 'miss' ? 'miss' : null;
+      if (gameOutcome) {
+        const comment = proactivityRef.current?.evaluateGameComment(gameOutcome);
+        if (comment) displayProactiveMessage(comment);
+      }
     };
 
     window.addEventListener(LIVE_ACTIVITY_EVENT, onLiveActivity);
     return () => window.removeEventListener(LIVE_ACTIVITY_EVENT, onLiveActivity);
-  }, [clampToViewport, triggerEmoteAction]);
+  }, [clampToViewport, displayProactiveMessage, triggerEmoteAction]);
 
   // Initial welcome wave
   useEffect(() => {
@@ -2027,6 +2072,92 @@ export function VirtualAssistant3D({
     }, 18000);
     return () => window.clearTimeout(pauseTimer);
   }, [inVocabPractice, currentItem, launchProactiveSuggestion]);
+
+  // Spec A: focus/away tracking — engine cần biết user còn nhìn tab không
+  useEffect(() => {
+    const syncFocus = () => {
+      const now = Date.now();
+      const focused = document.visibilityState === 'visible' && document.hasFocus();
+      if (!focused) {
+        if (awaySinceRef.current === null) awaySinceRef.current = now;
+      } else {
+        awaySinceRef.current = null;
+      }
+      proactivityRef.current?.setFocus(focused, now);
+      if (focused) {
+        const msg = proactivityRef.current?.pendingFocusMessage();
+        if (msg) displayProactiveMessage(msg);
+      }
+    };
+    const onUserActivity = () => {
+      const now = Date.now();
+      lastActivityAtRef.current = now;
+      proactivityRef.current?.noteActivity(now);
+    };
+    document.addEventListener('visibilitychange', syncFocus);
+    window.addEventListener('focus', syncFocus);
+    window.addEventListener('blur', syncFocus);
+    window.addEventListener('pointerdown', onUserActivity, true);
+    window.addEventListener('keydown', onUserActivity, true);
+    syncFocus();
+    return () => {
+      document.removeEventListener('visibilitychange', syncFocus);
+      window.removeEventListener('focus', syncFocus);
+      window.removeEventListener('blur', syncFocus);
+      window.removeEventListener('pointerdown', onUserActivity, true);
+      window.removeEventListener('keydown', onUserActivity, true);
+    };
+  }, [displayProactiveMessage]);
+
+  // Spec A: snapshot cho engine + tick 45s evaluateScheduled (welcome/srs/care/check-in/streak-save)
+  useEffect(() => {
+    proactivityRef.current?.setChatPanelOpen(expanded && activeTab === 'chat');
+    const syncSnapshot = () => {
+      const now = Date.now();
+      let duelDebtOwed = false;
+      let planInProgress = false;
+      let remainingSteps = 0;
+      let studiedToday = true;
+      try {
+        const tutor = readTutorSession();
+        duelDebtOwed = tutor.duelDebtOwedAt !== null;
+        planInProgress = tutor.plan !== null;
+        remainingSteps = tutor.plan ? Math.max(0, STEP_COUNT - tutor.stepIndex) : 0;
+        if (tutor.lastCompletedAt > 0) {
+          const doneDay = new Date(tutor.lastCompletedAt);
+          const today = new Date(now);
+          studiedToday =
+            doneDay.getFullYear() === today.getFullYear() &&
+            doneDay.getMonth() === today.getMonth() &&
+            doneDay.getDate() === today.getDate();
+        } else {
+          studiedToday = false;
+        }
+      } catch {
+        // storage chặn (private mode) — giữ default
+      }
+      proactivityRef.current?.setSnapshot({
+        srsDueCount: guidance?.srsSummary?.dueCount ?? 0,
+        happiness,
+        satiety,
+        streak,
+        duelDebtOwed,
+        planInProgress,
+        remainingSteps,
+        minutesIdle: Math.floor((now - lastActivityAtRef.current) / 60000),
+        minutesAway:
+          awaySinceRef.current === null ? 0 : Math.floor((now - awaySinceRef.current) / 60000),
+        studiedToday,
+      });
+    };
+    syncSnapshot();
+    const tick = window.setInterval(() => {
+      syncSnapshot();
+      const msg = proactivityRef.current?.evaluateScheduled(Date.now());
+      if (msg) displayProactiveMessage(msg);
+    }, 45000);
+    return () => window.clearInterval(tick);
+  }, [activeTab, displayProactiveMessage, expanded, guidance?.srsSummary, happiness, satiety, streak]);
 
   const revealedHintText = useMemo(() => {
     if (!currentItem || revealedHintWordId !== currentItem.id) return null;

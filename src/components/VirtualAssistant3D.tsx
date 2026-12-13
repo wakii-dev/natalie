@@ -862,6 +862,9 @@ export function VirtualAssistant3D({
     },
     [triggerEmoteAction]
   );
+  // Ref giữ callback mới nhất cho interval 45s — interval không bị reset khi displayProactiveMessage đổi identity
+  const displayProactiveMsgRef = useRef(displayProactiveMessage);
+  displayProactiveMsgRef.current = displayProactiveMessage;
 
   // Clear live activity banner when back on home pet habitat tab
   useEffect(() => {
@@ -2394,6 +2397,9 @@ export function VirtualAssistant3D({
       triggerEmoteAction,
     ]
   );
+  // Ref giữ callback mới nhất cho interval 32s — satiety/treats churn (decay poller ~8s/lần) không được reset timer
+  const launchProactiveSuggestionRef = useRef(launchProactiveSuggestion);
+  launchProactiveSuggestionRef.current = launchProactiveSuggestion;
 
   // Dismiss stale proactive prompt when switching tabs/routes or auth state; only run periodic check-ins on Pet tab
   useEffect(() => {
@@ -2402,12 +2408,12 @@ export function VirtualAssistant3D({
       return;
     }
     const interval = window.setInterval(() => {
-      launchProactiveSuggestion('idle');
+      launchProactiveSuggestionRef.current('idle');
     }, 32000);
     return () => {
       window.clearInterval(interval);
     };
-  }, [routeView, homeTab, user?.uid, launchProactiveSuggestion]);
+  }, [routeView, homeTab, user?.uid]);
 
   // Auto-dismiss proactive prompt after 9.5s if untouched
   useEffect(() => {
@@ -2428,11 +2434,11 @@ export function VirtualAssistant3D({
     const wordId = currentItem.id;
     const pauseTimer = window.setTimeout(() => {
       if (lastWordIdRef.current === wordId) {
-        launchProactiveSuggestion('word-pause');
+        launchProactiveSuggestionRef.current('word-pause');
       }
     }, 18000);
     return () => window.clearTimeout(pauseTimer);
-  }, [inVocabPractice, currentItem, launchProactiveSuggestion]);
+  }, [inVocabPractice, currentItem]);
 
   // Spec A: focus/away tracking — engine cần biết user còn nhìn tab không
   useEffect(() => {
@@ -2499,8 +2505,8 @@ export function VirtualAssistant3D({
       }
       proactivityRef.current?.setSnapshot({
         srsDueCount: guidance?.srsSummary?.dueCount ?? 0,
-        happiness,
-        satiety,
+        happiness: liveStatusRef.current.happiness,
+        satiety: liveStatusRef.current.satiety,
         streak,
         duelDebtOwed,
         planInProgress,
@@ -2515,10 +2521,10 @@ export function VirtualAssistant3D({
     const tick = window.setInterval(() => {
       syncSnapshot();
       const msg = proactivityRef.current?.evaluateScheduled(Date.now());
-      if (msg) displayProactiveMessage(msg);
+      if (msg) displayProactiveMsgRef.current(msg);
     }, 45000);
     return () => window.clearInterval(tick);
-  }, [activeTab, displayProactiveMessage, expanded, guidance?.srsSummary, happiness, satiety, streak]);
+  }, [activeTab, expanded, guidance?.srsSummary, streak]);
 
   const revealedHintText = useMemo(() => {
     if (!currentItem || revealedHintWordId !== currentItem.id) return null;

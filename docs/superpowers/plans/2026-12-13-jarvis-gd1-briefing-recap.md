@@ -33,7 +33,7 @@
 - Consumes: không (pure function mới).
 - Produces: `export function duelOutcomeOf(userScore: number, buboScore: number): DuelOutcome` — Task 6 (recap) dùng.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Thêm vào `src/utils/companionTutor.test.ts` (import `duelOutcomeOf` vào import block có sẵn từ `'./companionTutor'`):
 
@@ -53,12 +53,12 @@ describe('duelOutcomeOf', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run src/utils/companionTutor.test.ts`
 Expected: FAIL — `duelOutcomeOf` không tồn tại trong export.
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
 Trong `src/utils/companionTutor.ts`, thêm hàm ngay trên `settleDuel` (giữ comment `Duel: Bubo virtual opponent…` và type `DuelOutcome` nguyên vị trí):
 
@@ -75,12 +75,12 @@ Sửa `settleDuel` để gọi hàm mới (giữ nguyên phần còn lại):
   const outcome = duelOutcomeOf(input.userScore, input.buboScore);
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run src/utils/companionTutor.test.ts`
 Expected: PASS — test cũ của `settleDuel` vẫn green (refactor giữ behavior).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/utils/companionTutor.ts src/utils/companionTutor.test.ts
@@ -101,7 +101,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 - Consumes: entry shape `{wordKey, missCount, lastMissAt, …}` qua `recordErrorMiss` (có sẵn).
 - Produces: signature mới `topErrorPatternBoosts(cap = 3, now = number = Date.now())` — Task 5 (HomePage banner) gọi không `now` (default). `buildErrorPatternContext` KHÔNG đổi.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Thêm vào describe có sẵn trong `src/utils/companionErrorMemory.test.ts` (file dùng `MemoryStorage` + `vi.stubGlobal('localStorage', …)` + dynamic `await import('./companionErrorMemory')` — nhớ reset storage trong beforeEach như các test cũ):
 
@@ -137,12 +137,12 @@ describe('topErrorPatternBoosts decay 14 ngày', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run src/utils/companionErrorMemory.test.ts`
 Expected: FAIL — `topErrorPatternBoosts` hiện không nhận `now`, entry 15 ngày vẫn trả về (test 2 fail).
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
 Sửa `topErrorPatternBoosts` trong `src/utils/companionErrorMemory.ts`:
 
@@ -161,12 +161,12 @@ export function topErrorPatternBoosts(cap = 3, now: number = Date.now()): ErrorP
 }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run src/utils/companionErrorMemory.test.ts`
 Expected: PASS — cả test cũ (nếu có test không truyền `now`, default `Date.now()` giữ behavior).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/utils/companionErrorMemory.ts src/utils/companionErrorMemory.test.ts
@@ -190,7 +190,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
   - `export interface Briefing { line: string; tone: 'due'|'weak'|'streak'|'fresh'; cta: 'review'|null }`
   - `export function buildBriefing(input: BriefingInput): Briefing` — Task 5 dùng.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `src/utils/companionBriefing.test.ts`:
 
@@ -248,12 +248,12 @@ describe('buildBriefing', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run src/utils/companionBriefing.test.ts`
 Expected: FAIL — module `./companionBriefing` không tồn tại.
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
 Create `src/utils/companionBriefing.ts`:
 
@@ -299,12 +299,12 @@ export function buildBriefing(input: BriefingInput): Briefing {
 }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run src/utils/companionBriefing.test.ts`
 Expected: PASS — 6/6.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/utils/companionBriefing.ts src/utils/companionBriefing.test.ts
@@ -328,7 +328,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
   - `export function markBriefingSpoken(now: number): void`
   - Task 5 (HomePage useEffect) dùng cặp này.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Thêm vào `src/utils/companionBriefing.test.ts`:
 
@@ -393,12 +393,12 @@ describe('speak-once/ngày', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run src/utils/companionBriefing.test.ts`
 Expected: FAIL — `shouldSpeakBriefing`/`markBriefingSpoken` không tồn tại.
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
 Thêm vào `src/utils/companionBriefing.ts`:
 
@@ -450,12 +450,12 @@ export function markBriefingSpoken(now: number): void {
 }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run src/utils/companionBriefing.test.ts`
 Expected: PASS — cả test Task 3 vẫn green.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/utils/companionBriefing.ts src/utils/companionBriefing.test.ts

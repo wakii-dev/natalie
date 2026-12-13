@@ -293,7 +293,8 @@ export function speakVietnameseOrMixed(
       Math.max(2500, text.length * 95) + followUpMs
     );
 
-    // Nói từng đoạn theo ngôn ngữ: vi giọng vi, en giọng en chậm hơn.
+    // Nói từng đoạn theo ngôn ngữ: vi giọng vi 1.15× (giọng Google Tiếng Việt
+    // đọc 1.0 hơi chậm), en giữ 0.92× như cũ.
     const segments = splitLangSegments(text);
     const baseRate = options?.rate ?? 1.0;
     const speakSegment = (idx: number) => {
@@ -302,7 +303,7 @@ export function speakVietnameseOrMixed(
         return;
       }
       const seg = segments[idx];
-      const rate = seg.lang === 'en' ? baseRate * 0.92 : baseRate;
+      const rate = seg.lang === 'en' ? baseRate * 0.92 : baseRate * 1.15;
       runPart(seg.text, seg.lang, rate, () => speakSegment(idx + 1));
     };
     speakSegment(0);

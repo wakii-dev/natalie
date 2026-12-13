@@ -161,6 +161,7 @@ describe('speakVietnameseOrMixed', () => {
       lang: string;
       voiceName: string | null;
       volume: number;
+      rate: number;
     }> = [];
     const synth = {
       getVoices: () =>
@@ -172,6 +173,7 @@ describe('speakVietnameseOrMixed', () => {
         text: string;
         lang: string;
         volume: number;
+        rate: number;
         voice: { name: string } | null;
         onend?: () => void;
       }) => {
@@ -180,6 +182,7 @@ describe('speakVietnameseOrMixed', () => {
           lang: u.lang,
           voiceName: u.voice ? u.voice.name : null,
           volume: u.volume,
+          rate: u.rate,
         });
         u.onend?.();
       },
@@ -220,6 +223,29 @@ describe('speakVietnameseOrMixed', () => {
     expect(utts.length).toBe(1);
     expect(utts[0].voiceName).toBe('Linh');
     expect(utts[0].lang).toBe('vi-VN');
+  });
+
+  it('đoạn vi mặc định rate 1.15 — đọc nhanh hơn; options.rate nhân lên theo', () => {
+    const utts = stubSpeakCapture([{ name: 'Linh', lang: 'vi-VN' }]);
+
+    speakVietnameseOrMixed('Chào cậu nhé');
+    speakVietnameseOrMixed('Câu hai này', { rate: 1.2 });
+
+    expect(utts.length).toBe(2);
+    expect(utts[0].rate).toBe(1.15);
+    expect(utts[1].rate).toBeCloseTo(1.38, 5);
+  });
+
+  it('đoạn en giữ nguyên 0.92× — chỉ vi được tăng nhanh', () => {
+    const utts = stubSpeakCapture([
+      { name: 'Linh', lang: 'vi-VN' },
+      { name: 'Daniel', lang: 'en-GB' },
+    ]);
+
+    speakVietnameseOrMixed('Hello world');
+
+    expect(utts.length).toBe(1);
+    expect(utts[0].rate).toBeCloseTo(0.92, 5);
   });
 
   it('primeSpeechSynthesis phát 1 utterance volume 0 — mở khóa synth cho speak async trên Safari', () => {

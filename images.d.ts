@@ -1,6 +1,17 @@
-// With images.disableStaticImages (next.config.ts), Next stops declaring image
-// module types; declare .jpg imports as string URLs to match Vite behavior.
+// Next.js Turbopack returns { src, width, height, ... } while Vite/Vitest returns string URLs.
 declare module '*.jpg' {
-  const src: string;
-  export default src;
+  const asset: string | { src: string };
+  export default asset;
+}
+declare module '*.jpeg' {
+  const asset: string | { src: string };
+  export default asset;
+}
+declare module '*.png' {
+  const asset: string | { src: string };
+  export default asset;
+}
+declare module '*.webp' {
+  const asset: string | { src: string };
+  export default asset;
 }

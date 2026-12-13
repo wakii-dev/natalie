@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CompanionType } from '../utils/firestoreSync';
+import type { CompanionType } from '../utils/firestoreSync';
 
 export type Assistant3DEmote =
   | 'idle'

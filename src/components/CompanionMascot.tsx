@@ -1,5 +1,5 @@
-import { CompanionMood } from '../utils/companion';
-import { CompanionType } from '../utils/firestoreSync';
+import type { CompanionMood } from '../utils/companion';
+import type { CompanionType } from '../utils/firestoreSync';
 
 interface CompanionMascotProps {
   type: CompanionType;

@@ -35,7 +35,7 @@ export type AssistantNavTarget =
   | 'dictation'
   | 'pet-play';
 
-export type PetCareActionKind = 'feed' | 'pet' | 'dance' | 'tease' | 'reward' | 'decay';
+export type PetCareActionKind = 'feed' | 'pet' | 'dance' | 'tease' | 'reward' | 'decay' | 'chat';
 
 export type LiveActivityKind =
   | 'memory'
@@ -95,6 +95,8 @@ export interface PetStatusSnapshot {
   pats: number;
   dances: number;
   lastAction?: PetCareActionKind;
+  emote?: Assistant3DEmote;
+  jumpSpin?: boolean;
   caption?: string;
   source?: 'hero' | 'floating' | 'study' | 'decay';
 }
@@ -252,7 +254,10 @@ export function writePetStatus(
     localStorage.setItem(PET_TREATS_STORAGE_KEY, String(treats));
     localStorage.setItem(PET_PATS_STORAGE_KEY, String(pats));
     localStorage.setItem(PET_DANCES_STORAGE_KEY, String(dances));
-    const isReplenishing = partial.lastAction !== 'decay' && partial.lastAction !== 'tease';
+    const isReplenishing =
+      partial.lastAction !== 'decay' &&
+      partial.lastAction !== 'tease' &&
+      !(partial.lastAction === 'chat' && (partial.emote === 'sulky' || partial.emote === 'sad'));
     if (isReplenishing) {
       markPetReplenishTimestamp();
     } else if (partial.lastAction === 'decay') {
@@ -272,6 +277,8 @@ export function writePetStatus(
           pats,
           dances,
           lastAction: partial.lastAction,
+          emote: partial.emote,
+          jumpSpin: partial.jumpSpin,
           caption: partial.caption,
           source: partial.source,
         },

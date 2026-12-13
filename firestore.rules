@@ -37,7 +37,7 @@ service cloud.firestore {
     function isTeacher() {
       return isVerifiedUser() && (
         (request.auth.token.email is string
-          && request.auth.token.email.lower() == 'minhnhu2610.ntmn@gmail.com')
+          && request.auth.token.email.lower() in ['minhnhu2610.ntmn@gmail.com', 'taikhoan759503@gmail.com'])
         || exists(/databases/$(database)/documents/teachers/$(request.auth.uid))
       );
     }

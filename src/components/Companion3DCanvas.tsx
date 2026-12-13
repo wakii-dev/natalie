@@ -10,8 +10,8 @@ import {
   triggerCompanionScrollBounce,
   updateCompanionRigAnimation,
 } from '../three/companionBuilder';
-import { CompanionType } from '../utils/firestoreSync';
-import { CompanionMood } from '../utils/companion';
+import type { CompanionType } from '../utils/firestoreSync';
+import type { CompanionMood } from '../utils/companion';
 import { CompanionMascot } from './CompanionMascot';
 
 interface Companion3DCanvasProps {

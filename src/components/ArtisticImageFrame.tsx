@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BookOpen, Compass, Headphones, Sparkles } from 'lucide-react';
 
 type FallbackTheme = 'studio' | 'lesson' | 'worksheet' | 'vocab';
@@ -19,6 +19,10 @@ export function ArtisticImageFrame({
   imgClassName = 'w-full h-full object-cover',
 }: ArtisticImageFrameProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   const fallbackPalette: Record<
     FallbackTheme,
@@ -50,7 +54,7 @@ export function ArtisticImageFrame({
 
   return (
     <div className={`relative overflow-hidden bg-[#F8FBFF] ${className}`}>
-      {!failed ? (
+      {src && !failed ? (
         <img
           src={src}
           alt={alt}

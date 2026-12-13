@@ -184,7 +184,9 @@ async function testConnection() {
   }
 }
 
-void testConnection();
+if (typeof window !== 'undefined') {
+  void testConnection();
+}
 
 export async function googleSignIn(): Promise<{ user: User; accessToken: string }> {
   isSigningIn = true;

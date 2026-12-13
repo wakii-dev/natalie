@@ -1,4 +1,5 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { askLLM, type SafeParser } from 'wakii-cc-driver';
 
 const VALID_EMOTIONS = new Set([
   'idle',
@@ -50,10 +51,13 @@ interface AssistantContextPayload {
   streak?: number;
   xp?: number;
   happiness?: number;
+  satiety?: number;
   currentMood?: string;
   role?: 'teacher' | 'student';
   screen?: string;
   deckTitle?: string;
+  guidanceHeadline?: string;
+  liveActivityTitle?: string;
   currentWord?: { en: string; vi: string; example?: string } | null;
 }
 
@@ -63,25 +67,95 @@ interface AssistantChatRequestBody {
   context?: AssistantContextPayload;
 }
 
+interface NormalizedAssistantPayload {
+  replyVi: string;
+  englishPhrase: string;
+  emotion: string;
+  action: string;
+  moodDelta: number;
+  suggestedAction: string;
+  suggestedActionLabel: string;
+}
+
 function sanitizeText(value: unknown, maxLen: number): string {
   if (typeof value !== 'string') return '';
   return value.trim().slice(0, maxLen);
 }
 
-function extractGeminiErrorInfo(err: unknown): { status: number; message: string; code: string } {
-  const rawMessage = err instanceof Error ? err.message : String(err || 'Unknown Gemini API error');
-  if (rawMessage.includes('API_KEY_INVALID') || rawMessage.includes('400')) {
+function normalizeAssistantPayload(raw: Record<string, unknown>): NormalizedAssistantPayload {
+  const emotionRaw = typeof raw.emotion === 'string' ? raw.emotion.trim() : '';
+  const actionRaw = typeof raw.action === 'string' ? raw.action.trim() : '';
+  const emotion = VALID_EMOTIONS.has(emotionRaw) ? emotionRaw : 'talk';
+  const action = VALID_ACTIONS.has(actionRaw) ? actionRaw : emotion;
+  const moodDelta =
+    typeof raw.moodDelta === 'number' && Number.isFinite(raw.moodDelta)
+      ? Math.max(-25, Math.min(25, Math.round(raw.moodDelta)))
+      : 4;
+  const navRaw = typeof raw.suggestedAction === 'string' ? raw.suggestedAction.trim() : '';
+  const suggestedAction = VALID_NAV_TARGETS.has(navRaw) ? navRaw : 'none';
+  const suggestedActionLabel =
+    suggestedAction !== 'none' ? sanitizeText(raw.suggestedActionLabel, 40) : '';
+
+  return {
+    replyVi:
+      sanitizeText(raw.replyVi, 450) || 'Mình nghe rõ rồi nè! Cậu muốn học tiếp phần nào?',
+    englishPhrase: sanitizeText(raw.englishPhrase, 160),
+    emotion,
+    action,
+    moodDelta,
+    suggestedAction,
+    suggestedActionLabel,
+  };
+}
+
+const assistantReplyParser: SafeParser<NormalizedAssistantPayload> = {
+  safeParse(value: unknown) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return {
+        success: false,
+        error: { message: 'Output phải là một JSON object' },
+      };
+    }
+    const obj = value as Record<string, unknown>;
+    if (typeof obj.replyVi !== 'string' || !obj.replyVi.trim()) {
+      return {
+        success: false,
+        error: { message: 'Thiếu trường replyVi (chuỗi tiếng Việt khác rỗng)' },
+      };
+    }
+    return {
+      success: true,
+      data: normalizeAssistantPayload(obj),
+    };
+  },
+};
+
+function extractLlmErrorInfo(err: unknown): { status: number; message: string; code: string } {
+  const rawMessage = err instanceof Error ? err.message : String(err || 'Unknown LLM error');
+  if (rawMessage.includes('API_KEY_INVALID') || /api key not valid/i.test(rawMessage)) {
     return {
       status: 400,
       code: 'API_KEY_INVALID',
-      message: 'API key Gemini không hợp lệ. Vui lòng kiểm tra Settings > Secrets.',
+      message: 'API key không hợp lệ. Vui lòng kiểm tra Settings > Secrets.',
     };
   }
-  if (rawMessage.includes('PERMISSION_DENIED') || rawMessage.includes('403')) {
+  if (
+    rawMessage.includes('HTTP 401') ||
+    rawMessage.includes('PERMISSION_DENIED') ||
+    rawMessage.includes('403')
+  ) {
     return {
       status: 403,
       code: 'PERMISSION_DENIED',
-      message: 'Không có quyền truy cập Gemini API. Vui lòng kiểm tra API key trong Settings > Secrets.',
+      message:
+        'Không xác thực được với LLM provider. Vui lòng kiểm tra CC_DRIVER_GLM_AUTH_TOKEN hoặc GEMINI_API_KEY trong Settings > Secrets.',
+    };
+  }
+  if (rawMessage.includes('NOT_FOUND') || rawMessage.includes('HTTP 404')) {
+    return {
+      status: 404,
+      code: 'MODEL_NOT_FOUND',
+      message: 'Mô hình hội thoại hiện chưa khả dụng. Vui lòng thử lại sau ít phút.',
     };
   }
   if (rawMessage.includes('RESOURCE_EXHAUSTED') || rawMessage.includes('429')) {
@@ -89,6 +163,20 @@ function extractGeminiErrorInfo(err: unknown): { status: number; message: string
       status: 429,
       code: 'RESOURCE_EXHAUSTED',
       message: 'Trợ lý đang nhận quá nhiều lượt hỏi, vui lòng thử lại sau ít giây.',
+    };
+  }
+  if (/timeout/i.test(rawMessage)) {
+    return {
+      status: 504,
+      code: 'UPSTREAM_TIMEOUT',
+      message: 'Trợ lý phản hồi quá lâu, cậu thử gửi lại nhé.',
+    };
+  }
+  if (rawMessage.includes('INVALID_ARGUMENT') || rawMessage.includes('HTTP 400')) {
+    return {
+      status: 400,
+      code: 'INVALID_REQUEST',
+      message: 'Nội dung gửi lên chưa hợp lệ, cậu thử diễn đạt ngắn gọn hơn nhé.',
     };
   }
   return {
@@ -99,7 +187,6 @@ function extractGeminiErrorInfo(err: unknown): { status: number; message: string
 }
 
 export async function POST(req: Request) {
-  // express.json served empty/malformed bodies as {} (→ 400 EMPTY_MESSAGE below); keep that path.
   let body: AssistantChatRequestBody = {};
   try {
     body = ((await req.json()) || {}) as AssistantChatRequestBody;
@@ -110,20 +197,32 @@ export async function POST(req: Request) {
     return Response.json({ error: 'request entity too large' }, { status: 413 });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    return Response.json({
-      code: 'MISSING_API_KEY',
-      error: 'Chưa thiết lập GEMINI_API_KEY trong mục Settings > Secrets trên AI Studio.',
-    }, { status: 503 });
+  const ccDriverToken =
+    process.env.CC_DRIVER_GLM_AUTH_TOKEN?.trim() ||
+    process.env.ANTHROPIC_AUTH_TOKEN?.trim() ||
+    '';
+  const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || '';
+
+  if (!ccDriverToken && !geminiApiKey) {
+    return Response.json(
+      {
+        code: 'MISSING_API_KEY',
+        error:
+          'Chưa thiết lập CC_DRIVER_GLM_AUTH_TOKEN (wakii-cc-driver) hoặc GEMINI_API_KEY trong mục Settings > Secrets.',
+      },
+      { status: 503 }
+    );
   }
 
   const message = sanitizeText(body.message, 600);
   if (!message) {
-    return Response.json({
-      code: 'EMPTY_MESSAGE',
-      error: 'Vui lòng nhập lời nhắn để trò chuyện cùng trợ lý 3D.',
-    }, { status: 400 });
+    return Response.json(
+      {
+        code: 'EMPTY_MESSAGE',
+        error: 'Vui lòng nhập lời nhắn để trò chuyện cùng trợ lý 3D.',
+      },
+      { status: 400 }
+    );
   }
 
   const ctx = body.context || {};
@@ -133,13 +232,17 @@ export async function POST(req: Request) {
     fox: 'Cáo Nhanh Nhẹn (hoạt bát, thích nghe chính tả, nhanh nhạy, dễ hờn dỗi đáng yêu nếu bị trêu)',
     dragon: 'Rồng Nhỏ Flyers (dũng cảm, mê săn sao XP, hào hứng ăn mừng khi học tốt)',
   };
-  const speciesDesc =
-    speciesMap[ctx.companionType || 'owl'] || speciesMap.owl;
+  const speciesDesc = speciesMap[ctx.companionType || 'owl'] || speciesMap.owl;
   const happiness =
     typeof ctx.happiness === 'number' && Number.isFinite(ctx.happiness)
       ? Math.max(0, Math.min(100, Math.round(ctx.happiness)))
       : 75;
-  const isSulking = ctx.currentMood === 'sulky' || happiness < 35;
+  const satiety =
+    typeof ctx.satiety === 'number' && Number.isFinite(ctx.satiety)
+      ? Math.max(0, Math.min(100, Math.round(ctx.satiety)))
+      : 75;
+  const isDozing = ctx.currentMood === 'nap' || happiness < 20 || satiety < 20;
+  const isSulking = !isDozing && (ctx.currentMood === 'sulky' || happiness < 35);
   const roleLabel = ctx.role === 'teacher' ? 'Cô giáo Ms.Như' : 'bạn học sinh';
 
   const historyTurns = Array.isArray(body.history)
@@ -156,12 +259,14 @@ export async function POST(req: Request) {
   const wordContext = ctx.currentWord
     ? `Từ vựng đang mở trên màn hình: "${sanitizeText(ctx.currentWord.en, 80)}" (nghĩa: "${sanitizeText(ctx.currentWord.vi, 120)}")${ctx.currentWord.example ? `, ví dụ: "${sanitizeText(ctx.currentWord.example, 160)}"` : ''}.`
     : 'Không có từ vựng cụ thể đang mở.';
+  const guidanceCtx = sanitizeText(ctx.guidanceHeadline, 100);
+  const liveCtx = sanitizeText(ctx.liveActivityTitle, 100);
 
   const systemInstruction = [
     `Bạn là ${companionName} — nhân vật trợ lý ảo 3D sống động trên màn hình của ứng dụng học tiếng Anh "Học cùng Ms.Như" (Cambridge Flyers · Prepare 3).`,
     `Tính cách: ${speciesDesc}. Cấp hiện tại: ${ctx.level || 1}/5, XP: ${ctx.xp || 0}, Chuỗi ngày: ${ctx.streak || 0}.`,
-    `Bạn đang trò chuyện với: ${roleLabel}. Bối cảnh màn hình hiện tại: ${sanitizeText(ctx.screen, 60) || 'trang chủ'}${ctx.deckTitle ? ` (${sanitizeText(ctx.deckTitle, 80)})` : ''}. ${wordContext}`,
-    `Chỉ số vui vẻ hiện tại của bạn: ${happiness}/100 (${isSulking ? 'ĐANG GIẬN DỖI / HỜN DỖI' : 'đang vui vẻ/bình thường'}).`,
+    `Bạn đang trò chuyện với: ${roleLabel}. Bối cảnh màn hình hiện tại: ${sanitizeText(ctx.screen, 60) || 'trang chủ'}${ctx.deckTitle ? ` (${sanitizeText(ctx.deckTitle, 80)})` : ''}${liveCtx ? ` · Hoạt động: ${liveCtx}` : ''}${guidanceCtx ? ` · Nhiệm vụ gợi ý: ${guidanceCtx}` : ''}. ${wordContext}`,
+    `Chỉ số hiện tại — Vui vẻ: ${happiness}/100, No bụng: ${satiety}/100 (${isDozing ? 'ĐANG BUỒN NGỦ / ĐÓI LẢ' : isSulking ? 'ĐANG GIẬN DỖI / HỜN DỖI' : 'đang vui vẻ/bình thường'}).`,
     `QUY TẮC NHẬP VAI & CẢM XÚC:`,
     `- Luôn xưng tên ("${companionName}" hoặc "mình") và gọi người dùng thân thiện ("cậu" với học sinh, "cô ơi" với Cô giáo Ms.Như).`,
     `- Trả lời tự nhiên bằng tiếng Việt ngắn gọn (tối đa 2-3 câu, giàu biểu cảm). Nếu phù hợp để luyện tiếng Anh Cambridge Flyers, kèm thêm 1 câu/cụm tiếng Anh ngắn ở field englishPhrase.`,
@@ -180,8 +285,47 @@ export async function POST(req: Request) {
     .join('\n\n');
 
   try {
+    // Primary LLM path: wakii-cc-driver (askLLM with Anthropic-compatible GLM/Claude endpoint & schema validation)
+    if (ccDriverToken) {
+      const jsonContractInstruction = [
+        systemInstruction,
+        '',
+        'ĐỊNH DẠNG JSON BẮT BUỘC (trả đúng 1 JSON object có đủ 7 field sau):',
+        '{',
+        '  "replyVi": string (1-3 câu tiếng Việt tự nhiên, không rỗng),',
+        '  "englishPhrase": string (câu/cụm tiếng Anh Flyers ngắn để luyện nghe, hoặc ""),',
+        '  "emotion": "idle" | "happy" | "celebrate" | "sulky" | "sad" | "think" | "talk",',
+        '  "action": "idle" | "wave" | "happy" | "celebrate" | "dance" | "sulky" | "sad" | "think" | "talk" | "nod" | "shake_head",',
+        '  "moodDelta": integer (-25..25),',
+        '  "suggestedAction": "none" | "next-quest" | "classroom" | "grammar" | "games" | "minigame" | "part1" | "part2" | "flashcards" | "dictation" | "pet-play",',
+        '  "suggestedActionLabel": string (nhãn nút 2-5 từ tiếng Việt, hoặc "" nếu suggestedAction là "none")',
+        '}',
+      ].join('\n');
+
+      const baseUrl = process.env.CC_DRIVER_GLM_BASE_URL?.trim();
+      const model = process.env.CC_DRIVER_GLM_MODEL?.trim();
+
+      const result = await askLLM<NormalizedAssistantPayload>(promptText, {
+        provider: 'glm',
+        providerProfile: {
+          authToken: ccDriverToken,
+          ...(baseUrl ? { baseUrl } : {}),
+          ...(model ? { model } : {}),
+        },
+        system: jsonContractInstruction,
+        schema: assistantReplyParser,
+        temperature: 0.65,
+        maxTokens: 700,
+        retries: 2,
+        timeoutMs: 30_000,
+      });
+
+      return Response.json(result);
+    }
+
+    // Fallback server-side Gemini path when only GEMINI_API_KEY is configured
     const ai = new GoogleGenAI({
-      apiKey,
+      apiKey: geminiApiKey,
       httpOptions: {
         headers: {
           'User-Agent': 'aistudio-build',
@@ -209,15 +353,18 @@ export async function POST(req: Request) {
                 },
                 englishPhrase: {
                   type: Type.STRING,
-                  description: 'Một câu hoặc từ tiếng Anh Cambridge Flyers ngắn để minh họa hoặc đọc cho bé nghe (để trống "" nếu không cần).',
+                  description:
+                    'Một câu hoặc từ tiếng Anh Cambridge Flyers ngắn để minh họa hoặc đọc cho bé nghe (để trống "" nếu không cần).',
                 },
                 emotion: {
                   type: Type.STRING,
-                  description: 'Một trong các cảm xúc: idle, happy, celebrate, sulky, sad, think, talk.',
+                  description:
+                    'Một trong các cảm xúc: idle, happy, celebrate, sulky, sad, think, talk.',
                 },
                 action: {
                   type: Type.STRING,
-                  description: 'Hành động cơ thể 3D tương ứng: idle, wave, happy, celebrate, dance, sulky, sad, think, talk, nod, shake_head.',
+                  description:
+                    'Hành động cơ thể 3D tương ứng: idle, wave, happy, celebrate, dance, sulky, sad, think, talk, nod, shake_head.',
                 },
                 moodDelta: {
                   type: Type.INTEGER,
@@ -250,7 +397,8 @@ export async function POST(req: Request) {
       } catch (err) {
         lastErr = err;
         const msg = err instanceof Error ? err.message : String(err || '');
-        const isTransient = msg.includes('429') || msg.includes('503') || msg.includes('500') || msg.includes('fetch');
+        const isTransient =
+          msg.includes('429') || msg.includes('503') || msg.includes('500') || msg.includes('fetch');
         if (attempt === 0 && isTransient) {
           await new Promise((r) => setTimeout(r, 450));
           continue;
@@ -264,40 +412,11 @@ export async function POST(req: Request) {
     }
 
     const rawJson = (response.text ?? '{}').trim();
-    const parsed = JSON.parse(rawJson) as {
-      replyVi?: string;
-      englishPhrase?: string;
-      emotion?: string;
-      action?: string;
-      moodDelta?: number;
-      suggestedAction?: string;
-      suggestedActionLabel?: string;
-    };
-
-    const emotion = VALID_EMOTIONS.has(parsed.emotion || '') ? parsed.emotion! : 'talk';
-    const action = VALID_ACTIONS.has(parsed.action || '') ? parsed.action! : emotion;
-    const moodDelta =
-      typeof parsed.moodDelta === 'number' && Number.isFinite(parsed.moodDelta)
-        ? Math.max(-25, Math.min(25, Math.round(parsed.moodDelta)))
-        : 4;
-    const suggestedAction = VALID_NAV_TARGETS.has(parsed.suggestedAction || '')
-      ? parsed.suggestedAction!
-      : 'none';
-    const suggestedActionLabel =
-      suggestedAction !== 'none' ? sanitizeText(parsed.suggestedActionLabel, 40) : '';
-
-    return Response.json({
-      replyVi: sanitizeText(parsed.replyVi, 450) || 'Mình nghe rõ rồi nè! Cậu muốn học tiếp phần nào?',
-      englishPhrase: sanitizeText(parsed.englishPhrase, 160),
-      emotion,
-      action,
-      moodDelta,
-      suggestedAction,
-      suggestedActionLabel,
-    });
+    const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+    return Response.json(normalizeAssistantPayload(parsed));
   } catch (err) {
-    console.error('[assistant/chat] Gemini error:', err);
-    const info = extractGeminiErrorInfo(err);
+    console.error('[assistant/chat] LLM error:', err);
+    const info = extractLlmErrorInfo(err);
     return Response.json({ code: info.code, error: info.message }, { status: info.status });
   }
 }

@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
+  AlertCircle,
   Cookie,
   Footprints,
   Gamepad2,
   Heart,
   HelpCircle,
   Keyboard,
+  MessageCircle,
+  Mic,
+  MicOff,
   Minimize2,
   Music,
+  RotateCcw,
+  Send,
   Smile,
   Sparkles,
   Volume2,
@@ -17,7 +23,11 @@ import {
 } from 'lucide-react';
 import { VocabDeck, VocabItem } from '../data/flyersDecks';
 import { Assistant3DEmote } from '../three/companionBuilder';
-import { playAssistantChime, speakVietnameseOrMixed } from '../utils/assistantAudio';
+import {
+  AssistantSoundKind,
+  playAssistantChime,
+  speakVietnameseOrMixed,
+} from '../utils/assistantAudio';
 import { COMPANION_CATALOG, CompanionGuidance, getCompanionStage } from '../utils/companion';
 import { CloudCompanionState, CompanionType, UserRole } from '../utils/firestoreSync';
 import { PracticeMode } from './Header';
@@ -25,6 +35,7 @@ import { Companion3DCanvas } from './Companion3DCanvas';
 import {
   ASSISTANT_OPEN_EVENT,
   AssistantNavTarget,
+  AssistantOpenDetail,
   HERO_SLOT_ID,
   HOME_TAB_CHANGE_EVENT,
   HomeWorkspaceTab,
@@ -120,7 +131,7 @@ function loadPrefs(): StoredPrefs {
     const parsed = JSON.parse(raw) as Partial<StoredPrefs>;
     return {
       minimized: Boolean(parsed.minimized),
-      roamEnabled: false,
+      roamEnabled: Boolean(parsed.roamEnabled),
       muted: Boolean(parsed.muted),
       voiceReply: Boolean(parsed.voiceReply),
       posXRatio: 0.97,
@@ -180,6 +191,65 @@ interface MiniQuizQuestion {
   options: VocabItem[];
 }
 
+interface ChatMessage {
+  id: string;
+  sender: 'user' | 'assistant';
+  text: string;
+  englishPhrase?: string;
+  suggestedAction?: AssistantNavTarget | 'none';
+  suggestedActionLabel?: string;
+}
+
+interface AssistantChatResponsePayload {
+  replyVi?: string;
+  englishPhrase?: string;
+  emotion?: string;
+  action?: string;
+  moodDelta?: number;
+  suggestedAction?: string;
+  suggestedActionLabel?: string;
+  code?: string;
+  error?: string;
+}
+
+const NAV_ACTION_DEFAULT_LABEL: Record<AssistantNavTarget, string> = {
+  'next-quest': 'Làm nhiệm vụ tiếp theo',
+  classroom: 'Mở Lộ trình lớp',
+  grammar: 'Mở Phòng Ngữ pháp',
+  games: 'Chơi Mini Game',
+  minigame: 'Vào Mini Game',
+  part1: 'Luyện Part 1',
+  part2: 'Luyện Part 2',
+  flashcards: 'Mở Thẻ ghi nhớ',
+  dictation: 'Luyện Nghe chính tả',
+  'pet-play': 'Chơi đố từ (+XP)',
+};
+
+function mapEmoteToSound(nextEmote: Assistant3DEmote): AssistantSoundKind {
+  switch (nextEmote) {
+    case 'dance':
+    case 'sing':
+    case 'spin_flip':
+      return 'dance';
+    case 'celebrate':
+    case 'cheer':
+      return 'celebrate';
+    case 'happy':
+    case 'eat':
+    case 'cuddle':
+      return 'happy';
+    case 'sulky':
+    case 'sad':
+      return 'sulky';
+    case 'think':
+      return 'think';
+    case 'wave':
+      return 'greet';
+    default:
+      return 'talk';
+  }
+}
+
 function buildMiniQuizQuestion(pool: VocabItem[]): MiniQuizQuestion | null {
   const valid = pool.filter((item) => item.en.trim() && item.vi.trim());
   if (valid.length < 3) return null;
@@ -216,10 +286,22 @@ export function VirtualAssistant3D({
   const initialPrefs = useMemo(() => loadPrefs(), []);
   const [minimized, setMinimized] = useState(initialPrefs.minimized);
   const [expanded, setExpanded] = useState(false);
+  const [activeTab, setActiveTab] = useState<'chat' | 'play'>('chat');
   const [roamEnabled, setRoamEnabled] = useState(initialPrefs.roamEnabled);
   const [muted, setMuted] = useState(initialPrefs.muted);
   const [voiceReply, setVoiceReply] = useState(initialPrefs.voiceReply);
   const [showShortcuts, setShowShortcuts] = useState(false);
+
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatError, setChatError] = useState<{
+    code?: string;
+    message: string;
+    retryText?: string;
+  } | null>(null);
+  const [speechSupported, setSpeechSupported] = useState(false);
+  const [isListening, setIsListening] = useState(false);
 
   const initialPet = useMemo(() => readPetStatus(), []);
   const [happiness, setHappiness] = useState<number>(initialPet.happiness);
@@ -310,17 +392,36 @@ export function VirtualAssistant3D({
   const wrongStreakRef = useRef<number>(0);
   const miniNextTimerRef = useRef<number | null>(null);
   const awardedLiveTaskIdsRef = useRef<Set<string>>(new Set());
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
+  const chatAbortRef = useRef<AbortController | null>(null);
+  const speechRecRef = useRef<{ stop: () => void } | null>(null);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const w = window as unknown as {
+        SpeechRecognition?: unknown;
+        webkitSpeechRecognition?: unknown;
+      };
+      setSpeechSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+    }
     return () => {
       if (miniNextTimerRef.current) window.clearTimeout(miniNextTimerRef.current);
+      if (emoteTimerRef.current) window.clearTimeout(emoteTimerRef.current);
+      if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
+      chatAbortRef.current?.abort();
+      speechRecRef.current?.stop();
     };
   }, []);
+
   const lastLiveEventSigRef = useRef<string>('');
   const livePrevKindPhaseRef = useRef<string>('');
   const liveStatusRef = useRef({
     happiness,
     satiety,
+    treats,
+    pats,
+    dances,
     muted,
     voiceReply,
     expanded,
@@ -332,6 +433,9 @@ export function VirtualAssistant3D({
   liveStatusRef.current = {
     happiness,
     satiety,
+    treats,
+    pats,
+    dances,
     muted,
     voiceReply,
     expanded,
@@ -341,17 +445,20 @@ export function VirtualAssistant3D({
     onAwardMiniXp,
   };
 
-  const clampToViewport = useCallback((x: number, y: number) => {
-    const size = getCharSize();
-    const minX = 10;
-    const minY = 64;
-    const maxX = Math.max(minX, window.innerWidth - size - 12);
-    const maxY = Math.max(minY, window.innerHeight - size - 14);
-    return {
-      x: Math.min(maxX, Math.max(minX, x)),
-      y: Math.min(maxY, Math.max(minY, y)),
-    };
-  }, []);
+  const clampToViewport = useCallback(
+    (x: number, y: number) => {
+      const size = getCharSize();
+      const minX = 10;
+      const minY = 64;
+      const maxX = Math.max(minX, window.innerWidth - size - 12);
+      const maxY = Math.max(minY, window.innerHeight - size - 14);
+      return {
+        x: Math.min(maxX, Math.max(minX, x)),
+        y: Math.min(maxY, Math.max(minY, y)),
+      };
+    },
+    [getCharSize]
+  );
 
   useEffect(() => {
     try {
@@ -572,6 +679,8 @@ export function VirtualAssistant3D({
         if (nextDozing) {
           setEmote('nap');
         }
+      } else if (detail.lastAction === 'chat') {
+        setEmote(detail.emote || (nextDozing ? 'nap' : 'talk'));
       } else if (nextDozing) {
         setEmote('nap');
       } else if (detail.lastAction === 'tease') {
@@ -584,8 +693,11 @@ export function VirtualAssistant3D({
         setEmote('dance');
       }
     };
-    const onOpenPanel = () => {
+    const onOpenPanel = (ev: Event) => {
+      const detail = (ev as CustomEvent<AssistantOpenDetail | undefined>).detail;
+      const requestedTab = detail?.tab === 'play' ? 'play' : 'chat';
       setMinimized(false);
+      setActiveTab(requestedTab);
       setExpanded(true);
       setProactivePrompt(null);
     };
@@ -1349,10 +1461,21 @@ export function VirtualAssistant3D({
   }, [vocabPool, onSpeakWord, triggerEmoteAction]);
 
   useEffect(() => {
-    if (expanded && !miniQuestion) {
+    if (expanded && activeTab === 'play' && !miniQuestion) {
       startNextMiniQuiz();
     }
-  }, [expanded, miniQuestion, startNextMiniQuiz]);
+  }, [expanded, activeTab, miniQuestion, startNextMiniQuiz]);
+
+  useEffect(() => {
+    if (expanded && activeTab === 'chat') {
+      const id = window.requestAnimationFrame(() => {
+        if (chatScrollRef.current) {
+          chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+        }
+      });
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, [expanded, activeTab, chatMessages, chatLoading, chatError]);
 
   const handleAnswerMiniQuiz = (chosen: VocabItem) => {
     if (!miniQuestion || miniFeedback) return;
@@ -1419,15 +1542,24 @@ export function VirtualAssistant3D({
     Boolean(activeDeck && currentItem) &&
     (mode === 'typing' || mode === 'dictation' || mode === 'choice' || mode === 'flashcards');
 
+  const careHandlersRef = useRef({
+    handleFeedTreat,
+    handleSootheOrPet,
+  });
+  careHandlersRef.current = {
+    handleFeedTreat,
+    handleSootheOrPet,
+  };
+
   const executeNavOrCare = useCallback(
     (action: AssistantNavTarget | 'feed' | 'soothe' | 'speak-word' | 'hint-word') => {
       setProactivePrompt(null);
       if (action === 'feed') {
-        handleFeedTreat();
+        careHandlersRef.current.handleFeedTreat();
         return;
       }
       if (action === 'soothe') {
-        handleSootheOrPet();
+        careHandlersRef.current.handleSootheOrPet();
         return;
       }
       if (action === 'speak-word') {
@@ -1440,6 +1572,7 @@ export function VirtualAssistant3D({
       if (action === 'hint-word') {
         if (currentItem) {
           setRevealedHintWordId(currentItem.id);
+          setActiveTab('play');
           setExpanded(true);
           triggerEmoteAction('think', { sound: 'think', durationMs: 2000 });
         }
@@ -1447,6 +1580,7 @@ export function VirtualAssistant3D({
       }
       if (action === 'pet-play') {
         setMinimized(false);
+        setActiveTab('play');
         setExpanded(true);
         triggerEmoteAction('happy', { jumpSpin: true, sound: 'happy' });
         return;
@@ -1460,9 +1594,237 @@ export function VirtualAssistant3D({
         onTriggerGuidanceAction();
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [currentItem, onNavigateAction, onSpeakWord, onTriggerGuidanceAction]
+    [currentItem, onNavigateAction, onSpeakWord, onTriggerGuidanceAction, triggerEmoteAction]
   );
+
+  const sendChatMessage = useCallback(
+    async (rawText: string, options?: { isRetry?: boolean }) => {
+      const trimmed = rawText.trim().slice(0, 600);
+      if (!trimmed || chatLoading) return;
+
+      chatAbortRef.current?.abort();
+      const controller = new AbortController();
+      chatAbortRef.current = controller;
+
+      const historyPayload = chatMessages.slice(-6).map((m) => ({
+        sender: m.sender,
+        text: m.text,
+      }));
+
+      if (!options?.isRetry) {
+        const userMsg: ChatMessage = {
+          id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          sender: 'user',
+          text: trimmed,
+        };
+        setChatMessages((prev) => [...prev.slice(-24), userMsg]);
+        setChatInput('');
+      }
+      setChatError(null);
+      setChatLoading(true);
+      triggerEmoteAction('think', { durationMs: 5000, autoReset: true });
+
+      try {
+        const snap = liveStatusRef.current;
+        const nextMoodLabel =
+          snap.happiness < PET_DOZE_THRESHOLD || snap.satiety < PET_DOZE_THRESHOLD
+            ? 'nap'
+            : snap.happiness < 35
+            ? 'sulky'
+            : 'happy';
+
+        const response = await fetch('/api/assistant/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            message: trimmed,
+            history: historyPayload,
+            context: {
+              companionName: companion.companionName,
+              companionType: companion.companionType,
+              level: stageInfo.stage.level,
+              streak: companion.streak,
+              xp: companion.xp,
+              happiness: snap.happiness,
+              satiety: snap.satiety,
+              currentMood: nextMoodLabel,
+              role,
+              screen: routeView === 'home' ? `home:${homeTab}` : `${routeView}:${mode}`,
+              deckTitle: activeDeck?.title,
+              guidanceHeadline: guidance.headline,
+              liveActivityTitle: liveActivity?.title,
+              currentWord: currentItem
+                ? {
+                    en: currentItem.en,
+                    vi: currentItem.vi,
+                    example: currentItem.example,
+                  }
+                : null,
+            },
+          }),
+        });
+
+        const data = (await response.json().catch(() => ({}))) as AssistantChatResponsePayload;
+        if (!response.ok) {
+          setChatError({
+            code: data.code,
+            message:
+              data.error ||
+              'Trợ lý 3D tạm thời không phản hồi được. Cậu thử lại sau giây lát nhé.',
+            retryText: trimmed,
+          });
+          setEmote(resolveRestEmote(liveStatusRef.current.happiness, liveStatusRef.current.satiety));
+          return;
+        }
+
+        const replyText =
+          (data.replyVi || '').trim() || 'Mình nghe rõ rồi nè! Cậu muốn học tiếp phần nào?';
+        const nextEmote = (data.action || data.emotion || 'talk') as Assistant3DEmote;
+        const delta =
+          typeof data.moodDelta === 'number' && Number.isFinite(data.moodDelta)
+            ? Math.max(-25, Math.min(25, Math.round(data.moodDelta)))
+            : 4;
+        const nextHappiness = Math.max(0, Math.min(100, liveStatusRef.current.happiness + delta));
+        const shouldJump =
+          nextEmote === 'celebrate' ||
+          nextEmote === 'dance' ||
+          nextEmote === 'happy' ||
+          nextEmote === 'wave';
+        const suggestedAction =
+          data.suggestedAction && data.suggestedAction !== 'none'
+            ? (data.suggestedAction as AssistantNavTarget)
+            : 'none';
+
+        const assistantMsg: ChatMessage = {
+          id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          sender: 'assistant',
+          text: replyText,
+          englishPhrase: data.englishPhrase?.trim() || undefined,
+          suggestedAction,
+          suggestedActionLabel: data.suggestedActionLabel?.trim() || undefined,
+        };
+        setChatMessages((prev) => [...prev.slice(-24), assistantMsg]);
+        setHappiness(nextHappiness);
+
+        writePetStatus({
+          happiness: nextHappiness,
+          satiety: liveStatusRef.current.satiety,
+          lastAction: 'chat',
+          emote: nextEmote,
+          jumpSpin: shouldJump,
+          caption: replyText,
+          source: 'floating',
+        });
+
+        triggerEmoteAction(nextEmote, {
+          durationMs: nextEmote === 'dance' || nextEmote === 'sulky' ? 3600 : 2800,
+          jumpSpin: shouldJump,
+          sound: mapEmoteToSound(nextEmote),
+          line: replyText,
+          speakLine: liveStatusRef.current.voiceReply,
+        });
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
+        setChatError({
+          code: 'NETWORK_ERROR',
+          message: 'Không thể kết nối tới trợ lý 3D. Vui lòng kiểm tra mạng và thử lại.',
+          retryText: trimmed,
+        });
+        setEmote(resolveRestEmote(liveStatusRef.current.happiness, liveStatusRef.current.satiety));
+      } finally {
+        setChatLoading(false);
+      }
+    },
+    [
+      activeDeck?.title,
+      chatLoading,
+      chatMessages,
+      companion.companionName,
+      companion.companionType,
+      companion.streak,
+      companion.xp,
+      currentItem,
+      guidance.headline,
+      homeTab,
+      liveActivity?.title,
+      mode,
+      resolveRestEmote,
+      role,
+      routeView,
+      stageInfo.stage.level,
+      triggerEmoteAction,
+    ]
+  );
+
+  const handleToggleVoiceInput = useCallback(() => {
+    if (isListening) {
+      speechRecRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    type RecInstance = {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+    };
+    const w = window as unknown as {
+      SpeechRecognition?: new () => RecInstance;
+      webkitSpeechRecognition?: new () => RecInstance;
+    };
+    const RecCtor = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!RecCtor) return;
+
+    try {
+      const rec = new RecCtor();
+      rec.lang = 'vi-VN';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      rec.onresult = (ev) => {
+        const transcript = ev.results?.[0]?.[0]?.transcript?.trim() || '';
+        if (transcript) {
+          setChatInput((prev) => (prev ? `${prev.trim()} ${transcript}` : transcript));
+          chatInputRef.current?.focus();
+        }
+      };
+      rec.onerror = () => setIsListening(false);
+      rec.onend = () => setIsListening(false);
+      speechRecRef.current = rec;
+      setIsListening(true);
+      rec.start();
+    } catch {
+      setIsListening(false);
+    }
+  }, [isListening]);
+
+  const starterPrompts = useMemo(() => {
+    const name = companion.companionName || 'Bubo';
+    if (isSulky) {
+      return [
+        `Xin lỗi ${name}, đừng giận mình nữa nha!`,
+        'Mình cùng học ngoan để kiếm sao nhé?',
+        `Hôm nay có gì vui không ${name}?`,
+      ];
+    }
+    if (inVocabPractice && currentItem) {
+      return [
+        `Giải thích giúp mình từ "${currentItem.en}"`,
+        `Đặt 1 câu Flyers với "${currentItem.en}"`,
+        `Mẹo nhớ nhanh từ "${currentItem.en}"`,
+      ];
+    }
+    return [
+      'Hôm nay mình nên học phần nào tiếp?',
+      'Dạy mình 1 mẹo nhớ từ vựng Flyers!',
+      `${name} ơi, nhảy ăn mừng cùng mình nào!`,
+    ];
+  }, [companion.companionName, currentItem, inVocabPractice, isSulky]);
 
   // Proactive communication & interactive suggestion engine
   const proactiveCountRef = useRef(0);
@@ -1678,17 +2040,17 @@ export function VirtualAssistant3D({
   const renderDrawerContent = () => (
     <div
       role="dialog"
-      aria-label={`Chăm sóc và đố từ cùng ${companion.companionName}`}
+      aria-label={`Trợ lý 3D và đố từ cùng ${companion.companionName}`}
       className={
         isDrawerOpenWithoutFloatingPet
-          ? 'w-[min(370px,calc(100vw-24px))] bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-xl p-4 flex flex-col gap-3 text-[#0F2744]'
-          : `absolute bottom-2 w-[min(370px,calc(100vw-24px))] bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-xl p-4 flex flex-col gap-3 text-[#0F2744] ${
+          ? 'w-[min(390px,calc(100vw-24px))] max-h-[min(580px,calc(100vh-96px))] bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-xl p-4 flex flex-col gap-2.5 overflow-hidden text-[#0F2744]'
+          : `absolute bottom-2 w-[min(390px,calc(100vw-24px))] max-h-[min(580px,calc(100vh-96px))] bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-xl p-4 flex flex-col gap-2.5 overflow-hidden text-[#0F2744] ${
               isOnRightHalf ? 'right-[calc(100%+10px)]' : 'left-[calc(100%+10px)]'
-            } max-sm:fixed max-sm:bottom-32 max-sm:right-3 max-sm:left-3 max-sm:w-auto`
+            } max-sm:fixed max-sm:bottom-32 max-sm:right-3 max-sm:left-3 max-sm:w-auto max-sm:max-h-[calc(100vh-150px)]`
       }
     >
       {/* Header + Pet Care Meters (Happiness & Satiety) */}
-      <div className="pb-2.5 border-b border-[#DCE7F5] space-y-2">
+      <div className="shrink-0 pb-2 border-b border-[#DCE7F5] space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex items-center gap-1.5">
             <span className="font-display text-sm font-extrabold text-[#0F2744] truncate">
@@ -1788,7 +2150,7 @@ export function VirtualAssistant3D({
               <kbd className="px-1 py-0.5 font-mono font-bold bg-white border border-[#BFDBFE] rounded">
                 C / M
               </kbd>{' '}
-              Đố từ · SFX
+              Mở trợ lý · SFX
             </span>
             <span>
               <kbd className="px-1 py-0.5 font-mono font-bold bg-white border border-[#BFDBFE] rounded">
@@ -1831,8 +2193,36 @@ export function VirtualAssistant3D({
         </div>
       </div>
 
+      {/* Mode Switcher: Trò chuyện AI vs Đố từ (+XP) */}
+      <div className="shrink-0 grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#E8F1FC] border border-[#C7E0FA]">
+        <button
+          type="button"
+          onClick={() => setActiveTab('chat')}
+          className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            activeTab === 'chat'
+              ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+              : 'text-[#334155] hover:bg-white/60'
+          }`}
+        >
+          <MessageCircle className="w-3.5 h-3.5" />
+          <span>Trò chuyện</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('play')}
+          className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            activeTab === 'play'
+              ? 'bg-gradient-to-r from-[#10B981] to-[#059669] text-white shadow-xs'
+              : 'text-[#334155] hover:bg-white/60'
+          }`}
+        >
+          <Gamepad2 className="w-3.5 h-3.5" />
+          <span>Đố từ (+XP)</span>
+        </button>
+      </div>
+
       {/* Earned Pet-Care Actions Bar */}
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="shrink-0 flex flex-wrap items-center gap-1.5">
         <button
           type="button"
           onClick={handleFeedTreat}
@@ -1882,15 +2272,194 @@ export function VirtualAssistant3D({
         )}
       </div>
 
-          {/* Mode Header: Chơi đố từ cùng thú cưng */}
-          <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl bg-gradient-to-r from-[#10B981] to-[#059669] text-white shadow-xs">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold">
-              <Gamepad2 className="w-3.5 h-3.5" />
-              <span>Chơi đố từ (+XP)</span>
-            </span>
-            <span className="text-[11px] font-bold opacity-95">Thắng {miniWins} lượt</span>
+      {activeTab === 'chat' ? (
+        <div className="min-h-0 flex-1 flex flex-col gap-2 overflow-hidden">
+          {/* Active Study Context Strip */}
+          {inVocabPractice && currentItem && (
+            <div className="shrink-0 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-bold text-[#0F2744] truncate">
+                Từ đang học: <span className="text-[#0284C7]">{currentItem.en}</span> ({currentItem.vi})
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onSpeakWord(currentItem.en);
+                  triggerEmoteAction('talk', { durationMs: 1200 });
+                }}
+                aria-label="Nghe từ đang học"
+                className="p-1 rounded-lg bg-white border border-[#BFDBFE] text-[#0369A1] hover:bg-[#E0F2FE] shrink-0"
+              >
+                <Volume2 className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
+          {/* Conversation Scroll Area */}
+          <div
+            ref={chatScrollRef}
+            className="min-h-[160px] flex-1 overflow-y-auto pr-1 space-y-2.5"
+          >
+            {chatMessages.length === 0 && !chatError && (
+              <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-3 space-y-2.5">
+                <p className="text-xs font-medium text-[#1E293B] leading-relaxed">
+                  Chào {role === 'teacher' ? 'Cô giáo' : 'cậu'}! Mình là{' '}
+                  <span className="font-extrabold text-[#0284C7]">{companion.companionName}</span>.
+                  Hỏi mình về từ vựng, ngữ pháp Flyers, hoặc trò chuyện cùng mình nhé!
+                </p>
+                <div className="flex flex-col gap-1.5">
+                  {starterPrompts.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => void sendChatMessage(prompt)}
+                      className="text-left px-2.5 py-1.5 rounded-xl bg-white border border-[#DCE7F5] hover:border-[#0EA5E9] hover:bg-[#F0F9FF] text-[11px] font-bold text-[#0F2744] transition-colors"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {chatMessages.map((msg) => {
+              const isUser = msg.sender === 'user';
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
+                >
+                  <div
+                    className={`max-w-[90%] rounded-2xl px-3 py-2 text-xs leading-relaxed shadow-2xs ${
+                      isUser
+                        ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white rounded-br-sm'
+                        : 'bg-white border border-[#DCE7F5] text-[#0F2744] rounded-bl-sm'
+                    }`}
+                  >
+                    <p className="whitespace-pre-wrap">{msg.text}</p>
+
+                    {!isUser && msg.englishPhrase && (
+                      <div className="mt-2 flex items-center justify-between gap-2 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5">
+                        <span className="font-bold text-[#0369A1] text-[11px]">
+                          {msg.englishPhrase}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSpeakWord(msg.englishPhrase!);
+                            triggerEmoteAction('talk', { durationMs: 1400 });
+                          }}
+                          aria-label="Nghe cụm tiếng Anh"
+                          className="p-1 rounded-lg bg-white border border-[#BFDBFE] text-[#0284C7] hover:bg-[#E0F2FE] shrink-0"
+                        >
+                          <Volume2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
+
+                    {!isUser && msg.suggestedAction && msg.suggestedAction !== 'none' && (
+                      <button
+                        type="button"
+                        onClick={() => executeNavOrCare(msg.suggestedAction as AssistantNavTarget)}
+                        className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white text-[11px] font-bold hover:brightness-105 transition-all"
+                      >
+                        <span>
+                          {msg.suggestedActionLabel ||
+                            NAV_ACTION_DEFAULT_LABEL[msg.suggestedAction as AssistantNavTarget] ||
+                            'Mở ngay'}
+                        </span>
+                        <span>→</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
+            {chatLoading && (
+              <div className="flex items-start">
+                <div className="bg-white border border-[#DCE7F5] rounded-2xl rounded-bl-sm px-3 py-2 text-xs font-semibold text-[#64748B]">
+                  {companion.companionName} đang suy nghĩ...
+                </div>
+              </div>
+            )}
+
+            {chatError && (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 text-xs text-amber-900 space-y-1.5">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <p className="leading-snug font-medium">{chatError.message}</p>
+                </div>
+                {chatError.retryText && (
+                  <button
+                    type="button"
+                    onClick={() => void sendChatMessage(chatError.retryText!, { isRetry: true })}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Thử lại</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
+          {/* Chat Composer */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendChatMessage(chatInput);
+            }}
+            className="shrink-0 pt-2 border-t border-[#DCE7F5] flex items-center gap-1.5"
+          >
+            {chatMessages.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setChatMessages([]);
+                  setChatError(null);
+                }}
+                title="Cuộc trò chuyện mới"
+                className="p-2 rounded-xl bg-[#F8FBFF] border border-[#DCE7F5] text-[#64748B] hover:text-[#0F2744] shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {speechSupported && (
+              <button
+                type="button"
+                onClick={handleToggleVoiceInput}
+                title={isListening ? 'Dừng ghi âm' : 'Nói bằng giọng nói'}
+                className={`p-2 rounded-xl border transition-colors shrink-0 ${
+                  isListening
+                    ? 'bg-rose-500 border-rose-500 text-white animate-pulse'
+                    : 'bg-[#F8FBFF] border-[#DCE7F5] text-[#475569] hover:text-[#0284C7]'
+                }`}
+              >
+                {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+              </button>
+            )}
+            <input
+              ref={chatInputRef}
+              type="text"
+              value={chatInput}
+              maxLength={600}
+              onChange={(e) => setChatInput(e.target.value)}
+              placeholder={`Nhắn với ${companion.companionName}...`}
+              disabled={chatLoading}
+              className="min-w-0 flex-1 px-3 py-2 text-xs bg-white border border-[#CBD5E1] focus:border-[#0EA5E9] rounded-xl outline-none text-[#0F2744] placeholder:text-[#94A3B8] disabled:opacity-60"
+            />
+            <button
+              type="submit"
+              disabled={chatLoading || !chatInput.trim()}
+              aria-label="Gửi tin nhắn"
+              className="p-2 rounded-xl bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white hover:brightness-105 disabled:opacity-50 transition-all shrink-0"
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
+          </form>
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto pr-1 space-y-2.5">
           {/* Switch Character Compact Bar */}
           <div className="flex items-center justify-between gap-2 text-[11px]">
             <span className="font-semibold text-[#64748B]">Thú cưng:</span>
@@ -1923,7 +2492,7 @@ export function VirtualAssistant3D({
             </div>
           </div>
 
-          {/* Local Context-Aware Quick Study Helper (No API key needed) */}
+          {/* Local Context-Aware Quick Study Helper */}
           {inVocabPractice && currentItem && (
             <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
@@ -1992,7 +2561,7 @@ export function VirtualAssistant3D({
               <>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold text-[#059669]">
-                    Thắng câu đố để nhận +1 lượt ngẫu nhiên!
+                    Thắng câu đố (+1 lượt · Thắng {miniWins} lượt)
                   </span>
                   <button
                     type="button"
@@ -2041,16 +2610,18 @@ export function VirtualAssistant3D({
               </p>
             )}
           </div>
+        </div>
+      )}
 
-          {routeView !== 'home' && !user && (
-            <button
-              type="button"
-              onClick={onGoHome}
-              className="text-[11px] font-bold text-[#0284C7] hover:underline self-start"
-            >
-              Về trang chủ
-            </button>
-          )}
+      {routeView !== 'home' && !user && (
+        <button
+          type="button"
+          onClick={onGoHome}
+          className="shrink-0 text-[11px] font-bold text-[#0284C7] hover:underline self-start"
+        >
+          Về trang chủ
+        </button>
+      )}
     </div>
   );
 
@@ -2114,15 +2685,17 @@ export function VirtualAssistant3D({
                 ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
                 : 'bg-white border-[#BFDBFE] hover:border-[#0EA5E9] text-[#0F2744]'
             }`}
-            title={`Mở ${companion.companionName}`}
+            title={`Mở trợ lý ${companion.companionName}`}
           >
             {isSulky ? (
               <Smile className="w-4 h-4 shrink-0" />
             ) : (
-              <Sparkles className="w-4 h-4 text-[#0284C7] shrink-0" />
+              <MessageCircle className="w-4 h-4 text-[#0284C7] shrink-0" />
             )}
             <span className="text-xs font-bold">
-              {isSulky ? `${companion.companionName} đang dỗi` : `Đố từ ${companion.companionName}`}
+              {isSulky
+                ? `${companion.companionName} đang dỗi`
+                : `Trợ lý ${companion.companionName}`}
             </span>
           </button>
         )}
@@ -2242,9 +2815,9 @@ export function VirtualAssistant3D({
             {isSulky ? (
               <Smile className="w-3 h-3" />
             ) : (
-              <Gamepad2 className="w-3 h-3 text-[#0284C7]" />
+              <MessageCircle className="w-3 h-3 text-[#0284C7]" />
             )}
-            <span>{isSulky ? 'Đang dỗi...' : 'Chăm & Đố'}</span>
+            <span>{isSulky ? 'Đang dỗi...' : 'Trợ lý 3D'}</span>
           </button>
         )}
       </div>

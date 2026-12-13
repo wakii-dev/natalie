@@ -52,11 +52,18 @@ import {
   openAssistantPanel,
   setActiveHomeTab,
 } from '../utils/petBridge';
-import vocabExplorerImg from '../assets/images/vocab_explorer_art_1797048597900.jpg';
-import lessonStorybookCover from '../assets/images/lesson_storybook_cover_1797048596344.jpg';
-import worksheetQuestArt from '../assets/images/worksheet_quest_art_1797048598652.jpg';
-import grammarMagicArt from '../assets/images/grammar_magic_art_1797078475963.jpg';
-import gameTreasureArt from '../assets/images/game_treasure_art_1797078476070.jpg';
+import { assetUrl } from '../utils/assetUrl';
+import vocabExplorerImgAsset from '../assets/images/vocab_explorer_art_1797048597900.jpg';
+import lessonStorybookCoverAsset from '../assets/images/lesson_storybook_cover_1797048596344.jpg';
+import worksheetQuestArtAsset from '../assets/images/worksheet_quest_art_1797048598652.jpg';
+import grammarMagicArtAsset from '../assets/images/grammar_magic_art_1797078475963.jpg';
+import gameTreasureArtAsset from '../assets/images/game_treasure_art_1797078476070.jpg';
+
+const vocabExplorerImg = assetUrl(vocabExplorerImgAsset);
+const lessonStorybookCover = assetUrl(lessonStorybookCoverAsset);
+const worksheetQuestArt = assetUrl(worksheetQuestArtAsset);
+const grammarMagicArt = assetUrl(grammarMagicArtAsset);
+const gameTreasureArt = assetUrl(gameTreasureArtAsset);
 
 interface HomePageProps {
   builtInDecks: VocabDeck[];

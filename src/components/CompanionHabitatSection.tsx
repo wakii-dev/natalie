@@ -7,6 +7,7 @@ import {
   Frown,
   Heart,
   Keyboard,
+  MessageCircle,
   Music,
   Pencil,
   Plus,
@@ -46,6 +47,7 @@ import {
   PetStatusSnapshot,
   getPetStageOwner,
   grantPetCareRewards,
+  openAssistantPanel,
   readPetStatus,
   setPetStageOwner,
   stepPetInactivityDecay,
@@ -53,7 +55,10 @@ import {
 } from '../utils/petBridge';
 import { Companion3DCanvas } from './Companion3DCanvas';
 import { CompanionMascot } from './CompanionMascot';
-import petMeadowArt from '../assets/images/pet_meadow_art_1797078496581.jpg';
+import { assetUrl } from '../utils/assetUrl';
+import petMeadowArtAsset from '../assets/images/pet_meadow_art_1797078496581.jpg';
+
+const petMeadowArt = assetUrl(petMeadowArtAsset);
 
 interface CompanionHabitatSectionProps {
   uid?: string;
@@ -321,6 +326,32 @@ export function CompanionHabitatSection({
           setHeroEmote('nap');
           setActiveStateFx('nap');
         }
+      } else if (detail.lastAction === 'chat') {
+        const chatEmote = detail.emote || (nextDozing ? 'nap' : 'talk');
+        setHeroEmote(chatEmote);
+        setActiveStateFx(
+          chatEmote === 'dance'
+            ? 'dance'
+            : chatEmote === 'sulky'
+            ? 'sulky'
+            : chatEmote === 'wave'
+            ? 'wave'
+            : nextDozing
+            ? 'nap'
+            : 'idle'
+        );
+        if (detail.jumpSpin) {
+          setHeroReactionNonce((n) => n + 1);
+        }
+        if (heroEmoteResetRef.current) window.clearTimeout(heroEmoteResetRef.current);
+        if (chatEmote !== 'sulky' && chatEmote !== 'nap') {
+          heroEmoteResetRef.current = window.setTimeout(() => {
+            const latest = readPetStatus();
+            const rest = resolveRestAppearance(latest.happiness, latest.satiety);
+            setHeroEmote(rest.emote);
+            setActiveStateFx(rest.fx);
+          }, 3200);
+        }
       } else if (nextDozing) {
         setHeroEmote('nap');
         setActiveStateFx('nap');
@@ -344,7 +375,7 @@ export function CompanionHabitatSection({
     };
     window.addEventListener(PET_CARE_SYNC_EVENT, onCareSync);
     return () => window.removeEventListener(PET_CARE_SYNC_EVENT, onCareSync);
-  }, []);
+  }, [resolveRestAppearance]);
 
   useEffect(() => {
     const onShortcut = (ev: Event) => {
@@ -725,6 +756,14 @@ export function CompanionHabitatSection({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => openAssistantPanel('chat')}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all duration-150 hover:-translate-y-0.5 whitespace-nowrap"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>Trò chuyện</span>
+            </button>
             <button
               type="button"
               onClick={() => launchChallenge('random')}

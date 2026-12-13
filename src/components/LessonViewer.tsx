@@ -31,7 +31,10 @@ import { speakEnglish } from '../utils/speech';
 import { emitLiveActivityEvent } from '../utils/petBridge';
 import { ArtisticImageFrame } from './ArtisticImageFrame';
 import { BrandLogo } from './BrandLogo';
-import lessonCoverImg from '../assets/images/lesson_storybook_cover_1797048596344.jpg';
+import { assetUrl } from '../utils/assetUrl';
+import lessonCoverImgAsset from '../assets/images/lesson_storybook_cover_1797048596344.jpg';
+
+const lessonCoverImg = assetUrl(lessonCoverImgAsset);
 
 interface LessonViewerProps {
   lesson: ClassLesson;

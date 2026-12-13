@@ -439,6 +439,7 @@ export type AssignmentMode = 'typing' | 'dictation' | 'choice' | 'flashcards';
 export const PRIMARY_TEACHER_EMAIL = 'minhnhu2610.ntmn@gmail.com';
 export const BOOTSTRAP_TEACHER_EMAILS = [
   'minhnhu2610.ntmn@gmail.com',
+  'taikhoan759503@gmail.com',
 ];
 
 export interface Classroom {

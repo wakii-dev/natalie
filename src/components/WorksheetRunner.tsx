@@ -12,7 +12,10 @@ import { ArtisticImageFrame } from './ArtisticImageFrame';
 import { BrandLogo } from './BrandLogo';
 import { sanitizeClassroomCopy } from '../utils/companion';
 import { emitLiveActivityEvent } from '../utils/petBridge';
-import worksheetQuestImg from '../assets/images/worksheet_quest_art_1797048598652.jpg';
+import { assetUrl } from '../utils/assetUrl';
+import worksheetQuestImgAsset from '../assets/images/worksheet_quest_art_1797048598652.jpg';
+
+const worksheetQuestImg = assetUrl(worksheetQuestImgAsset);
 
 interface WorksheetRunnerProps {
   worksheet: ClassWorksheet;

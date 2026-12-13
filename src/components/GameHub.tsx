@@ -16,11 +16,18 @@ import { WordBlitzGame } from './WordBlitzGame';
 import { WordBossGame } from './WordBossGame';
 import { WordRainGame } from './WordRainGame';
 import { WordScrambleGame } from './WordScrambleGame';
-import memoryCardsArt from '../assets/images/game_memory_cards_1797083899481.jpg';
-import wordBossArt from '../assets/images/game_word_boss_1797083900033.jpg';
-import wordBlitzArt from '../assets/images/game_word_blitz_1797083900214.jpg';
-import wordRainArt from '../assets/images/game_word_rain_1797083899396.jpg';
-import wordScrambleArt from '../assets/images/game_word_scramble_1797083900925.jpg';
+import { assetUrl } from '../utils/assetUrl';
+import memoryCardsArtAsset from '../assets/images/game_memory_cards_1797083899481.jpg';
+import wordBossArtAsset from '../assets/images/game_word_boss_1797083900033.jpg';
+import wordBlitzArtAsset from '../assets/images/game_word_blitz_1797083900214.jpg';
+import wordRainArtAsset from '../assets/images/game_word_rain_1797083899396.jpg';
+import wordScrambleArtAsset from '../assets/images/game_word_scramble_1797083900925.jpg';
+
+const memoryCardsArt = assetUrl(memoryCardsArtAsset);
+const wordBossArt = assetUrl(wordBossArtAsset);
+const wordBlitzArt = assetUrl(wordBlitzArtAsset);
+const wordRainArt = assetUrl(wordRainArtAsset);
+const wordScrambleArt = assetUrl(wordScrambleArtAsset);
 
 interface GameHubProps {
   items: VocabItem[];

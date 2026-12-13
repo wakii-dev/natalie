@@ -55,7 +55,7 @@ import {
   type TutorSessionState,
 } from '../utils/companionTutor';
 import { readCompanionMemory } from '../utils/companionMemory';
-import { buildErrorPatternContext } from '../utils/companionErrorMemory';
+import { buildErrorPatternContext, topErrorPatternBoosts } from '../utils/companionErrorMemory';
 import {
   createSpeechRecognizer,
   isSpeechRecognitionSupported,
@@ -1810,7 +1810,12 @@ export function VirtualAssistant3D({
 
   const startTutorPlan = useCallback(() => {
     try {
-      const inputs = collectPlanInputs({ uid: user?.uid, poolItems: vocabPool, masteryMap: {} });
+      const inputs = collectPlanInputs({
+        uid: user?.uid,
+        poolItems: vocabPool,
+        masteryMap: {},
+        patternBoost: topErrorPatternBoosts(), // Autonomy: tự chèn từ hay sai vào buổi học
+      });
       const next = startSession(tutorSessionRef.current, inputs, Date.now());
       commitTutor(next);
       offPlanCommentedRef.current = false;

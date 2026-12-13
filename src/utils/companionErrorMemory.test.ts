@@ -63,6 +63,33 @@ describe('companionErrorMemory', () => {
     expect(mem.entries['word30']).toBeDefined();
   });
 
+  it('topErrorPatternBoosts: missCount ≥2, sắp giảm dần, cap mặc định 3', async () => {
+    const { recordErrorMiss, topErrorPatternBoosts } = await import('./companionErrorMemory');
+    for (let i = 0; i < 3; i += 1) recordErrorMiss('garden', 'park');
+    for (let i = 0; i < 2; i += 1) recordErrorMiss('backyard', 'garden');
+    recordErrorMiss('kitchen', 'chicken'); // 1 lần = nhiễu → không boost
+    for (let i = 0; i < 2; i += 1) recordErrorMiss('hedgehog');
+    for (let i = 0; i < 2; i += 1) recordErrorMiss('umbrella');
+    for (let i = 0; i < 2; i += 1) recordErrorMiss('lizard');
+    for (let i = 0; i < 2; i += 1) recordErrorMiss('castle');
+    const boosts = topErrorPatternBoosts();
+    expect(boosts).toHaveLength(3); // cap 3
+    expect(boosts[0]).toEqual({ wordKey: 'garden', missCount: 3 });
+    expect(boosts.some((b) => b.wordKey === 'kitchen')).toBe(false);
+    expect(topErrorPatternBoosts(2)).toHaveLength(2); // cap truyền vào
+  });
+
+  it('topErrorPatternBoosts: storage rỗng/hỏng → []', async () => {
+    const { topErrorPatternBoosts } = await import('./companionErrorMemory');
+    expect(topErrorPatternBoosts()).toEqual([]);
+    const localStorageMock = {
+      getItem: () => { throw new Error('quota'); },
+      setItem: () => { throw new Error('quota'); },
+    };
+    vi.stubGlobal('localStorage', localStorageMock);
+    expect(topErrorPatternBoosts()).toEqual([]);
+  });
+
   it('localStorage hỏng → default, không crash', async () => {
     const localStorageMock = {
       getItem: () => { throw new Error('quota'); },

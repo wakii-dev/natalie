@@ -148,6 +148,53 @@ describe('collectPlanInputs', () => {
     expect(inputs.dueEntries).toHaveLength(0);
     expect(inputs.newItems).toHaveLength(2);
   });
+
+  it('patternBoost → due entry giả priority 2000+, recall 0, dùng item từ pool', async () => {
+    const { collectPlanInputs: collect } = await import('./companionTutor');
+    const pool = [item('backyard', 'sân sau'), item('garden', 'vườn')];
+
+    const inputs = collect({
+      poolItems: pool,
+      masteryMap: {},
+      patternBoost: [
+        { wordKey: 'backyard', missCount: 3 },
+        { wordKey: 'ghost', missCount: 5 }, // không có trong pool → bỏ
+      ],
+    });
+
+    expect(inputs.dueEntries).toHaveLength(1);
+    const boost = inputs.dueEntries[0];
+    expect(boost.wordKey).toBe('backyard');
+    expect(boost.item.en).toBe('backyard');
+    expect(boost.priorityScore).toBe(2000 + 3 * 10);
+    expect(boost.recallPercent).toBe(0);
+    expect(boost.lapses).toBe(1);
+    // từ được boost vẫn tính là từ mới (chưa vào SRS tracking)
+    expect(inputs.newItems.map((i) => i.en)).toContain('backyard');
+  });
+
+  it('patternBoost trùng từ SRS due → giữ nguyên score SRS, không nhân đôi', async () => {
+    vi.stubGlobal('window', { dispatchEvent: () => {} }); // vocabSrs guard typeof window
+    const { collectPlanInputs: collect } = await import('./companionTutor');
+    const pool = [item('garden', 'vườn')];
+    localStorage.setItem('flyers_vocab_srs_v1_guest', JSON.stringify({
+      garden: {
+        wordKey: 'garden', item: item('garden', 'vườn'),
+        easeFactor: 2.5, intervalDays: 0, repetitions: 1, lapses: 1,
+        totalReviews: 1, lastQuality: 0, lastReviewedAt: Date.now() - 1000, nextReviewAt: Date.now() - 500,
+      },
+    }));
+
+    const inputs = collect({
+      poolItems: pool,
+      masteryMap: {},
+      patternBoost: [{ wordKey: 'garden', missCount: 2 }],
+    });
+
+    expect(inputs.dueEntries.filter((e) => e.wordKey === 'garden')).toHaveLength(1);
+    // score giữ SRS thật, không phải 2000+
+    expect(inputs.dueEntries[0].priorityScore).toBeLessThan(2000);
+  });
 });
 
 describe('session state', () => {

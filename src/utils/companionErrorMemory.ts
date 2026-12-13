@@ -109,3 +109,15 @@ export function buildErrorPatternContext(limit = 10): string[] {
     .slice(0, limit);
   return ranked.flatMap(mentionLine);
 }
+
+export interface ErrorPatternBoost { wordKey: string; missCount: number }
+
+// Từ hay sai nhất (missCount ≥ ngưỡng nêu) — caller dùng làm patternBoost cho plan.
+export function topErrorPatternBoosts(cap = 3): ErrorPatternBoost[] {
+  const memory = readErrorPatternMemory();
+  return Object.values(memory.entries)
+    .filter((entry) => entry.missCount >= MENTION_THRESHOLD)
+    .sort((a, b) => b.missCount - a.missCount || b.lastMissAt - a.lastMissAt)
+    .slice(0, cap)
+    .map((entry) => ({ wordKey: entry.wordKey, missCount: entry.missCount }));
+}

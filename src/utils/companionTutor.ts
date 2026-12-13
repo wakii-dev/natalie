@@ -154,6 +154,8 @@ export interface CollectPlanInputsParams {
   poolItems: VocabItem[];
   masteryMap: Record<string, boolean>;
   learningSignals?: LearningSignalsState;
+  // Autonomy: từ hay sai (memory lỗi) → due entry giả priority 2000+ để vượt mọi từ SRS due.
+  patternBoost?: { wordKey: string; missCount: number }[];
 }
 
 export interface PlanInputs {
@@ -175,6 +177,23 @@ export function collectPlanInputs(params: CollectPlanInputsParams): PlanInputs {
     recallPercent: entry.recallPercent,
     lapses: entry.card.lapses,
   }));
+  const boostByKey = new Map(
+    (params.patternBoost ?? []).map((boost) => [boost.wordKey, boost])
+  );
+  for (const boost of boostByKey.values()) {
+    if (dueEntries.some((entry) => entry.wordKey === boost.wordKey)) continue;
+    const item = params.poolItems.find(
+      (candidate) => normalizeSrsWordKey(candidate.en) === boost.wordKey
+    );
+    if (!item) continue;
+    dueEntries.push({
+      wordKey: boost.wordKey,
+      item,
+      priorityScore: 2000 + boost.missCount * 10,
+      recallPercent: 0,
+      lapses: 1,
+    });
+  }
   const trackedKeys = new Set(summary.allEntries.map((entry) => entry.wordKey));
   const newItems = params.poolItems.filter(
     (item) => !trackedKeys.has(normalizeSrsWordKey(item.en))

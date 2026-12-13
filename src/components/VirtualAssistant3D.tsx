@@ -34,7 +34,22 @@ import {
   type ProactiveMessage,
   type ProactivityEngine,
 } from '../utils/companionProactivity';
-import { readTutorSession, STEP_COUNT } from '../utils/companionTutor';
+import {
+  LESSON_STEP_LABELS,
+  STEP_COUNT,
+  advanceStep,
+  buboAccuracyForLevel,
+  collectPlanInputs,
+  currentPlanWords,
+  orderedStepIndexes,
+  readTutorSession,
+  rollBuboAnswer,
+  setStepOrder,
+  startSession,
+  type SessionPlan,
+  type TutorSessionState,
+} from '../utils/companionTutor';
+import { readCompanionMemory } from '../utils/companionMemory';
 import { CloudCompanionState, CompanionType, UserRole } from '../utils/firestoreSync';
 import { PracticeMode } from './Header';
 import { Companion3DCanvas } from './Companion3DCanvas';
@@ -407,6 +422,18 @@ export function VirtualAssistant3D({
   if (!proactivityRef.current) proactivityRef.current = createProactivityEngine();
   const lastActivityAtRef = useRef<number>(Date.now());
   const awaySinceRef = useRef<number | null>(null);
+
+  // Spec B: gia sư — state buổi học + mirror ref cho event closures
+  const [tutorSession, setTutorSession] = useState<TutorSessionState>(() => readTutorSession());
+  const tutorSessionRef = useRef(tutorSession);
+  useEffect(() => {
+    tutorSessionRef.current = tutorSession;
+  }, [tutorSession]);
+  const [duelScore, setDuelScore] = useState({ user: 0, bubo: 0 });
+  const duelScoreRef = useRef(duelScore);
+  const offPlanCommentedRef = useRef(false);
+  const tutorStepDoneRef = useRef<number>(-1);
+  const duelSoftTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1642,6 +1669,220 @@ export function VirtualAssistant3D({
     [currentItem, onNavigateAction, onSpeakWord, onTriggerGuidanceAction, triggerEmoteAction]
   );
 
+  // — Spec B: gia sư lesson runner —
+  const commitTutor = useCallback((next: TutorSessionState) => {
+    tutorSessionRef.current = next;
+    setTutorSession(next);
+  }, []);
+
+  const driveTutorStep = useCallback(
+    (state: TutorSessionState, stepIdx: number) => {
+      if (!state.plan) return;
+      tutorStepDoneRef.current = -1; // bước mới: mở khoá completion
+      const step = orderedStepIndexes(state)[stepIdx];
+      if (step === 0) {
+        const w = state.plan.warmup.word;
+        triggerEmoteAction('talk', {
+          line: `Khởi động nhé: '${w.en}' nghĩa là '${w.vi}'. Mình đọc cùng cậu nè!`,
+          speakLine: true,
+          sound: 'greet',
+          autoReset: true,
+        });
+        onSpeakWord(w.en);
+      } else if (step === 1) {
+        triggerEmoteAction('happy', {
+          line: 'Giờ học từ mới, mình mở thẻ ghi nhớ cho cậu nè!',
+          speakLine: true,
+          sound: 'greet',
+          autoReset: true,
+        });
+        executeNavOrCare('flashcards');
+      } else if (step === 2) {
+        triggerEmoteAction('happy', {
+          line: 'Tới phần Luyện, mình mở bài cho cậu nè!',
+          speakLine: true,
+          sound: 'greet',
+          autoReset: true,
+        });
+        executeNavOrCare(state.plan.practice.tool === 'part1' ? 'part1' : 'dictation');
+      } else if (step === 3) {
+        duelScoreRef.current = { user: 0, bubo: 0 };
+        setDuelScore({ user: 0, bubo: 0 });
+        triggerEmoteAction('cheer', {
+          line: 'Đấu trí thôi! Thắng mình thử xem 😏',
+          speakLine: true,
+          sound: 'celebrate',
+          autoReset: true,
+        });
+        executeNavOrCare('minigame');
+        // 10 phút không thấy LIVE_ACTIVITY → hỏi chơi tiếp không (soft timeout)
+        if (duelSoftTimerRef.current) window.clearTimeout(duelSoftTimerRef.current);
+        duelSoftTimerRef.current = window.setTimeout(() => {
+          duelSoftTimerRef.current = null;
+          const cur = tutorSessionRef.current;
+          if (cur.plan && orderedStepIndexes(cur)[cur.stepIndex] === 3) {
+            triggerEmoteAction('think', {
+              line: 'Chơi tiếp không hay mình chốt buổi học nè? Chốt thì mở khung chat bấm "Xong bước" nha.',
+              speakLine: true,
+              sound: 'think',
+              autoReset: true,
+            });
+          }
+        }, 10 * 60 * 1000);
+      } else if (step === 4) {
+        triggerEmoteAction('happy', {
+          line: 'Sắp đến rồi, chỉ còn chốt thôi! Bấm "Xong bước" để mình chốt buổi học nè.',
+          speakLine: true,
+          sound: 'happy',
+          autoReset: true,
+        });
+      }
+    },
+    [executeNavOrCare, onSpeakWord, triggerEmoteAction]
+  );
+
+  const startTutorPlan = useCallback(() => {
+    try {
+      const inputs = collectPlanInputs({ uid: user?.uid, poolItems: vocabPool, masteryMap: {} });
+      const next = startSession(tutorSessionRef.current, inputs, Date.now());
+      commitTutor(next);
+      offPlanCommentedRef.current = false;
+      tutorStepDoneRef.current = -1;
+      triggerEmoteAction('cheer', {
+        line: 'Bắt đầu buổi học nè! Mình dẫn đường nhé.',
+        speakLine: true,
+        sound: 'celebrate',
+        autoReset: true,
+      });
+      driveTutorStep(next, 0);
+    } catch {
+      triggerEmoteAction('sad', {
+        line: 'Hôm nay chưa đủ từ để lập buổi học, mình học Flashcard trước nha?',
+        speakLine: true,
+        sound: 'sulky',
+        autoReset: true,
+      });
+    }
+  }, [commitTutor, driveTutorStep, triggerEmoteAction, user?.uid, vocabPool]);
+
+  const completeTutorStep = useCallback(() => {
+    const state = tutorSessionRef.current;
+    if (!state.plan) return;
+    if (tutorStepDoneRef.current === state.stepIndex) return; // chống advance đôi (event + chip)
+    tutorStepDoneRef.current = state.stepIndex;
+    const step = orderedStepIndexes(state)[state.stepIndex];
+    if (step === 3 && duelSoftTimerRef.current) {
+      window.clearTimeout(duelSoftTimerRef.current);
+      duelSoftTimerRef.current = null;
+    }
+    // thưởng mỗi bước + variable reward ~20% ×2 bánh sau bước 2/3
+    const double = (step === 1 || step === 2) && Math.random() < 0.2;
+    const updated = grantPetCareRewards({
+      treats: double ? 2 : 1,
+      happinessDelta: 5,
+      satietyDelta: 3,
+      caption: double ? 'Thưởng bước học — nhân đôi bánh!' : `Hoàn thành "${LESSON_STEP_LABELS[step]}"!`,
+      source: 'study',
+    });
+    setTreats(updated.treats);
+    setPats(updated.pats);
+    setDances(updated.dances);
+    setHappiness(updated.happiness);
+    setSatiety(updated.satiety);
+    const next = advanceStep(state, Date.now());
+    commitTutor(next);
+    if (next.plan) {
+      const nextStep = orderedStepIndexes(next)[next.stepIndex];
+      triggerEmoteAction('cheer', {
+        line:
+          next.stepIndex === STEP_COUNT - 1
+            ? 'Xong bước này, chỉ còn chốt thôi! Cố lên nè.'
+            : `Xong bước "${LESSON_STEP_LABELS[step]}"! Sang "${LESSON_STEP_LABELS[nextStep]}" nè.`,
+        speakLine: true,
+        sound: 'celebrate',
+        autoReset: true,
+      });
+      driveTutorStep(next, next.stepIndex);
+    } else {
+      // peak-end: kết buổi
+      triggerEmoteAction('dance', {
+        line: `Buổi học hoàn thành! Cậu vừa xong ${next.completedSessions} buổi rồi đó. Nghỉ tí rồi học tiếp nha!`,
+        speakLine: true,
+        sound: 'dance',
+        jumpSpin: true,
+        autoReset: true,
+      });
+    }
+  }, [commitTutor, driveTutorStep, triggerEmoteAction]);
+
+  const swapTutorSteps = useCallback(
+    (swap: boolean) => {
+      commitTutor(setStepOrder(tutorSessionRef.current, swap));
+    },
+    [commitTutor]
+  );
+
+  // Spec B: LIVE_ACTIVITY → cộng điểm đấu + completion event + nhận xét off-plan (1×/buổi)
+  useEffect(() => {
+    const onTutorLiveActivity = (eventObj: Event) => {
+      const ev = (eventObj as CustomEvent<LiveActivityEvent>).detail;
+      const tutor = tutorSessionRef.current;
+      if (!tutor.plan) return;
+      const step = orderedStepIndexes(tutor)[tutor.stepIndex];
+      const isGameKind =
+        ev.activityKind === 'memory' ||
+        ev.activityKind === 'boss' ||
+        ev.activityKind === 'blitz' ||
+        ev.activityKind === 'rain' ||
+        ev.activityKind === 'scramble' ||
+        ev.activityKind === 'game-hub';
+      const expectedKind =
+        step === 1
+          ? ev.activityKind === 'flashcards'
+            // Luyện dùng dictation/part1 — không emit LIVE_ACTIVITY nên mọi event lúc này là off-plan
+          : step === 3
+            ? isGameKind
+            : false;
+
+      if (!expectedKind && (ev.phase === 'playing' || ev.phase === 'win')) {
+        // off-plan: user mở tool khác khi buổi dở — nhận xét đúng 1 lần/buổi
+        if (!offPlanCommentedRef.current) {
+          offPlanCommentedRef.current = true;
+          triggerEmoteAction('think', {
+            line: 'Công cụ đó cũng hay, mà buổi học của mình đang dở nè. Xong bước này rồi chơi tiếp nha?',
+            speakLine: true,
+            sound: 'think',
+            autoReset: true,
+          });
+        }
+        return;
+      }
+
+      if (step === 3) {
+        if (
+          isGameKind &&
+          (ev.outcome === 'good' || ev.outcome === 'great' || ev.outcome === 'combo')
+        ) {
+          // model KHÔNG bịa tỷ số — client tự tính: user +1, Bubo roll theo accuracy level
+          const buboPoint = rollBuboAnswer(buboAccuracyForLevel(stageInfo.stage.level)) ? 1 : 0;
+          const nextScore = {
+            user: duelScoreRef.current.user + 1,
+            bubo: duelScoreRef.current.bubo + buboPoint,
+          };
+          duelScoreRef.current = nextScore;
+          setDuelScore(nextScore);
+        }
+        if (isGameKind && (ev.phase === 'win' || ev.phase === 'lose' || ev.phase === 'exit')) {
+          completeTutorStep();
+        }
+      } else if (expectedKind && (ev.phase === 'win' || ev.phase === 'exit')) {
+        completeTutorStep();
+      }
+    };
+    window.addEventListener(LIVE_ACTIVITY_EVENT, onTutorLiveActivity);
+    return () => window.removeEventListener(LIVE_ACTIVITY_EVENT, onTutorLiveActivity);
+  }, [completeTutorStep, stageInfo, triggerEmoteAction]);
+
   const sendChatMessage = useCallback(
     async (rawText: string, options?: { isRetry?: boolean }) => {
       const trimmed = rawText.trim().slice(0, 600);
@@ -1706,6 +1947,40 @@ export function VirtualAssistant3D({
                     example: currentItem.example,
                   }
                 : null,
+              memory: (() => {
+                const mem = readCompanionMemory();
+                return {
+                  nickname: mem.nickname || undefined,
+                  preferences: mem.preferences.length ? mem.preferences : undefined,
+                  digest: mem.chatDigest.length
+                    ? mem.chatDigest.slice(-3)
+                    : undefined,
+                };
+              })(),
+              journey: {
+                srsDueCount: guidance?.srsSummary?.dueCount ?? 0,
+                weakWords: guidance?.weakness?.weakVocabItems?.length
+                  ? guidance.weakness.weakVocabItems
+                      .slice(0, 3)
+                      .map((w) => ({ en: w.en, vi: w.vi }))
+                  : undefined,
+                deckSummary: activeDeck?.title,
+              },
+              tutor: (() => {
+                const t = tutorSessionRef.current;
+                if (!t.plan) return undefined;
+                return {
+                  lessonStep: LESSON_STEP_LABELS[orderedStepIndexes(t)[t.stepIndex]],
+                  stepProgress: `Bước ${t.stepIndex + 1}/5`,
+                  currentWords: currentPlanWords(t.plan)
+                    .slice(0, 6)
+                    .map((w) => ({ en: w.en, vi: w.vi })),
+                  duel: {
+                    userScore: duelScoreRef.current.user,
+                    buboScore: duelScoreRef.current.bubo,
+                  },
+                };
+              })(),
             },
           }),
         });
@@ -2423,6 +2698,62 @@ export function VirtualAssistant3D({
                 <Volume2 className="w-3 h-3" />
               </button>
             </div>
+          )}
+
+          {/* Spec B: thanh buổi học gia sư — tiến độ + chip hoàn tất bước */}
+          {tutorSession.plan ? (
+            <div className="shrink-0 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="font-bold text-[#0F2744]">
+                Buổi học: {LESSON_STEP_LABELS[orderedStepIndexes(tutorSession)[tutorSession.stepIndex]]}{' '}
+                <span className="text-[#0284C7]">Bước {tutorSession.stepIndex + 1}/5</span>
+              </span>
+              <span className="flex items-center gap-0.5">
+                {Array.from({ length: STEP_COUNT }, (_, i) => (
+                  <span
+                    key={i}
+                    className={`w-1.5 h-1.5 rounded-full ${i < tutorSession.stepIndex ? 'bg-[#0284C7]' : 'bg-[#BFDBFE]'}`}
+                  />
+                ))}
+              </span>
+              {tutorSession.stepIndex === 1 && !tutorSession.swap34 && (
+                <button
+                  type="button"
+                  onClick={() => swapTutorSteps(true)}
+                  className="px-2 py-0.5 rounded-lg bg-white border border-[#BFDBFE] text-[#0369A1] hover:bg-[#E0F2FE] font-bold"
+                >
+                  Đấu luôn
+                </button>
+              )}
+              {tutorSession.stepIndex === 1 && tutorSession.swap34 && (
+                <button
+                  type="button"
+                  onClick={() => swapTutorSteps(false)}
+                  className="px-2 py-0.5 rounded-lg bg-white border border-[#BFDBFE] text-[#0369A1] hover:bg-[#E0F2FE] font-bold"
+                >
+                  Học từ mới trước
+                </button>
+              )}
+              {tutorSession.stepIndex === 3 && (
+                <span className="px-2 py-0.5 rounded-lg bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] font-bold">
+                  Cậu {duelScore.user} — Bubo {duelScore.bubo}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={completeTutorStep}
+                className="ml-auto px-2.5 py-0.5 rounded-lg bg-[#0284C7] text-white font-bold hover:bg-[#0369A1]"
+              >
+                Xong bước!
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={startTutorPlan}
+              className="shrink-0 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-[#0F2744] hover:bg-[#E0F2FE] self-start"
+            >
+              🦉 Học cùng Bubo
+            </button>
           )}
 
           {/* Conversation Scroll Area */}

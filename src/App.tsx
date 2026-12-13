@@ -1842,8 +1842,8 @@ export default function App() {
 
   const isTeacherAccount = Boolean(user && user.emailVerified && role === 'teacher');
   const returnHomeUrl = isTeacherAccount ? buildAdminUrl(false) : buildHomeUrl(false);
-  const returnHomeLabel = isTeacherAccount ? 'Cổng Giáo viên' : 'Trang chủ';
-  const returnButtonText = isTeacherAccount ? 'Quay lại Cổng Giáo viên' : 'Về Trang chủ';
+  const returnHomeLabel = isTeacherAccount ? 'Cổng Giáo viên' : 'Về thế giới 3D';
+  const returnButtonText = isTeacherAccount ? 'Quay lại Cổng Giáo viên' : 'Về Thế giới 3D';
 
   const activeReviewClassId = route.classId || selectedClassId;
   const activeReviewClassInfo = useMemo(() => {
@@ -2274,6 +2274,89 @@ export default function App() {
     ]
   );
 
+  const isFullPageAdmin = route.view === 'admin' || (route.view === 'home' && isTeacherAccount);
+
+  const persistent3DScene = !isFullPageAdmin ? (
+    <HomePage
+      builtInDecks={DEFAULT_DECKS}
+      customDecks={customDecks}
+      assignments={assignments}
+      teacherClasses={teacherClasses}
+      studentMemberships={studentMemberships}
+      selectedClassId={selectedClassId}
+      onSelectClassId={setSelectedClassId}
+      classLessons={classLessons}
+      classWorksheets={classWorksheets}
+      worksheetSubmissions={worksheetSubmissions}
+      classContentLoading={classContentLoading}
+      seedingClassCurriculum={seedingClassCurriculum}
+      onSeedClassCurriculum={handleSeedClassCurriculum}
+      routeJoinCode={route.joinCode}
+      pendingInvite={pendingInvite}
+      joinBusy={joinBusy}
+      joinError={joinError}
+      onJoinByCode={handleJoinByCode}
+      onConfirmPendingInvite={handleConfirmPendingInvite}
+      onDismissPendingInvite={handleDismissPendingInvite}
+      masteryMap={masteryMap}
+      bestScores={bestScores}
+      lastDeckId={lastDeckId}
+      companion={companion}
+      onUpdateCompanionProfile={handleUpdateCompanionProfile}
+      onQuickWarmupPractice={() =>
+        rewardCompanion({
+          xpAmount: 10,
+          taskId: `warmup-${getLocalDateKey()}`,
+          countAsDailyTask: true,
+        })
+      }
+      onAwardChallengeXp={(xpAmount, taskId) =>
+        rewardCompanion({ xpAmount, taskId, countAsDailyTask: false })
+      }
+      user={user}
+      role={role}
+      authReady={authReady}
+      authLoading={authLoading}
+      authError={authError}
+      syncing={syncing}
+      onSignIn={handleSignIn}
+      onSignOut={handleSignOut}
+      onOpenDeck={openDeck}
+      onOpenAssignment={openAssignment}
+      onOpenLesson={openLesson}
+      onOpenWorksheet={openWorksheet}
+      onOpenReview={(tab = 'full', level, classId, unitKey, lessonId) =>
+        navigateTo(
+          buildReviewUrl(
+            tab,
+            level,
+            false,
+            classId || selectedClassId,
+            unitKey,
+            lessonId,
+            role !== 'teacher'
+          )
+        )
+      }
+      grammarTopics={effectiveGrammarTopics}
+      grammarProgress={grammarProgress}
+      onOpenGrammar={(topicId, classId) =>
+        navigateTo(buildGrammarUrl(topicId, false, classId || selectedClassId))
+      }
+      onOpenAdmin={() => navigateTo(buildAdminUrl(false))}
+      onOpenAppUrl={(relativeUrl) => navigateTo(relativeUrl)}
+      classroomTasks={classroomEnabled ? classroomTasks : []}
+      classroomEnabled={classroomEnabled}
+      hasClassroomSync={classroomEnabled && Boolean(classroomAccessToken)}
+      classroomSyncBusy={classroomSyncBusy}
+      onConnectClassroomSync={classroomEnabled ? handleConnectClassroomSync : undefined}
+      autoJoinedBanner={autoJoinedBanner}
+      onDismissAutoJoinedBanner={() => setAutoJoinedBanner(null)}
+      srsRevision={srsRevision}
+      externalOverlayOpen={route.view !== 'home'}
+    />
+  ) : null;
+
   const routeContent = (() => {
   if (route.view === 'home' && isTeacherAccount) {
     return (
@@ -2309,85 +2392,7 @@ export default function App() {
   }
 
   if (route.view === 'home') {
-    return (
-      <HomePage
-        builtInDecks={DEFAULT_DECKS}
-        customDecks={customDecks}
-        assignments={assignments}
-        teacherClasses={teacherClasses}
-        studentMemberships={studentMemberships}
-        selectedClassId={selectedClassId}
-        onSelectClassId={setSelectedClassId}
-        classLessons={classLessons}
-        classWorksheets={classWorksheets}
-        worksheetSubmissions={worksheetSubmissions}
-        classContentLoading={classContentLoading}
-        seedingClassCurriculum={seedingClassCurriculum}
-        onSeedClassCurriculum={handleSeedClassCurriculum}
-        routeJoinCode={route.joinCode}
-        pendingInvite={pendingInvite}
-        joinBusy={joinBusy}
-        joinError={joinError}
-        onJoinByCode={handleJoinByCode}
-        onConfirmPendingInvite={handleConfirmPendingInvite}
-        onDismissPendingInvite={handleDismissPendingInvite}
-        masteryMap={masteryMap}
-        bestScores={bestScores}
-        lastDeckId={lastDeckId}
-        companion={companion}
-        onUpdateCompanionProfile={handleUpdateCompanionProfile}
-        onQuickWarmupPractice={() =>
-          rewardCompanion({
-            xpAmount: 10,
-            taskId: `warmup-${getLocalDateKey()}`,
-            countAsDailyTask: true,
-          })
-        }
-        onAwardChallengeXp={(xpAmount, taskId) =>
-          rewardCompanion({ xpAmount, taskId, countAsDailyTask: false })
-        }
-        user={user}
-        role={role}
-        authReady={authReady}
-        authLoading={authLoading}
-        authError={authError}
-        syncing={syncing}
-        onSignIn={handleSignIn}
-        onSignOut={handleSignOut}
-        onOpenDeck={openDeck}
-        onOpenAssignment={openAssignment}
-        onOpenLesson={openLesson}
-        onOpenWorksheet={openWorksheet}
-        onOpenReview={(tab = 'full', level, classId, unitKey, lessonId) =>
-          navigateTo(
-            buildReviewUrl(
-              tab,
-              level,
-              false,
-              classId || selectedClassId,
-              unitKey,
-              lessonId,
-              role !== 'teacher'
-            )
-          )
-        }
-        grammarTopics={effectiveGrammarTopics}
-        grammarProgress={grammarProgress}
-        onOpenGrammar={(topicId, classId) =>
-          navigateTo(buildGrammarUrl(topicId, false, classId || selectedClassId))
-        }
-        onOpenAdmin={() => navigateTo(buildAdminUrl(false))}
-        onOpenAppUrl={(relativeUrl) => navigateTo(relativeUrl)}
-        classroomTasks={classroomEnabled ? classroomTasks : []}
-        classroomEnabled={classroomEnabled}
-        hasClassroomSync={classroomEnabled && Boolean(classroomAccessToken)}
-        classroomSyncBusy={classroomSyncBusy}
-        onConnectClassroomSync={classroomEnabled ? handleConnectClassroomSync : undefined}
-        autoJoinedBanner={autoJoinedBanner}
-        onDismissAutoJoinedBanner={() => setAutoJoinedBanner(null)}
-        srsRevision={srsRevision}
-      />
-    );
+    return null;
   }
 
   if (route.view === 'grammar') {
@@ -3181,7 +3186,23 @@ export default function App() {
 
   return (
     <>
-      {routeContent}
+      {persistent3DScene}
+      {isFullPageAdmin
+        ? routeContent
+        : routeContent && (
+            <div className="fixed inset-0 z-30 bg-[#0F2744]/45 p-2 sm:p-4 lg:p-5 flex items-center justify-center">
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Không gian học tập trên nền 3D"
+                className="relative w-full max-w-[1320px] h-[calc(100dvh-1rem)] sm:h-[calc(100dvh-2.5rem)] bg-[#FFFDF7] border-2 border-[#BAE6FD] rounded-3xl shadow-2xl overflow-hidden flex flex-col atelier-card-enter"
+              >
+                <div className="flex-1 overflow-y-auto [&>.min-h-screen]:min-h-full">
+                  {routeContent}
+                </div>
+              </div>
+            </div>
+          )}
       <VirtualAssistant3D
         routeView={route.view}
         mode={mode}

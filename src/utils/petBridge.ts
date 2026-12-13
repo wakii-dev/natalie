@@ -17,6 +17,8 @@ export const MINIGAME_SELECT_EVENT = 'flyers-minigame-select';
 export const ASSISTANT_COACH_COMMAND_EVENT = 'flyers-assistant-coach-command';
 
 export const HERO_SLOT_ID = 'companion-3d-home-slot';
+export const HERO_ASSISTANT_SLOT_ID = 'bubo-hero-assistant-slot';
+export const HERO_ASSISTANT_SLOT_EVENT = 'flyers-hero-assistant-slot-change';
 
 export const PET_DOZE_THRESHOLD = 20;
 const DECAY_GRACE_MS = 12_000;

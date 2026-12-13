@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { BookOpen, Gamepad2, GraduationCap, MessageCircle } from 'lucide-react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   Assistant3DEmote,
   disposeObject3D,
@@ -35,6 +35,7 @@ interface StudySanctuary3DCanvasProps {
   cameraPreset?: SanctuaryCameraPreset;
   showCompanion?: boolean;
   hidePortalBadges?: boolean;
+  paused?: boolean;
   className?: string;
   ariaLabel?: string;
   onCharacterClick?: () => void;
@@ -106,6 +107,7 @@ export function StudySanctuary3DCanvas({
   cameraPreset = 'overview',
   showCompanion = true,
   hidePortalBadges = false,
+  paused = false,
   className = 'w-full h-full',
   ariaLabel = 'Thế giới 3D cùng trợ lý Bubo',
   onCharacterClick,
@@ -127,6 +129,8 @@ export function StudySanctuary3DCanvas({
   const skyMoodRef = useRef<SanctuarySkyMood>(skyMood);
   const facingYawRef = useRef<number>(facingYaw);
   const showCompanionRef = useRef<boolean>(showCompanion);
+  const pausedRef = useRef<boolean>(paused);
+  const resumeLoopRef = useRef<(() => void) | null>(null);
   const worldRef = useRef<StudySanctuaryWorld | null>(null);
   const onCharacterClickRef = useRef(onCharacterClick);
   const onCharacterDoubleClickRef = useRef(onCharacterDoubleClick);
@@ -141,9 +145,16 @@ export function StudySanctuary3DCanvas({
   skyMoodRef.current = skyMood;
   facingYawRef.current = facingYaw;
   showCompanionRef.current = showCompanion;
+  pausedRef.current = paused;
   onCharacterClickRef.current = onCharacterClick;
   onCharacterDoubleClickRef.current = onCharacterDoubleClick;
   onPortalSelectRef.current = onPortalSelect;
+
+  useEffect(() => {
+    if (!paused) {
+      resumeLoopRef.current?.();
+    }
+  }, [paused]);
 
   useEffect(() => {
     const preset = CAMERA_PRESETS[cameraPreset];
@@ -181,7 +192,7 @@ export function StudySanctuary3DCanvas({
     renderer.setPixelRatio(softwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.02;
     renderer.shadowMap.enabled = !softwareGl;
     if (!softwareGl) {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -196,7 +207,7 @@ export function StudySanctuary3DCanvas({
     container.appendChild(canvas);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0xeef8ff, 0.014);
+    scene.fog = new THREE.FogExp2(0xdceeff, 0.011);
 
     const initialPreset = CAMERA_PRESETS[cameraPreset];
     const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 60);
@@ -225,12 +236,50 @@ export function StudySanctuary3DCanvas({
     };
     controls.addEventListener('start', stopAutoCameraOnDrag);
 
-    // Studio IBL environment
+    // Outdoor Daylight Sky + Sun Disc + Earthy Meadow Bounce PMREM Environment
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const roomEnv = new RoomEnvironment();
-    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    const envScene = new THREE.Scene();
+    const envGeo = new THREE.SphereGeometry(10, 32, 16);
+    const envMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {
+        uSunDir: { value: new THREE.Vector3(5.4, 8.6, 5.2).normalize() },
+      },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uSunDir;
+        varying vec3 vDir;
+        void main() {
+          vec3 d = normalize(vDir);
+          float h = d.y;
+          vec3 zenith = vec3(0.11, 0.36, 0.72);
+          vec3 horizon = vec3(0.76, 0.88, 0.98);
+          vec3 ground = vec3(0.22, 0.31, 0.18);
+          vec3 deepGround = vec3(0.12, 0.16, 0.11);
+          vec3 col = h >= 0.0
+            ? mix(horizon, zenith, pow(clamp(h, 0.0, 1.0), 0.52))
+            : mix(horizon * 0.65, mix(ground, deepGround, clamp(-h * 1.4, 0.0, 1.0)), pow(clamp(-h, 0.0, 1.0), 0.45));
+
+          float sunDot = max(dot(d, uSunDir), 0.0);
+          col += vec3(1.0, 0.88, 0.68) * pow(sunDot, 10.0) * 0.65;
+          col += vec3(1.0, 0.95, 0.85) * pow(sunDot, 140.0) * 3.8;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    const envSphere = new THREE.Mesh(envGeo, envMat);
+    envScene.add(envSphere);
+    const envTarget = pmremGenerator.fromScene(envScene, 0.025);
     scene.environment = envTarget.texture;
-    roomEnv.dispose();
+    scene.environmentIntensity = 0.88;
+    envGeo.dispose();
+    envMat.dispose();
     pmremGenerator.dispose();
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
@@ -254,6 +303,9 @@ export function StudySanctuary3DCanvas({
       renderer.setSize(viewportWidth, viewportHeight, false);
       camera.aspect = viewportWidth / viewportHeight;
       camera.updateProjectionMatrix();
+      if (pausedRef.current) {
+        renderer.render(scene, camera);
+      }
     };
     syncSize();
 
@@ -439,8 +491,13 @@ export function StudySanctuary3DCanvas({
       }
     };
 
+    let loopActive = false;
+
     const tick = () => {
-      if (disposed) return;
+      if (disposed || pausedRef.current) {
+        loopActive = false;
+        return;
+      }
       if (document.hidden) {
         if (softwareGl) {
           timeoutId = window.setTimeout(tick, 180);
@@ -482,7 +539,10 @@ export function StudySanctuary3DCanvas({
       renderer.render(scene, camera);
       syncPortalBadges();
 
-      if (prefersReducedMotion) return;
+      if (prefersReducedMotion) {
+        loopActive = false;
+        return;
+      }
       if (softwareGl) {
         afterDraw(tick);
       } else {
@@ -490,7 +550,19 @@ export function StudySanctuary3DCanvas({
       }
     };
 
-    if (prefersReducedMotion) {
+    const startOrResumeLoop = () => {
+      if (disposed || pausedRef.current || loopActive || prefersReducedMotion) return;
+      clock.getDelta();
+      loopActive = true;
+      if (softwareGl) {
+        tick();
+      } else {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+    resumeLoopRef.current = startOrResumeLoop;
+
+    if (prefersReducedMotion || pausedRef.current) {
       updateStudySanctuaryWorld(world, scene, 0.016, 0, {
         emote: emoteRef.current,
         pointerX: 0,
@@ -503,14 +575,14 @@ export function StudySanctuary3DCanvas({
       });
       renderer.render(scene, camera);
       syncPortalBadges();
-    } else if (softwareGl) {
-      tick();
     } else {
-      rafId = window.requestAnimationFrame(tick);
+      startOrResumeLoop();
     }
 
     return () => {
       disposed = true;
+      loopActive = false;
+      resumeLoopRef.current = null;
       worldRef.current = null;
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(timeoutId);
@@ -563,11 +635,20 @@ export function StudySanctuary3DCanvas({
     <div className={`${className} relative overflow-hidden select-none`}>
       <div ref={containerRef} role="img" aria-label={ariaLabel} className="w-full h-full" />
 
-      {/* Crisp Semantic DOM Portal Tags Anchored to 3D Landmarks (60fps zero-re-render tracking) */}
+      {/* Crisp Semantic DOM Portal Pins Anchored to 3D Landmarks (60fps zero-re-render tracking) */}
       {!hidePortalBadges && (
         <div className="pointer-events-none absolute inset-0 z-10 hidden sm:block">
-          {SANCTUARY_PORTALS.map((portal) => {
+          {SANCTUARY_PORTALS.map((portal, idx) => {
             const isHovered = hoveredPortal === portal.id;
+            const PortalIcon =
+              portal.id === 'classroom'
+                ? BookOpen
+                : portal.id === 'grammar'
+                ? GraduationCap
+                : portal.id === 'games'
+                ? Gamepad2
+                : MessageCircle;
+            const floatClass = idx % 2 === 0 ? 'sanctuary-float' : 'sanctuary-float-alt';
             return (
               <button
                 key={portal.id}
@@ -577,25 +658,34 @@ export function StudySanctuary3DCanvas({
                 type="button"
                 onClick={() => onPortalSelect?.(portal.id)}
                 style={{ opacity: 0 }}
-                className={`absolute top-0 left-0 px-3 py-1.5 rounded-2xl border shadow-md transition-shadow duration-150 text-left ${
-                  isHovered
-                    ? 'bg-[#0F2744] border-white text-white shadow-lg'
-                    : 'bg-white/94 border-[#BAE6FD] text-[#0F2744] hover:border-[#0284C7]'
-                }`}
+                className="group absolute top-0 left-0 text-left focus:outline-none"
               >
-                <span className="flex items-center gap-1.5 text-xs font-extrabold whitespace-nowrap leading-none">
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: portal.accentHex }}
-                  />
-                  <span>{portal.label}</span>
-                </span>
                 <span
-                  className={`block text-[10px] font-semibold mt-0.5 whitespace-nowrap leading-none ${
-                    isHovered ? 'text-sky-200' : 'text-[#475569]'
+                  className={`${floatClass} inline-flex items-center gap-2 rounded-full pl-1.5 pr-3 py-1 backdrop-blur-md backdrop-saturate-150 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 group-active:scale-95 ${
+                    isHovered
+                      ? 'bg-[#0B1B34]/74 text-white border border-white/35 shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_14px_34px_-6px_rgba(8,22,44,0.45)]'
+                      : 'bg-white/50 text-[#0B1B34] border border-white/65 ring-1 ring-[#0F2744]/[0.05] shadow-[inset_0_1px_1px_rgba(255,255,255,0.72),0_10px_28px_-6px_rgba(12,35,64,0.2)] group-hover:bg-white/72'
                   }`}
                 >
-                  {portal.sublabel}
+                  <span
+                    aria-hidden="true"
+                    className="sanctuary-orb-pulse w-6 h-6 rounded-full flex items-center justify-center text-white shrink-0 shadow-xs transition-transform duration-200 group-hover:rotate-6"
+                    style={{ backgroundColor: portal.accentHex }}
+                  >
+                    <PortalIcon className="w-3.5 h-3.5" />
+                  </span>
+                  <span className="min-w-0 leading-none">
+                    <span className="block text-[11px] font-extrabold tracking-tight whitespace-nowrap">
+                      {portal.label}
+                    </span>
+                    <span
+                      className={`block text-[9.5px] font-medium mt-0.5 whitespace-nowrap ${
+                        isHovered ? 'text-sky-200/95' : 'text-[#334155]'
+                      }`}
+                    >
+                      {portal.sublabel}
+                    </span>
+                  </span>
                 </span>
               </button>
             );

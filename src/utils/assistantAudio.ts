@@ -104,14 +104,128 @@ export function playAssistantChime(kind: AssistantSoundKind, muted = false): voi
   scheduleTone(587.33, 0, 0.11, 0.04, 'sine');
 }
 
+export interface VoiceDiagnosticsInfo {
+  synthSupported: boolean;
+  voicesCount: number;
+  hasVi: boolean;
+  hasGoogleRemote: boolean;
+  canSpeakVi: boolean;
+  viVoiceName: string | null;
+  enVoiceName: string | null;
+  voices: Array<{ name: string; lang: string; localService: boolean }>;
+}
+
+function pickPreferredVoice(
+  voices: SpeechSynthesisVoice[],
+  langPrefix: 'vi' | 'en'
+): SpeechSynthesisVoice | null {
+  const matching = voices.filter((v) => v.lang.toLowerCase().startsWith(langPrefix));
+  if (matching.length === 0) return null;
+  return matching.find((v) => v.localService !== false) || matching[0];
+}
+
+export function voiceDiagnostics(): VoiceDiagnosticsInfo {
+  const synthSupported =
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    Boolean(window.speechSynthesis);
+
+  if (!synthSupported) {
+    return {
+      synthSupported: false,
+      voicesCount: 0,
+      hasVi: false,
+      hasGoogleRemote: false,
+      canSpeakVi: false,
+      viVoiceName: null,
+      enVoiceName: null,
+      voices: [],
+    };
+  }
+
+  let rawVoices: SpeechSynthesisVoice[] = [];
+  try {
+    rawVoices = window.speechSynthesis.getVoices() || [];
+  } catch {
+    rawVoices = [];
+  }
+
+  const viVoice = pickPreferredVoice(rawVoices, 'vi');
+  const enVoice = pickPreferredVoice(rawVoices, 'en');
+  const hasVi = Boolean(viVoice);
+  const hasGoogleRemote = rawVoices.some(
+    (v) => /google/i.test(v.name) && v.localService === false
+  );
+
+  return {
+    synthSupported: true,
+    voicesCount: rawVoices.length,
+    hasVi,
+    hasGoogleRemote,
+    canSpeakVi: rawVoices.length > 0 && hasVi,
+    viVoiceName: viVoice?.name ?? null,
+    enVoiceName: enVoice?.name ?? null,
+    voices: rawVoices.map((v) => ({
+      name: v.name,
+      lang: v.lang,
+      localService: v.localService !== false,
+    })),
+  };
+}
+
+export function canSpeakVietnamese(): boolean {
+  return voiceDiagnostics().canSpeakVi;
+}
+
+export function formatVoiceDiagnostics(d: VoiceDiagnosticsInfo): string {
+  const voiceLines = d.voices.map((v) => `- ${v.name} @ ${v.lang}`).join('\n');
+  let verdict = '';
+  if (!d.synthSupported) {
+    verdict = 'Trình duyệt không hỗ trợ đọc giọng nói (speechSynthesis).';
+  } else if (d.voicesCount === 0) {
+    verdict =
+      'Trình duyệt không nạp được giọng nào (0 voices). Hãy thử khởi động lại trình duyệt.';
+  } else if (!d.hasVi) {
+    verdict = 'Không tìm thấy giọng tiếng Việt trên thiết bị.';
+  } else if (d.hasGoogleRemote) {
+    verdict = `Giọng đọc hoạt động bình thường (ưu tiên ${d.viVoiceName}; Chrome có Google Tiếng Việt).`;
+  } else {
+    verdict = `Giọng đọc tiếng Việt hoạt động bình thường (${d.viVoiceName}).`;
+  }
+
+  return voiceLines ? `${verdict}\n${voiceLines}` : verdict;
+}
+
+export function primeSpeechSynthesis(): void {
+  if (
+    typeof window === 'undefined' ||
+    !('speechSynthesis' in window) ||
+    !window.speechSynthesis ||
+    typeof SpeechSynthesisUtterance === 'undefined'
+  ) {
+    return;
+  }
+  try {
+    const utterance = new SpeechSynthesisUtterance(' ');
+    utterance.volume = 0;
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    // Ignore SpeechSynthesis unlock errors
+  }
+}
+
+const VI_DIACRITICS_REGEX =
+  /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
 export function speakVietnameseOrMixed(
   text: string,
-  options?: { muted?: boolean; onStart?: () => void; onEnd?: () => void }
+  options?: { muted?: boolean; rate?: number; onStart?: () => void; onEnd?: () => void }
 ): void {
   if (
     options?.muted ||
     typeof window === 'undefined' ||
     !('speechSynthesis' in window) ||
+    !window.speechSynthesis ||
     !text.trim()
   ) {
     options?.onEnd?.();
@@ -121,18 +235,36 @@ export function speakVietnameseOrMixed(
   try {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    const voices = window.speechSynthesis.getVoices();
-    const viVoice =
-      voices.find((v) => v.lang.toLowerCase().startsWith('vi')) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+    const voices = window.speechSynthesis.getVoices() || [];
+    const viVoice = pickPreferredVoice(voices, 'vi');
+    const enVoice = pickPreferredVoice(voices, 'en');
+    const isVietnamese = VI_DIACRITICS_REGEX.test(text);
+    const userRate =
+      typeof options?.rate === 'number' && Number.isFinite(options.rate) && options.rate > 0
+        ? options.rate
+        : 1;
 
-    if (viVoice) {
+    if (isVietnamese) {
+      if (viVoice) {
+        utterance.voice = viVoice;
+        utterance.lang = viVoice.lang;
+      } else {
+        utterance.lang = 'vi-VN';
+      }
+      utterance.rate = Math.round(1.15 * userRate * 100000) / 100000;
+    } else if (enVoice) {
+      utterance.voice = enVoice;
+      utterance.lang = enVoice.lang;
+      utterance.rate = Math.round(0.92 * userRate * 100000) / 100000;
+    } else if (viVoice) {
       utterance.voice = viVoice;
       utterance.lang = viVoice.lang;
+      utterance.rate = Math.round(1.15 * userRate * 100000) / 100000;
     } else {
-      utterance.lang = 'vi-VN';
+      utterance.lang = 'en-US';
+      utterance.rate = Math.round(0.92 * userRate * 100000) / 100000;
     }
-    utterance.rate = 1.02;
+
     utterance.pitch = 1.08;
 
     let finished = false;

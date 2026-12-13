@@ -8,7 +8,6 @@ import {
   Gamepad2,
   GraduationCap,
   Headphones,
-  Heart,
   KeyRound,
   Keyboard,
   Layers,
@@ -19,7 +18,6 @@ import {
   RotateCw,
   Search,
   Shuffle,
-  Sparkles,
   Volume2,
   X,
 } from 'lucide-react';
@@ -57,7 +55,6 @@ import { computeRingStats } from '../utils/companionRing';
 import { FLYERS_GRAMMAR_TOPICS, GrammarTopic } from '../data/flyersGrammarData';
 import { GrammarProgressRecord } from './GrammarStudio';
 import { PracticeMode } from './Header';
-import { BrandLogo } from './BrandLogo';
 import { CompanionHabitatSection } from './CompanionHabitatSection';
 import { ClassroomQuestMap } from './ClassroomQuestMap';
 import { StudentClassroomTodoItem } from '../utils/googleClassroom';
@@ -140,6 +137,7 @@ interface HomePageProps {
   autoJoinedBanner?: string | null;
   onDismissAutoJoinedBanner?: () => void;
   srsRevision?: number;
+  externalOverlayOpen?: boolean;
 }
 
 type DeckFilter = 'all' | 'builtin' | 'custom';
@@ -214,6 +212,7 @@ export function HomePage({
   autoJoinedBanner = null,
   onDismissAutoJoinedBanner,
   srsRevision = 0,
+  externalOverlayOpen = false,
 }: HomePageProps) {
   const availableGrammarTopics = useMemo(
     () =>
@@ -249,7 +248,6 @@ export function HomePage({
   const switchTab = (next: HomeWorkspaceTab) => {
     setActiveTabState(next);
     setActiveHomeTab(next);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   useEffect(() => {
@@ -262,6 +260,18 @@ export function HomePage({
     window.addEventListener(HOME_TAB_CHANGE_EVENT, onTabSync);
     return () => window.removeEventListener(HOME_TAB_CHANGE_EVENT, onTabSync);
   }, []);
+
+  useEffect(() => {
+    if (externalOverlayOpen || activeTab === 'pet') return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setActiveTabState('pet');
+        setActiveHomeTab('pet');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, externalOverlayOpen]);
 
   const activeMemberships = useMemo(
     () => studentMemberships.filter((m) => m.status === 'active'),
@@ -615,163 +625,60 @@ export function HomePage({
     setJoinCodeInput('');
   };
 
-  const navTabs: Array<{ id: HomeWorkspaceTab; label: string; icon: typeof Heart }> = [
-    { id: 'pet', label: 'Thế giới 3D', icon: Heart },
-    { id: 'classroom', label: 'Lớp học', icon: BookOpen },
-    { id: 'grammar', label: 'Ngữ pháp', icon: GraduationCap },
-    { id: 'games', label: 'Trò chơi', icon: Gamepad2 },
-  ];
+  const isSpaceModalOpen = !externalOverlayOpen && activeTab !== 'pet';
+  const sceneObscured = externalOverlayOpen || activeTab !== 'pet';
 
-  const isPetSpatialMode = activeTab === 'pet';
+  const renderStripAccountAction = () => {
+    if (!authReady) return null;
+    if (user) {
+      return (
+        <div className="inline-flex items-center gap-1.5 pl-1.5 border-l border-[#E2E8F0]">
+          {user.photoURL && !avatarFailed ? (
+            <img
+              src={user.photoURL}
+              alt={user.displayName || 'Ảnh đại diện'}
+              referrerPolicy="no-referrer"
+              onError={() => setAvatarFailed(true)}
+              className="w-6 h-6 rounded-full object-cover border border-[#BAE6FD] shrink-0"
+            />
+          ) : (
+            <span className="w-6 h-6 rounded-full bg-[#E0F2FE] text-[#0369A1] text-[10px] font-bold flex items-center justify-center shrink-0">
+              {getInitials(user.displayName, user.email)}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onSignOut}
+            disabled={authLoading}
+            title={`Đăng xuất (${user.displayName || user.email || ''})`}
+            aria-label="Đăng xuất"
+            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-bold text-[#475569] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors disabled:opacity-60"
+          >
+            <LogOut className="w-3 h-3" />
+            <span className="hidden sm:inline">Đăng xuất</span>
+          </button>
+        </div>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={onSignIn}
+        disabled={authLoading}
+        className="px-2.5 py-1 text-xs font-bold text-[#0369A1] bg-[#F8FAFC] hover:bg-[#EFF6FF] border border-[#CBD5E1] rounded-xl transition-colors whitespace-nowrap disabled:opacity-60"
+      >
+        {authLoading ? 'Đang kết nối...' : 'Đăng nhập'}
+      </button>
+    );
+  };
 
   return (
-    <div
-      className={`min-h-screen flex flex-col text-[#182945] ${
-        isPetSpatialMode
-          ? 'bg-[#BAE6FD]'
-          : 'bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] atelier-paper-dots'
-      }`}
-    >
-      {/* Strict 3-Zone Single-Row Top Bar (No backdrop-blur over WebGL) */}
-      <header className="sticky top-0 z-30 bg-white/95 border-b border-[#DCE7F5]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
-          <a
-            href="#top"
-            onClick={(e) => {
-              e.preventDefault();
-              switchTab('pet');
-            }}
-            className="whitespace-nowrap shrink-0"
-          >
-            <BrandLogo size="sm" />
-          </a>
-
-          <nav
-            aria-label="Không gian học sinh"
-            className="hidden md:flex items-center gap-1.5 p-1 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE]"
-          >
-            {navTabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => switchTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
-                    isActive
-                      ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
-                      : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/75'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-            {(!user || role === 'teacher') && (
-              <button
-                type="button"
-                onClick={onOpenAdmin}
-                className="px-3 py-1.5 text-sm font-bold text-[#475569] hover:text-[#0369A1] hover:bg-white/75 rounded-xl transition-colors whitespace-nowrap shrink-0"
-              >
-                {role === 'teacher' ? 'Quản trị' : 'Góc Cô giáo'}
-              </button>
-            )}
-          </nav>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            {!authReady ? (
-              <div aria-hidden="true" className="h-9 w-28 rounded-xl bg-[#E2E8F0]" />
-            ) : user ? (
-              <div className="flex items-center gap-2">
-                {user.photoURL && !avatarFailed ? (
-                  <img
-                    src={user.photoURL}
-                    alt={user.displayName || 'Ảnh đại diện'}
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarFailed(true)}
-                    className="w-8 h-8 rounded-full object-cover border-2 border-[#BAE6FD] shrink-0"
-                  />
-                ) : (
-                  <span className="w-8 h-8 rounded-full bg-[#E0F2FE] text-[#0369A1] text-xs font-bold flex items-center justify-center shrink-0">
-                    {getInitials(user.displayName, user.email)}
-                  </span>
-                )}
-                <span className="hidden sm:inline text-sm font-bold text-[#0F2744] truncate max-w-[130px]">
-                  {user.displayName || user.email}
-                </span>
-                <button
-                  type="button"
-                  onClick={onSignOut}
-                  disabled={authLoading}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Đăng xuất</span>
-                </button>
-              </div>
-            ) : (
-              <GoogleSignInButton
-                onClick={onSignIn}
-                disabled={authLoading}
-                size="sm"
-                label={authLoading ? 'Đang kết nối...' : 'Sign in with Google'}
-              />
-            )}
-          </div>
-        </div>
-
-        {/* Compact Mobile Tab Strip */}
-        <div className="md:hidden border-t border-[#DBEAFE] px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto">
-          {navTabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => switchTab(tab.id)}
-                className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold rounded-xl whitespace-nowrap shrink-0 transition-colors ${
-                  isActive
-                    ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white'
-                    : 'bg-[#EFF6FF] text-[#334155]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-          {(!user || role === 'teacher') && (
-            <button
-              type="button"
-              onClick={onOpenAdmin}
-              className="px-3 py-1.5 text-xs font-bold bg-[#EFF6FF] text-[#475569] rounded-xl whitespace-nowrap shrink-0"
-            >
-              {role === 'teacher' ? 'Quản trị' : 'Cô giáo'}
-            </button>
-          )}
-        </div>
-      </header>
-
-      <main
-        id="top"
-        className={
-          isPetSpatialMode
-            ? 'flex-1 w-full relative'
-            : 'flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-14 space-y-5'
-        }
-      >
-        {/* Priority Alerts / Class Invites (Always Visible Regardless of Tab) */}
+    <div className="relative min-h-[100dvh] h-[100dvh] overflow-hidden flex flex-col text-[#182945] bg-[#BAE6FD]">
+      <main id="top" className="flex-1 w-full h-full relative">
+        {/* Priority Alerts / Class Invites Floating Inside 3D Scene */}
         {(pendingInvite || (!user && authReady && routeJoinCode) || authError || autoJoinedBanner) && (
-          <div
-            className={
-              isPetSpatialMode
-                ? 'relative z-30 max-w-4xl mx-auto px-3 sm:px-4 pt-2.5 space-y-2'
-                : 'space-y-3'
-            }
-          >
+          <div className="fixed inset-x-0 top-3 z-30 pointer-events-none px-3">
+            <div className="pointer-events-auto max-w-2xl mx-auto space-y-2">
         {pendingInvite && (
           <section
             aria-label="Lời mời tham gia lớp học"
@@ -856,58 +763,123 @@ export function HomePage({
           </div>
         )}
           </div>
+          </div>
         )}
 
-        {/* TAB 1: THẾ GIỚI 3D & TRỢ LÝ BUBO (FULL-VIEWPORT SPATIAL SANCTUARY) */}
-        {activeTab === 'pet' && (
-          <CompanionHabitatSection
-            uid={user?.uid}
-            companion={companion}
-            briefing={briefing}
-            ringStats={ringStats}
-            guidance={guidance}
-            activeClassName={activeClassInfo?.name}
-            authLoading={authLoading}
-            vocabPool={spotlightPool}
-            role={role}
-            syncing={syncing}
-            onUpdateCompanionProfile={onUpdateCompanionProfile}
-            onAwardChallengeXp={onAwardChallengeXp}
-            onPrimaryGuidanceAction={handlePrimaryGuidanceAction}
-            onSwitchTab={switchTab}
-            onOpenAdmin={onOpenAdmin}
-          />
-        )}
+        {/* PERSISTENT 3D SANCTUARY WORLD */}
+        <CompanionHabitatSection
+          uid={user?.uid}
+          accountUser={user}
+          authReady={authReady}
+          companion={companion}
+          briefing={briefing}
+          ringStats={ringStats}
+          guidance={guidance}
+          activeClassName={activeClassInfo?.name}
+          authLoading={authLoading}
+          vocabPool={spotlightPool}
+          role={role}
+          syncing={syncing}
+          sceneObscured={sceneObscured}
+          onUpdateCompanionProfile={onUpdateCompanionProfile}
+          onAwardChallengeXp={onAwardChallengeXp}
+          onPrimaryGuidanceAction={handlePrimaryGuidanceAction}
+          onSwitchTab={switchTab}
+          onOpenAdmin={onOpenAdmin}
+          onSignIn={onSignIn}
+          onSignOut={onSignOut}
+        />
 
+        {/* IN-SCENE 3D SPATIAL OVERLAY FOR LỚP HỌC / NGỮ PHÁP / TRÒ CHƠI */}
+        {isSpaceModalOpen && (
+          <div
+            onClick={() => switchTab('pet')}
+            className="fixed inset-0 z-30 bg-[#0F2744]/45 p-2 sm:p-4 lg:p-6 flex items-center justify-center"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Không gian học tập trong thế giới 3D"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[1260px] h-[calc(100dvh-1rem)] sm:h-[calc(100dvh-2.5rem)] bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] border-2 border-[#BAE6FD] rounded-3xl shadow-2xl overflow-hidden flex flex-col atelier-card-enter"
+            >
+              {/* Spatial Modal Header */}
+              <div className="px-4 sm:px-6 py-3 bg-white border-b border-[#DCE7F5] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+                <div
+                  role="tablist"
+                  aria-label="Không gian trong thế giới 3D"
+                  className="inline-flex items-center gap-1 p-1 bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl overflow-x-auto"
+                >
+                  {(
+                    [
+                      { id: 'classroom', label: 'Lớp học', icon: BookOpen },
+                      { id: 'grammar', label: 'Ngữ pháp', icon: GraduationCap },
+                      { id: 'games', label: 'Trò chơi & Kho từ', icon: Gamepad2 },
+                    ] as const
+                  ).map((tab) => {
+                    const Icon = tab.icon;
+                    const active = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => switchTab(tab.id)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                          active
+                            ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
+                            : 'text-[#334155] hover:text-[#0369A1] hover:bg-white/80'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openAssistantPanel(
+                        activeTab === 'games' ? 'play' : 'chat',
+                        activeTab === 'grammar'
+                          ? 'Giải thích giúp mình một chủ điểm ngữ pháp Flyers nhé!'
+                          : activeTab === 'classroom'
+                          ? `Hướng dẫn mình học phần ${activeClassInfo?.name || 'lớp học'} nhé!`
+                          : undefined
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl transition-all whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>
+                      {activeTab === 'games'
+                        ? `Đố từ ${companion.companionName}`
+                        : `Hỏi ${companion.companionName}`}
+                    </span>
+                  </button>
+
+                  {renderStripAccountAction()}
+
+                  <button
+                    type="button"
+                    onClick={() => switchTab('pet')}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-[#0F2744] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Về 3D</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Spatial Modal Body */}
+              <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-6">
         {/* TAB 2: LỘ TRÌNH LỚP HỌC */}
         {activeTab === 'classroom' && (
           <section id="my-classroom" className="space-y-5 atelier-card-enter">
-            {/* Slim Cohesive Bubo Assistant Strip */}
-            <div className="bg-white/95 border border-[#BAE6FD] rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <Sparkles className="w-4 h-4 text-[#0284C7] shrink-0" />
-                <p className="text-xs font-bold text-[#0F2744] truncate">
-                  {companion.companionName} gợi ý: <span className="text-[#0369A1]">{guidance.headline}</span>
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => openAssistantPanel('chat', `Hướng dẫn mình học phần ${activeClassInfo?.name || 'lớp học'} nhé!`)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  <span>Hỏi {companion.companionName}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchTab('pet')}
-                  className="px-2.5 py-1 text-xs font-bold text-[#0369A1] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded-xl"
-                >
-                  Về thế giới 3D
-                </button>
-              </div>
-            </div>
 
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <h2 className="font-display text-2xl font-extrabold text-[#0F2744]">
@@ -1213,32 +1185,6 @@ export function HomePage({
         {/* TAB 3: PHÒNG NGỮ PHÁP */}
         {activeTab === 'grammar' && (
           <section id="grammar-lab" className="space-y-5 atelier-card-enter">
-            {/* Slim Cohesive Bubo Assistant Strip */}
-            <div className="bg-white/95 border border-[#A7F3D0] rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <Sparkles className="w-4 h-4 text-[#059669] shrink-0" />
-                <p className="text-xs font-bold text-[#0F2744] truncate">
-                  {companion.companionName}: Cần giải thích mẹo ngữ pháp Flyers nào, hỏi mình ngay nhé!
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => openAssistantPanel('chat', 'Giải thích giúp mình một chủ điểm ngữ pháp Flyers nhé!')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-white bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-105 rounded-xl"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  <span>Hỏi {companion.companionName}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchTab('pet')}
-                  className="px-2.5 py-1 text-xs font-bold text-[#065F46] bg-[#ECFDF5] hover:bg-[#D1FAE5] border border-[#A7F3D0] rounded-xl"
-                >
-                  Về thế giới 3D
-                </button>
-              </div>
-            </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -1341,32 +1287,6 @@ export function HomePage({
         {/* TAB 4: TRÒ CHƠI & BỘ TỪ VỰNG */}
         {activeTab === 'games' && (
           <div className="space-y-8 atelier-card-enter">
-            {/* Slim Cohesive Bubo Assistant Strip */}
-            <div className="bg-white/95 border border-[#FDE68A] rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <Sparkles className="w-4 h-4 text-[#D97706] shrink-0" />
-                <p className="text-xs font-bold text-[#0F2744] truncate">
-                  Chơi Mini Game hoặc đố từ cùng {companion.companionName} để kiếm Bánh sao &amp; XP nhé!
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => openAssistantPanel('play')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-white bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:brightness-105 rounded-xl"
-                >
-                  <Gamepad2 className="w-3.5 h-3.5" />
-                  <span>Đố từ {companion.companionName}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchTab('pet')}
-                  className="px-2.5 py-1 text-xs font-bold text-[#92400E] bg-[#FFFBEB] hover:bg-[#FEF3C7] border border-[#FDE68A] rounded-xl"
-                >
-                  Về thế giới 3D
-                </button>
-              </div>
-            </div>
 
             {/* Top 3 Featured Class Vocabulary Decks + Live Mastery Summary */}
             {scopedDecks.length > 0 && (
@@ -1954,24 +1874,24 @@ export function HomePage({
             </section>
           </div>
         )}
-      </main>
+              </div>
 
-      {!isPetSpatialMode && (
-        <footer className="border-t border-[#DCE7F5] bg-white/90">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5A6577]">
-            <span>Luyện từ vựng Cambridge A2 Flyers · Prepare 3</span>
-            {(!user || role === 'teacher') && (
-              <button
-                type="button"
-                onClick={onOpenAdmin}
-                className="text-[#5A6577] hover:text-[#0369A1] transition-colors font-bold"
-              >
-                {role === 'teacher' ? 'Giao bài & Quản trị lớp học' : 'Góc Cô giáo (Quản trị)'}
-              </button>
-            )}
+              <footer className="border-t border-[#DCE7F5] bg-white/90 px-4 sm:px-6 py-3 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5A6577] shrink-0">
+                <span>Luyện từ vựng Cambridge A2 Flyers · Prepare 3</span>
+                {(!user || role === 'teacher') && (
+                  <button
+                    type="button"
+                    onClick={onOpenAdmin}
+                    className="text-[#5A6577] hover:text-[#0369A1] transition-colors font-bold"
+                  >
+                    {role === 'teacher' ? 'Giao bài & Quản trị lớp học' : 'Góc Cô giáo (Quản trị)'}
+                  </button>
+                )}
+              </footer>
+            </div>
           </div>
-        </footer>
-      )}
+        )}
+      </main>
     </div>
   );
 }

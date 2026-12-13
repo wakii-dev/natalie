@@ -87,131 +87,521 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createBodyPatternTexture(type: CompanionType, maxAnisotropy: number): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    if (type === 'owl') {
-      const grad = ctx.createLinearGradient(0, 0, 0, size);
-      grad.addColorStop(0, '#3D9BE9');
-      grad.addColorStop(1, '#2679C3');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-      ctx.lineWidth = 3;
-      for (let row = 0; row < 8; row += 1) {
-        const y = 18 + row * 32;
-        const off = row % 2 === 0 ? 0 : 18;
-        for (let col = -1; col < 8; col += 1) {
-          const x = col * 36 + off;
-          ctx.beginPath();
-          ctx.arc(x, y, 16, 0.18 * Math.PI, 0.82 * Math.PI);
-          ctx.stroke();
-        }
-      }
-    } else if (type === 'fox') {
-      const grad = ctx.createLinearGradient(0, 0, 0, size);
-      grad.addColorStop(0, '#FB923C');
-      grad.addColorStop(1, '#EA7615');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = 'rgba(255, 245, 225, 0.24)';
-      ctx.lineWidth = 2.5;
-      for (let i = 0; i < 90; i += 1) {
-        const x = (i * 47) % size;
-        const y = ((i * 73) % (size - 24)) + 12;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + (i % 2 === 0 ? 4 : -4), y + 14);
-        ctx.stroke();
-      }
-    } else {
-      const grad = ctx.createLinearGradient(0, 0, 0, size);
-      grad.addColorStop(0, '#34D399');
-      grad.addColorStop(1, '#189B6E');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = 'rgba(209, 250, 229, 0.26)';
-      ctx.lineWidth = 2.5;
-      for (let row = 0; row < 8; row += 1) {
-        const y = row * 32;
-        const off = row % 2 === 0 ? 0 : 16;
-        for (let col = -1; col < 9; col += 1) {
-          const x = col * 32 + off;
-          ctx.beginPath();
-          ctx.moveTo(x, y + 4);
-          ctx.lineTo(x + 14, y + 18);
-          ctx.lineTo(x, y + 32);
-          ctx.lineTo(x - 14, y + 18);
-          ctx.closePath();
-          ctx.stroke();
-        }
+function heightCanvasToNormalTexture(
+  heightCanvas: HTMLCanvasElement,
+  strength: number,
+  maxAnisotropy: number,
+  wrap = true
+): THREE.CanvasTexture {
+  const w = heightCanvas.width;
+  const h = heightCanvas.height;
+  const hCtx = heightCanvas.getContext('2d');
+  const normCanvas = document.createElement('canvas');
+  normCanvas.width = w;
+  normCanvas.height = h;
+  const nCtx = normCanvas.getContext('2d');
+  if (hCtx && nCtx) {
+    const src = hCtx.getImageData(0, 0, w, h).data;
+    const dst = nCtx.createImageData(w, h);
+    const out = dst.data;
+    const sample = (x: number, y: number): number => {
+      const sx = wrap ? ((x % w) + w) % w : Math.max(0, Math.min(w - 1, x));
+      const sy = wrap ? ((y % h) + h) % h : Math.max(0, Math.min(h - 1, y));
+      return src[(sy * w + sx) * 4] / 255;
+    };
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const tl = sample(x - 1, y - 1);
+        const t = sample(x, y - 1);
+        const tr = sample(x + 1, y - 1);
+        const l = sample(x - 1, y);
+        const r = sample(x + 1, y);
+        const bl = sample(x - 1, y + 1);
+        const b = sample(x, y + 1);
+        const br = sample(x + 1, y + 1);
+        const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+        const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+        const dz = 1.0;
+        const len = Math.hypot(dx, dy, dz) || 1;
+        const idx = (y * w + x) * 4;
+        out[idx] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
+        out[idx + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
+        out[idx + 2] = Math.round(((dz / len) * 0.5 + 0.5) * 255);
+        out[idx + 3] = 255;
       }
     }
+    nCtx.putImageData(dst, 0, 0);
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
+  const tex = new THREE.CanvasTexture(normCanvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  if (wrap) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+  }
   tex.anisotropy = Math.max(1, Math.min(8, maxAnisotropy));
   return tex;
 }
 
-function createBellyTexture(type: CompanionType, maxAnisotropy: number): THREE.CanvasTexture {
+function createBodyPatternTexture(
+  type: CompanionType,
+  maxAnisotropy: number
+): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const hCanvas = document.createElement('canvas');
+  hCanvas.width = size;
+  hCanvas.height = size;
+  const hCtx = hCanvas.getContext('2d');
+
+  if (ctx && hCtx) {
+    if (type === 'owl') {
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, '#447ea8');
+      grad.addColorStop(0.55, '#2f658e');
+      grad.addColorStop(1, '#234e70');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+
+      hCtx.fillStyle = '#505050';
+      hCtx.fillRect(0, 0, size, size);
+
+      // Realistic overlapping overlapping slate-azure plumage feathers with rachis shafts & barbules
+      const rows = 14;
+      const cols = 12;
+      const rowH = size / rows;
+      const colW = size / cols;
+      for (let r = -1; r <= rows; r += 1) {
+        const y = r * rowH;
+        const offX = (r % 2) * (colW * 0.5);
+        for (let c = -1; c <= cols + 1; c += 1) {
+          const x = c * colW + offX;
+          const varSeed = Math.sin(r * 19.3 + c * 37.7) * 0.5 + 0.5;
+          const rCol = Math.round(52 + varSeed * 24);
+          const gCol = Math.round(108 + varSeed * 26);
+          const bCol = Math.round(152 + varSeed * 26);
+
+          // Feather vane gradient
+          const fGrad = ctx.createRadialGradient(x, y + rowH * 0.3, 2, x, y + rowH * 0.55, colW * 0.65);
+          fGrad.addColorStop(0, `rgb(${rCol + 22},${gCol + 22},${bCol + 20})`);
+          fGrad.addColorStop(0.72, `rgb(${rCol},${gCol},${bCol})`);
+          fGrad.addColorStop(1, `rgba(${Math.max(0, rCol - 28)},${Math.max(0, gCol - 28)},${Math.max(0, bCol - 25)},0.96)`);
+
+          ctx.fillStyle = fGrad;
+          ctx.beginPath();
+          ctx.moveTo(x - colW * 0.52, y);
+          ctx.quadraticCurveTo(x - colW * 0.45, y + rowH * 0.95, x, y + rowH * 1.18);
+          ctx.quadraticCurveTo(x + colW * 0.45, y + rowH * 0.95, x + colW * 0.52, y);
+          ctx.closePath();
+          ctx.fill();
+
+          // Soft pale feather fringe
+          ctx.strokeStyle = 'rgba(218, 234, 248, 0.22)';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          // Central quill shaft (rachis)
+          ctx.strokeStyle = 'rgba(226, 240, 252, 0.28)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x, y + 2);
+          ctx.lineTo(x, y + rowH * 1.05);
+          ctx.stroke();
+
+          // Fine barbule strands
+          ctx.strokeStyle = 'rgba(22, 48, 74, 0.2)';
+          ctx.lineWidth = 0.8;
+          for (let b = 0.2; b <= 0.85; b += 0.22) {
+            const by = y + rowH * b;
+            ctx.beginPath();
+            ctx.moveTo(x, by);
+            ctx.lineTo(x - colW * 0.34, by + rowH * 0.16);
+            ctx.moveTo(x, by);
+            ctx.lineTo(x + colW * 0.34, by + rowH * 0.16);
+            ctx.stroke();
+          }
+
+          // Height map for convex feather body + overlapping drop shadow
+          const fhGrad = hCtx.createRadialGradient(x, y + rowH * 0.38, 2, x, y + rowH * 0.65, colW * 0.65);
+          fhGrad.addColorStop(0, '#e8e8e8');
+          fhGrad.addColorStop(0.75, '#989898');
+          fhGrad.addColorStop(1, '#363636');
+          hCtx.fillStyle = fhGrad;
+          hCtx.beginPath();
+          hCtx.moveTo(x - colW * 0.5, y);
+          hCtx.quadraticCurveTo(x - colW * 0.42, y + rowH * 0.92, x, y + rowH * 1.15);
+          hCtx.quadraticCurveTo(x + colW * 0.42, y + rowH * 0.92, x + colW * 0.5, y);
+          hCtx.closePath();
+          hCtx.fill();
+
+          hCtx.strokeStyle = '#ffffff';
+          hCtx.lineWidth = 1.3;
+          hCtx.beginPath();
+          hCtx.moveTo(x, y + 2);
+          hCtx.lineTo(x, y + rowH * 1.05);
+          hCtx.stroke();
+        }
+      }
+    } else if (type === 'fox') {
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, '#d96b27');
+      grad.addColorStop(0.6, '#bf5317');
+      grad.addColorStop(1, '#9e3e0f');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+
+      hCtx.fillStyle = '#707070';
+      hCtx.fillRect(0, 0, size, size);
+
+      // Guard hairs and plush undercoat strands
+      for (let i = 0; i < 1600; i += 1) {
+        const x = ((i * 137.5) % size);
+        const y = ((i * 73.1) % size);
+        const len = 14 + (i % 12);
+        const tilt = ((i % 7) - 3) * 0.85;
+        const light = i % 5 === 0 ? 'rgba(255, 224, 185, 0.28)' : 'rgba(92, 30, 6, 0.24)';
+        ctx.strokeStyle = light;
+        ctx.lineWidth = i % 3 === 0 ? 1.8 : 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + tilt, y + len);
+        ctx.stroke();
+
+        hCtx.strokeStyle = i % 2 === 0 ? 'rgba(235, 235, 235, 0.45)' : 'rgba(55, 55, 55, 0.42)';
+        hCtx.lineWidth = 1.6;
+        hCtx.beginPath();
+        hCtx.moveTo(x, y);
+        hCtx.lineTo(x + tilt, y + len);
+        hCtx.stroke();
+      }
+    } else {
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, '#279169');
+      grad.addColorStop(1, '#146044');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+
+      hCtx.fillStyle = '#404040';
+      hCtx.fillRect(0, 0, size, size);
+
+      // Overlapping beveled emerald reptile scales with central keel ridge
+      const rows = 14;
+      const cols = 14;
+      const rowH = size / rows;
+      const colW = size / cols;
+      for (let r = -1; r <= rows; r += 1) {
+        const y = r * rowH;
+        const off = (r % 2) * (colW * 0.5);
+        for (let c = -1; c <= cols + 1; c += 1) {
+          const x = c * colW + off;
+          const sGrad = ctx.createRadialGradient(x, y + rowH * 0.4, 2, x, y + rowH * 0.6, colW * 0.6);
+          sGrad.addColorStop(0, '#44b88a');
+          sGrad.addColorStop(0.7, '#1d7d59');
+          sGrad.addColorStop(1, '#0e4731');
+          ctx.fillStyle = sGrad;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + colW * 0.52, y + rowH * 0.6);
+          ctx.lineTo(x, y + rowH * 1.18);
+          ctx.lineTo(x - colW * 0.52, y + rowH * 0.6);
+          ctx.closePath();
+          ctx.fill();
+
+          const shGrad = hCtx.createRadialGradient(x, y + rowH * 0.45, 2, x, y + rowH * 0.6, colW * 0.6);
+          shGrad.addColorStop(0, '#f0f0f0');
+          shGrad.addColorStop(0.75, '#999999');
+          shGrad.addColorStop(1, '#282828');
+          hCtx.fillStyle = shGrad;
+          hCtx.beginPath();
+          hCtx.moveTo(x, y);
+          hCtx.lineTo(x + colW * 0.5, y + rowH * 0.6);
+          hCtx.lineTo(x, y + rowH * 1.16);
+          hCtx.lineTo(x - colW * 0.5, y + rowH * 0.6);
+          hCtx.closePath();
+          hCtx.fill();
+        }
+      }
+    }
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = Math.max(1, Math.min(8, maxAnisotropy));
+
+  const normalMap = heightCanvasToNormalTexture(hCanvas, 2.2, maxAnisotropy, true);
+  return { map, normalMap };
+}
+
+function createBellyTexture(
+  type: CompanionType,
+  maxAnisotropy: number
+): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const hCanvas = document.createElement('canvas');
+  hCanvas.width = size;
+  hCanvas.height = size;
+  const hCtx = hCanvas.getContext('2d');
+
+  if (ctx && hCtx) {
+    if (type === 'owl') {
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, '#f8f5ed');
+      grad.addColorStop(1, '#ebe4d8');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+
+      hCtx.fillStyle = '#757575';
+      hCtx.fillRect(0, 0, size, size);
+
+      // Soft downy breast plumage & muted natural slate-taupe barring
+      const rows = 10;
+      const cols = 9;
+      const rowH = size / rows;
+      const colW = size / cols;
+      for (let row = 0; row < rows; row += 1) {
+        const y = 24 + row * rowH;
+        const offsetX = row % 2 === 0 ? 0 : colW * 0.5;
+        for (let col = -1; col <= cols; col += 1) {
+          const x = col * colW + offsetX;
+          ctx.strokeStyle = 'rgba(130, 146, 162, 0.38)';
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(x, y, colW * 0.36, 0.2 * Math.PI, 0.8 * Math.PI);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(x, y - colW * 0.25);
+          ctx.lineTo(x, y + colW * 0.3);
+          ctx.stroke();
+
+          const hGrad = hCtx.createRadialGradient(x, y, 2, x, y + colW * 0.15, colW * 0.45);
+          hGrad.addColorStop(0, '#dadada');
+          hGrad.addColorStop(1, '#585858');
+          hCtx.fillStyle = hGrad;
+          hCtx.beginPath();
+          hCtx.arc(x, y + colW * 0.1, colW * 0.42, 0, Math.PI * 2);
+          hCtx.fill();
+        }
+      }
+    } else if (type === 'fox') {
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, '#faf7f0');
+      grad.addColorStop(1, '#ede3d1');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      hCtx.fillStyle = '#808080';
+      hCtx.fillRect(0, 0, size, size);
+
+      for (let i = 0; i < 900; i += 1) {
+        const x = (i * 113.7) % size;
+        const y = (i * 59.3) % size;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(218, 200, 175, 0.36)' : 'rgba(255, 255, 255, 0.4)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + ((i % 5) - 2) * 0.9, y + 16);
+        ctx.stroke();
+
+        hCtx.strokeStyle = i % 2 === 0 ? 'rgba(220,220,220,0.45)' : 'rgba(70,70,70,0.45)';
+        hCtx.lineWidth = 1.6;
+        hCtx.beginPath();
+        hCtx.moveTo(x, y);
+        hCtx.lineTo(x + ((i % 5) - 2) * 0.9, y + 16);
+        hCtx.stroke();
+      }
+    } else {
+      ctx.fillStyle = '#f3e8ce';
+      ctx.fillRect(0, 0, size, size);
+      hCtx.fillStyle = '#909090';
+      hCtx.fillRect(0, 0, size, size);
+      for (let y = 32; y < size; y += 36) {
+        ctx.strokeStyle = '#c9b385';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(20, y);
+        ctx.quadraticCurveTo(size / 2, y + 16, size - 20, y);
+        ctx.stroke();
+
+        hCtx.strokeStyle = '#383838';
+        hCtx.lineWidth = 7;
+        hCtx.beginPath();
+        hCtx.moveTo(20, y + 3);
+        hCtx.quadraticCurveTo(size / 2, y + 19, size - 20, y + 3);
+        hCtx.stroke();
+      }
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = Math.max(1, Math.min(8, maxAnisotropy));
+  const normalMap = heightCanvasToNormalTexture(hCanvas, 1.8, maxAnisotropy, false);
+  return { map, normalMap };
+}
+
+function createFacialDiscTexture(maxAnisotropy: number): {
+  map: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const hCanvas = document.createElement('canvas');
+  hCanvas.width = size;
+  hCanvas.height = size;
+  const hCtx = hCanvas.getContext('2d');
+
+  if (ctx && hCtx) {
+    const cx = size / 2;
+    const cy = size / 2;
+    const base = ctx.createRadialGradient(cx, cy, 10, cx, cy, cx);
+    base.addColorStop(0, '#fbf8f1');
+    base.addColorStop(0.75, '#efeae0');
+    base.addColorStop(1, '#d9d3c7');
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, size, size);
+
+    hCtx.fillStyle = '#808080';
+    hCtx.fillRect(0, 0, size, size);
+
+    // Radial owl facial-ruff feather filaments
+    for (let i = 0; i < 140; i += 1) {
+      const ang = (i / 140) * Math.PI * 2;
+      const r0 = 26 + (i % 5) * 6;
+      const r1 = cx - 4;
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(180, 174, 162, 0.3)' : 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+      ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+      ctx.stroke();
+
+      hCtx.strokeStyle = i % 2 === 0 ? 'rgba(215, 215, 215, 0.5)' : 'rgba(65, 65, 65, 0.45)';
+      hCtx.lineWidth = 1.6;
+      hCtx.beginPath();
+      hCtx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+      hCtx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+      hCtx.stroke();
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = Math.max(1, Math.min(8, maxAnisotropy));
+  const normalMap = heightCanvasToNormalTexture(hCanvas, 1.5, maxAnisotropy, false);
+  return { map, normalMap };
+}
+
+function createIrisTexture(irisHex: number, maxAnisotropy: number): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    if (type === 'owl') {
-      ctx.fillStyle = '#FFFDF9';
-      ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = '#C7D6E6';
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
-      for (let row = 0; row < 6; row += 1) {
-        const y = 34 + row * 36;
-        const offsetX = row % 2 === 0 ? 0 : 24;
-        for (let col = 0; col < 6; col += 1) {
-          const x = 18 + col * 48 + offsetX;
-          ctx.beginPath();
-          ctx.arc(x, y, 15, 0.22 * Math.PI, 0.78 * Math.PI);
-          ctx.stroke();
-        }
-      }
-    } else if (type === 'fox') {
-      const grad = ctx.createLinearGradient(0, 0, 0, size);
-      grad.addColorStop(0, '#FFFFFF');
-      grad.addColorStop(1, '#FFF3DE');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, size, size);
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
-      for (let i = 0; i < 6; i += 1) {
-        ctx.beginPath();
-        ctx.arc(40 + i * 36, 208, 20, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else {
-      ctx.fillStyle = '#FEF8E6';
-      ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = '#E5CA94';
-      ctx.lineWidth = 5;
-      for (let y = 26; y < size; y += 30) {
-        ctx.beginPath();
-        ctx.moveTo(24, y);
-        ctx.quadraticCurveTo(size / 2, y + 14, size - 24, y);
-        ctx.stroke();
-      }
+    const cx = size / 2;
+    const cy = size / 2;
+    const c = new THREE.Color(irisHex);
+    const dark = c.clone().multiplyScalar(0.45).getStyle();
+    const mid = c.getStyle();
+    const bright = c.clone().lerp(new THREE.Color(0xfff4d2), 0.38).getStyle();
+
+    const grad = ctx.createRadialGradient(cx, cy, size * 0.14, cx, cy, size * 0.49);
+    grad.addColorStop(0, bright);
+    grad.addColorStop(0.55, mid);
+    grad.addColorStop(0.88, dark);
+    grad.addColorStop(1, '#111827');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Fibrous radial iris stroma striations
+    for (let i = 0; i < 120; i += 1) {
+      const ang = (i / 120) * Math.PI * 2;
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(255, 250, 225, 0.25)' : 'rgba(15, 23, 42, 0.22)';
+      ctx.lineWidth = i % 4 === 0 ? 1.8 : 1.0;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * (size * 0.16), cy + Math.sin(ang) * (size * 0.16));
+      ctx.lineTo(cx + Math.cos(ang) * (size * 0.46), cy + Math.sin(ang) * (size * 0.46));
+      ctx.stroke();
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.max(1, Math.min(8, maxAnisotropy));
   return tex;
+}
+
+function createCompanionLeatherTextures(maxAnisotropy: number): {
+  map: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const hCanvas = document.createElement('canvas');
+  hCanvas.width = size;
+  hCanvas.height = size;
+  const hCtx = hCanvas.getContext('2d');
+  if (ctx && hCtx) {
+    ctx.fillStyle = '#7c421b';
+    ctx.fillRect(0, 0, size, size);
+    hCtx.fillStyle = '#808080';
+    hCtx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 650; i += 1) {
+      const x = (i * 89) % size;
+      const y = (i * 53) % size;
+      const r = 2 + (i % 3);
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(54, 24, 8, 0.2)' : 'rgba(158, 92, 46, 0.16)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      hCtx.fillStyle = i % 2 === 0 ? '#5e5e5e' : '#a8a8a8';
+      hCtx.beginPath();
+      hCtx.arc(x, y, r, 0, Math.PI * 2);
+      hCtx.fill();
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = Math.max(1, Math.min(8, maxAnisotropy));
+  const normalMap = heightCanvasToNormalTexture(hCanvas, 1.5, maxAnisotropy, true);
+  return { map, normalMap };
+}
+
+function createWovenWoolNormalTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 128;
+  const hCanvas = document.createElement('canvas');
+  hCanvas.width = size;
+  hCanvas.height = size;
+  const hCtx = hCanvas.getContext('2d');
+  if (hCtx) {
+    hCtx.fillStyle = '#707070';
+    hCtx.fillRect(0, 0, size, size);
+    for (let y = 0; y < size; y += 8) {
+      for (let x = 0; x < size; x += 8) {
+        hCtx.fillStyle = (x + y) % 16 === 0 ? '#bdbdbd' : '#4a4a4a';
+        hCtx.fillRect(x, y, 6, 6);
+      }
+    }
+  }
+  return heightCanvasToNormalTexture(hCanvas, 1.4, maxAnisotropy, true);
 }
 
 function createStarShape(outerR = 0.16, innerR = 0.072, points = 5): THREE.Shape {
@@ -396,6 +786,7 @@ function createEyeAssembly(
   eyeWhiteMat: THREE.Material,
   irisMat: THREE.Material,
   pupilMat: THREE.Material,
+  corneaMat: THREE.Material,
   glintMat: THREE.Material,
   lidMat: THREE.Material,
   radius = 0.13
@@ -407,29 +798,36 @@ function createEyeAssembly(
   group.add(sclera);
 
   const iris = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.72, 18, 16), irisMat);
-  iris.position.set(0, 0, radius * 0.34);
-  iris.scale.set(1, 1.05, 0.68);
+  iris.position.set(0, 0, radius * 0.35);
+  iris.scale.set(1, 1.05, 0.66);
   group.add(iris);
 
-  const pupil = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.5, 18, 16), pupilMat);
-  pupil.position.set(0, 0, radius * 0.53);
-  pupil.scale.set(1, 1.05, 0.65);
+  const pupil = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.44, 18, 16), pupilMat);
+  pupil.position.set(0, 0, radius * 0.56);
+  pupil.scale.set(1, 1.05, 0.62);
   group.add(pupil);
 
-  const glintMain = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.22, 10, 10), glintMat);
-  glintMain.position.set(radius * 0.22, radius * 0.24, radius * 0.85);
+  // Glossy curved wet corneal dome catching real sky & sun reflections
+  const cornea = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.99, 20, 16), corneaMat);
+  cornea.position.set(0, 0, radius * 0.06);
+  cornea.scale.set(1, 1.05, 0.76);
+  group.add(cornea);
+
+  // Subtle natural catchlight glints
+  const glintMain = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.1, 8, 8), glintMat);
+  glintMain.position.set(radius * 0.24, radius * 0.24, radius * 0.84);
   group.add(glintMain);
 
-  const glintSub = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.1, 8, 8), glintMat);
-  glintSub.position.set(-radius * 0.17, -radius * 0.14, radius * 0.86);
+  const glintSub = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.055, 6, 6), glintMat);
+  glintSub.position.set(-radius * 0.18, -radius * 0.14, radius * 0.84);
   group.add(glintSub);
 
   const eyelid = new THREE.Mesh(
-    new THREE.SphereGeometry(radius * 1.09, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    new THREE.SphereGeometry(radius * 1.1, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
     lidMat
   );
   eyelid.position.set(0, radius * 0.08, 0.01);
-  eyelid.scale.set(1, 0.08, 0.8);
+  eyelid.scale.set(1, 0.08, 0.82);
   group.add(eyelid);
 
   return { group, eyelid };
@@ -494,109 +892,195 @@ export function buildCompanionCharacterRig(
   bodyGroup.add(leftLimbPivot);
   bodyGroup.add(rightLimbPivot);
 
-  const bodyPatternTex = createBodyPatternTexture(type, maxAnisotropy);
-  const trimHex = type === 'owl' ? 0x1762a3 : type === 'fox' ? 0xc25d0c : 0x117a56;
-  const accentLightHex = type === 'owl' ? 0x7dd3fc : type === 'fox' ? 0xfdba74 : 0x6ee7b7;
-  const scarfHex = type === 'fox' ? 0x0284c7 : 0xf59e0b;
-  const irisHex = type === 'owl' ? 0xf59e0b : type === 'fox' ? 0x10b981 : 0x38bdf8;
+  const bodyTextures = createBodyPatternTexture(type, maxAnisotropy);
+  const bellyTextures = createBellyTexture(type, maxAnisotropy);
+  const facialDiscTextures = createFacialDiscTexture(maxAnisotropy);
+  const leatherTextures = createCompanionLeatherTextures(maxAnisotropy);
+  const woolNormalMap = createWovenWoolNormalTexture(maxAnisotropy);
 
-  const bodyMat = new THREE.MeshStandardMaterial({
-    map: bodyPatternTex,
-    roughness: 0.64,
-    metalness: 0.04,
-  });
-  const trimMat = new THREE.MeshStandardMaterial({
+  const trimHex = type === 'owl' ? 0x1e4c70 : type === 'fox' ? 0xa34612 : 0x126145;
+  const accentLightHex = type === 'owl' ? 0x6ea0c4 : type === 'fox' ? 0xeb9c60 : 0x4ca882;
+  const scarfHex = type === 'fox' ? 0x1b5c7d : 0xc47e24;
+  const irisHex = type === 'owl' ? 0xd98a1c : type === 'fox' ? 0x148c60 : 0x2583b8;
+  const irisTex = createIrisTexture(irisHex, maxAnisotropy);
+
+  const bodyMat =
+    type === 'dragon'
+      ? new THREE.MeshPhysicalMaterial({
+          map: bodyTextures.map,
+          normalMap: bodyTextures.normalMap,
+          normalScale: new THREE.Vector2(0.85, 0.85),
+          roughness: 0.48,
+          metalness: 0.06,
+          clearcoat: 0.28,
+          clearcoatRoughness: 0.38,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          map: bodyTextures.map,
+          normalMap: bodyTextures.normalMap,
+          normalScale: new THREE.Vector2(0.85, 0.85),
+          roughness: 0.82,
+          metalness: 0.01,
+          sheen: 0.72,
+          sheenRoughness: 0.62,
+          sheenColor: new THREE.Color(type === 'owl' ? 0xcbdff2 : 0xf7dac3),
+        });
+  const trimMat = new THREE.MeshPhysicalMaterial({
     color: trimHex,
-    roughness: 0.5,
-    metalness: 0.08,
-  });
-  const accentLightMat = new THREE.MeshStandardMaterial({
-    color: accentLightHex,
-    roughness: 0.56,
+    normalMap: bodyTextures.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: type === 'dragon' ? 0.52 : 0.78,
     metalness: 0.04,
+    sheen: type === 'dragon' ? 0 : 0.45,
+    sheenRoughness: 0.7,
+  });
+  const accentLightMat = new THREE.MeshPhysicalMaterial({
+    color: accentLightHex,
+    normalMap: bodyTextures.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.74,
+    metalness: 0.02,
+    sheen: 0.5,
   });
   const browMat = new THREE.MeshStandardMaterial({
-    color: 0x182945,
-    roughness: 0.45,
-    metalness: 0.05,
+    color: 0x1e2c3f,
+    roughness: 0.62,
+    metalness: 0.02,
   });
   const cheekMat = new THREE.MeshStandardMaterial({
-    color: 0xf472b6,
-    roughness: 0.72,
+    color: 0xe6849c,
+    roughness: 0.8,
     metalness: 0.0,
     transparent: true,
-    opacity: 0.45,
+    opacity: 0.34,
   });
-  const bellyTex = createBellyTexture(type, maxAnisotropy);
-  const bellyMat = new THREE.MeshStandardMaterial({
-    map: bellyTex,
-    roughness: 0.78,
+  const bellyMat = new THREE.MeshPhysicalMaterial({
+    map: bellyTextures.map,
+    normalMap: bellyTextures.normalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughness: 0.86,
     metalness: 0.0,
+    sheen: 0.68,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color(0xf8f5ee),
   });
-  const creamMat = new THREE.MeshStandardMaterial({
-    color: 0xfffdf7,
-    roughness: 0.72,
+  const creamMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf4efe4,
+    roughness: 0.84,
     metalness: 0.0,
+    sheen: 0.55,
+    sheenColor: new THREE.Color(0xffffff),
+  });
+  const facialDiscMat = new THREE.MeshPhysicalMaterial({
+    map: facialDiscTextures.map,
+    normalMap: facialDiscTextures.normalMap,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.84,
+    metalness: 0.0,
+    sheen: 0.65,
+    sheenColor: new THREE.Color(0xfaf8f2),
   });
   const eyeWhiteMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    roughness: 0.12,
+    color: 0xf7f5f0,
+    roughness: 0.14,
     metalness: 0.0,
     clearcoat: 0.85,
   });
   const irisMat = new THREE.MeshPhysicalMaterial({
-    color: irisHex,
-    roughness: 0.18,
-    metalness: 0.12,
-    clearcoat: 0.8,
+    map: irisTex,
+    roughness: 0.24,
+    metalness: 0.04,
+    clearcoat: 0.65,
   });
   const pupilMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0f172a,
-    roughness: 0.05,
-    metalness: 0.05,
+    color: 0x0b0f17,
+    roughness: 0.06,
+    metalness: 0.04,
     clearcoat: 1.0,
   });
-  const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const beakGoldMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
-    roughness: 0.28,
-    metalness: 0.15,
+  const corneaMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.02,
+    metalness: 0.0,
+    ior: 1.4,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  });
+  const specLensMat = new THREE.MeshPhysicalMaterial({
+    color: 0xeef8ff,
+    roughness: 0.03,
+    metalness: 0.0,
+    ior: 1.5,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    transparent: true,
+    opacity: 0.15,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xfffef5 });
+  const beakGoldMat = new THREE.MeshPhysicalMaterial({
+    color: 0xd69028,
+    roughness: 0.36,
+    metalness: 0.06,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.42,
   });
   const brushedGoldMat = new THREE.MeshPhysicalMaterial({
-    color: 0xfbbf24,
-    roughness: 0.18,
+    color: 0xc9933b,
+    roughness: 0.24,
     metalness: 0.9,
-    clearcoat: 0.55,
+    clearcoat: 0.35,
   });
   const leatherMat = new THREE.MeshStandardMaterial({
-    color: 0x92400e,
-    roughness: 0.65,
-    metalness: 0.05,
-  });
-  const leatherLightMat = new THREE.MeshStandardMaterial({
-    color: 0xb45309,
-    roughness: 0.58,
-    metalness: 0.06,
-  });
-  const clawMat = new THREE.MeshStandardMaterial({
-    color: 0xfef3c7,
-    roughness: 0.3,
-    metalness: 0.1,
-  });
-  const scarfMat = new THREE.MeshStandardMaterial({
-    color: scarfHex,
-    roughness: 0.84,
-    metalness: 0.02,
-  });
-  const capeMat = new THREE.MeshStandardMaterial({
-    color: type === 'owl' ? 0x12558b : type === 'fox' ? 0xb45309 : 0x0f7652,
-    roughness: 0.82,
+    map: leatherTextures.map,
+    normalMap: leatherTextures.normalMap,
+    normalScale: new THREE.Vector2(0.8, 0.8),
+    color: 0x9b643b,
+    roughness: 0.64,
     metalness: 0.04,
   });
+  const leatherLightMat = new THREE.MeshStandardMaterial({
+    map: leatherTextures.map,
+    normalMap: leatherTextures.normalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    color: 0xb87c4b,
+    roughness: 0.58,
+    metalness: 0.05,
+  });
+  const clawMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe8ddc2,
+    roughness: 0.34,
+    metalness: 0.04,
+    clearcoat: 0.28,
+  });
+  const scarfMat = new THREE.MeshPhysicalMaterial({
+    color: scarfHex,
+    normalMap: woolNormalMap,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughness: 0.88,
+    metalness: 0.0,
+    sheen: 0.85,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color(0xf4e8d2),
+  });
+  const capeMat = new THREE.MeshPhysicalMaterial({
+    color: type === 'owl' ? 0x1b4c73 : type === 'fox' ? 0x8f4318 : 0x146144,
+    normalMap: woolNormalMap,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughness: 0.86,
+    metalness: 0.02,
+    sheen: 0.75,
+    sheenRoughness: 0.68,
+  });
   const gemMat = new THREE.MeshPhysicalMaterial({
-    color: 0x38bdf8,
+    color: 0x2687b5,
     roughness: 0.08,
-    metalness: 0.12,
+    metalness: 0.1,
+    ior: 1.54,
     clearcoat: 1.0,
   });
 
@@ -665,13 +1149,13 @@ export function buildCompanionCharacterRig(
     belly.receiveShadow = true;
     bodyGroup.add(belly);
 
-    const scallopGeo = createFeatherBladeGeometry(0.11, 0.16);
+    const scallopGeo = createFeatherBladeGeometry(0.115, 0.13);
     for (let i = -2; i <= 2; i += 1) {
-      const scallop = new THREE.Mesh(scallopGeo, i % 2 === 0 ? creamMat : accentLightMat);
+      const scallop = new THREE.Mesh(scallopGeo, i % 2 === 0 ? bellyMat : accentLightMat);
       const ang = i * 0.24;
-      scallop.position.set(Math.sin(ang) * 0.34, 0.84, Math.cos(ang) * 0.34 + 0.04);
+      scallop.position.set(Math.sin(ang) * 0.365, 0.845, Math.cos(ang) * 0.365 + 0.02);
       scallop.rotation.y = ang;
-      scallop.rotation.x = -0.35;
+      scallop.rotation.x = -0.18;
       bodyGroup.add(scallop);
     }
 
@@ -736,30 +1220,51 @@ export function buildCompanionCharacterRig(
       headGroup.add(innerTuft);
     }
 
-    // Owl Feather Eye Discs + Brushed Gold Scholar Spectacle Rims + Glossy Eyes
+    // Owl Feather Eye Discs + Antique Brass Scholar Spectacles with Optical Glass Lenses
     const eyeDiscGeo = new THREE.CylinderGeometry(0.195, 0.195, 0.055, 24);
     eyeDiscGeo.rotateX(Math.PI / 2);
-    const rimGeo = new THREE.TorusGeometry(0.165, 0.018, 10, 28);
+    const rimGeo = new THREE.TorusGeometry(0.165, 0.017, 10, 28);
+    const specLensGeo = new THREE.CircleGeometry(0.155, 24);
     for (const sx of [-1, 1]) {
-      const disc = new THREE.Mesh(eyeDiscGeo, creamMat);
+      const disc = new THREE.Mesh(eyeDiscGeo, facialDiscMat);
       disc.position.set(sx * 0.205, 0.04, 0.38);
       headGroup.add(disc);
 
       const specRim = new THREE.Mesh(rimGeo, brushedGoldMat);
-      specRim.position.set(sx * 0.205, 0.04, 0.425);
+      specRim.position.set(sx * 0.205, 0.04, 0.435);
       headGroup.add(specRim);
+
+      const specLens = new THREE.Mesh(specLensGeo, specLensMat);
+      specLens.position.set(sx * 0.205, 0.04, 0.433);
+      headGroup.add(specLens);
     }
-    const specBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.11, 8), brushedGoldMat);
+    const specBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.11, 8), brushedGoldMat);
     specBridge.rotation.z = Math.PI / 2;
-    specBridge.position.set(0, 0.06, 0.435);
+    specBridge.position.set(0, 0.06, 0.442);
     headGroup.add(specBridge);
 
-    const leftEye = createEyeAssembly(eyeWhiteMat, irisMat, pupilMat, glintMat, bodyMat, 0.115);
+    const leftEye = createEyeAssembly(
+      eyeWhiteMat,
+      irisMat,
+      pupilMat,
+      corneaMat,
+      glintMat,
+      bodyMat,
+      0.115
+    );
     leftEye.group.position.set(-0.205, 0.04, 0.405);
     headGroup.add(leftEye.group);
     leftEyelid = leftEye.eyelid;
 
-    const rightEye = createEyeAssembly(eyeWhiteMat, irisMat, pupilMat, glintMat, bodyMat, 0.115);
+    const rightEye = createEyeAssembly(
+      eyeWhiteMat,
+      irisMat,
+      pupilMat,
+      corneaMat,
+      glintMat,
+      bodyMat,
+      0.115
+    );
     rightEye.group.position.set(0.205, 0.04, 0.405);
     headGroup.add(rightEye.group);
     rightEyelid = rightEye.eyelid;
@@ -942,12 +1447,28 @@ export function buildCompanionCharacterRig(
       headGroup.add(earTip);
     }
 
-    const leftEye = createEyeAssembly(eyeWhiteMat, irisMat, pupilMat, glintMat, bodyMat, 0.105);
+    const leftEye = createEyeAssembly(
+      eyeWhiteMat,
+      irisMat,
+      pupilMat,
+      corneaMat,
+      glintMat,
+      bodyMat,
+      0.105
+    );
     leftEye.group.position.set(-0.2, 0.05, 0.39);
     headGroup.add(leftEye.group);
     leftEyelid = leftEye.eyelid;
 
-    const rightEye = createEyeAssembly(eyeWhiteMat, irisMat, pupilMat, glintMat, bodyMat, 0.105);
+    const rightEye = createEyeAssembly(
+      eyeWhiteMat,
+      irisMat,
+      pupilMat,
+      corneaMat,
+      glintMat,
+      bodyMat,
+      0.105
+    );
     rightEye.group.position.set(0.2, 0.05, 0.39);
     headGroup.add(rightEye.group);
     rightEyelid = rightEye.eyelid;
@@ -1099,12 +1620,28 @@ export function buildCompanionCharacterRig(
       headGroup.add(earFin);
     }
 
-    const leftEye = createEyeAssembly(eyeWhiteMat, irisMat, pupilMat, glintMat, bodyMat, 0.115);
+    const leftEye = createEyeAssembly(
+      eyeWhiteMat,
+      irisMat,
+      pupilMat,
+      corneaMat,
+      glintMat,
+      bodyMat,
+      0.115
+    );
     leftEye.group.position.set(-0.21, 0.07, 0.39);
     headGroup.add(leftEye.group);
     leftEyelid = leftEye.eyelid;
 
-    const rightEye = createEyeAssembly(eyeWhiteMat, irisMat, pupilMat, glintMat, bodyMat, 0.115);
+    const rightEye = createEyeAssembly(
+      eyeWhiteMat,
+      irisMat,
+      pupilMat,
+      corneaMat,
+      glintMat,
+      bodyMat,
+      0.115
+    );
     rightEye.group.position.set(0.21, 0.07, 0.39);
     headGroup.add(rightEye.group);
     rightEyelid = rightEye.eyelid;
@@ -1745,6 +2282,11 @@ export function disposeObject3D(root: THREE.Object3D): void {
         if (std.roughnessMap) textures.add(std.roughnessMap);
         if (std.metalnessMap) textures.add(std.metalnessMap);
         if (std.normalMap) textures.add(std.normalMap);
+        if (std.bumpMap) textures.add(std.bumpMap);
+        if (std.emissiveMap) textures.add(std.emissiveMap);
+        if (std.alphaMap) textures.add(std.alphaMap);
+        if (std.aoMap) textures.add(std.aoMap);
+        if (std.displacementMap) textures.add(std.displacementMap);
       }
     }
   });

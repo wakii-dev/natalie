@@ -138,7 +138,7 @@ export function Companion3DCanvas({
     renderer.setPixelRatio(softwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.16;
+    renderer.toneMappingExposure = 1.04;
     renderer.shadowMap.enabled = !softwareGl;
     if (!softwareGl) {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -157,19 +157,20 @@ export function Companion3DCanvas({
     camera.position.set(0, 1.18, 4.28);
     camera.lookAt(0, 0.92, 0);
 
-    // Studio IBL environment via PMREM RoomEnvironment
+    // Calibrated IBL environment via PMREM RoomEnvironment
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.75;
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    // Calibrated bright 3-point lighting (Warm Key + Cool Hemisphere Fill + Rim Accent)
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0xfef3c7, 1.15);
+    // Calibrated natural 3-point lighting (Sunlight Key + Sky/Meadow Hemisphere + Soft Rim)
+    const hemiLight = new THREE.HemisphereLight(0xcbe6ff, 0x70825a, 0.95);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff8e7, 2.45);
+    const keyLight = new THREE.DirectionalLight(0xfff4df, 2.2);
     keyLight.position.set(2.8, 4.4, 3.8);
     if (!softwareGl) {
       keyLight.castShadow = true;
@@ -184,7 +185,7 @@ export function Companion3DCanvas({
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xe0f2fe, 1.05);
+    const rimLight = new THREE.DirectionalLight(0xd8e8f8, 0.85);
     rimLight.position.set(-3.2, 2.8, -3.0);
     scene.add(rimLight);
 

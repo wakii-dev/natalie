@@ -1,66 +1,138 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildBriefing, markBriefingSpoken, shouldSpeakBriefing } from './companionBriefing';
+import type { CompanionGuidance } from './companion';
+import type { CompanionMemory } from './companionMemory';
+import type { CloudCompanionState } from './firestoreSync';
+
+function makeCompanion(overrides: Partial<CloudCompanionState> = {}): CloudCompanionState {
+  return {
+    companionType: 'owl',
+    companionName: 'Bubo',
+    xp: 40,
+    streak: 0,
+    bestStreak: 0,
+    shields: 0,
+    lastActiveDate: '',
+    readLessonIds: [],
+    rewardedTaskIds: [],
+    dailyTasksDone: 0,
+    ...overrides,
+  };
+}
+
+function makeMemory(overrides: Partial<CompanionMemory> = {}): CompanionMemory {
+  return {
+    nickname: '',
+    preferences: [],
+    chatTurns: 0,
+    updatedAt: 0,
+    ...overrides,
+  };
+}
+
+function makeGuidance(overrides: Partial<CompanionGuidance> = {}): CompanionGuidance {
+  return {
+    mood: 'happy',
+    headline: 'Ôn Unit 4',
+    message: 'Học tiếp Unit 4 nhé!',
+    ctaLabel: 'Bắt đầu',
+    actionKind: 'lesson',
+    rewardXpHint: 20,
+    dailyGoalDone: 0,
+    dailyGoalTarget: 3,
+    ...overrides,
+  };
+}
 
 describe('buildBriefing', () => {
-  it('dueCount > 0 → tone due, CTA review, nhắc số từ đến hạn', () => {
-    const b = buildBriefing({ dueCount: 4, streak: 0 });
-    expect(b.tone).toBe('due');
-    expect(b.cta).toBe('review');
-    expect(b.line).toContain('4');
-    expect(b.line).toContain('ôn');
-  });
-
-  it('due tone có nickname → chèn tên vào đầu câu', () => {
-    const b = buildBriefing({ nickname: 'Bơ', dueCount: 2, streak: 0 });
-    expect(b.line.startsWith('Bơ ơi')).toBe(true);
-  });
-
-  it('không due, có patternTop → tone weak, nhắc từ hay sai, CTA null', () => {
+  it('chào bằng nickname khi có trong memory', () => {
     const b = buildBriefing({
-      dueCount: 0,
-      patternTop: { wordKey: 'apple', missCount: 3 },
-      streak: 0,
+      companion: makeCompanion(),
+      guidance: makeGuidance(),
+      memory: makeMemory({ nickname: 'Bơ' }),
     });
-    expect(b.tone).toBe('weak');
-    expect(b.cta).toBeNull();
-    expect(b.line).toContain('apple');
+    expect(b.headline).toContain('Bơ');
+    expect(b.line).toContain('Bubo');
+    expect(b.spokenLine).toContain('Bơ');
   });
 
-  it('không due/không pattern, streak >= 2 → tone streak, khen streak, CTA null', () => {
-    const b = buildBriefing({ dueCount: 0, streak: 5 });
-    expect(b.tone).toBe('streak');
-    expect(b.cta).toBeNull();
-    expect(b.line).toContain('5');
-  });
-
-  it('rỗng hoàn toàn → tone fresh, chào nhẹ, CTA null', () => {
-    const b = buildBriefing({ dueCount: 0, streak: 0 });
-    expect(b.tone).toBe('fresh');
-    expect(b.cta).toBeNull();
-    expect(b.line.length).toBeGreaterThan(0);
-  });
-
-  it('due ưu tiên hơn weak/streak dù có đủ dữ kiện', () => {
+  it('ưu tiên nhắc signin khi chưa đăng nhập', () => {
     const b = buildBriefing({
-      dueCount: 1,
-      patternTop: { wordKey: 'apple', missCount: 3 },
-      streak: 5,
+      companion: makeCompanion(),
+      guidance: makeGuidance({ actionKind: 'signin' }),
+      memory: makeMemory(),
     });
-    expect(b.tone).toBe('due');
+    expect(b.line).toContain('Đăng nhập Google');
+    expect(b.spokenLine).toContain('Sign in');
+  });
+
+  it('ưu tiên nhắc urgentNote khi có nhiệm vụ gấp', () => {
+    const b = buildBriefing({
+      companion: makeCompanion(),
+      guidance: makeGuidance({
+        urgentNote: 'Hạn hôm nay',
+        headline: 'Nộp Worksheet Unit 3',
+        rewardXpHint: 35,
+      }),
+      memory: makeMemory(),
+    });
+    expect(b.line).toContain('Hạn hôm nay');
+    expect(b.line).toContain('+35 XP');
+  });
+
+  it('nhắc ôn khi có >= 4 từ SRS đến hạn', () => {
+    const b = buildBriefing({
+      companion: makeCompanion(),
+      guidance: makeGuidance({
+        srsSummary: {
+          trackedCount: 10,
+          dueCount: 5,
+          soonCount: 0,
+          learningCount: 5,
+          strongCount: 0,
+          averageRecallPercent: 60,
+          nextDueAt: Date.now(),
+          nextDueLabel: 'Hôm nay',
+          dueEntries: [],
+          upcomingEntries: [],
+          allEntries: [],
+          dueItems: [],
+        },
+      }),
+      memory: makeMemory(),
+    });
+    expect(b.line).toContain('5 từ sắp quên');
+    expect(b.spokenLine).toContain('5 words');
+  });
+
+  it('hiển thị gợi ý mặc định kèm sở thích nếu có', () => {
+    const b = buildBriefing({
+      companion: makeCompanion(),
+      guidance: makeGuidance({ headline: 'Luyện chính tả Unit 2' }),
+      memory: makeMemory({ preferences: ['thích game'] }),
+    });
+    expect(b.line).toContain('Luyện chính tả Unit 2');
+    expect(b.line).toContain('thích game');
   });
 });
 
 class MemoryStorage {
   private map = new Map<string, string>();
-  getItem(k: string) { return this.map.get(k) ?? null; }
-  setItem(k: string, v: string) { this.map.set(k, String(v)); }
-  removeItem(k: string) { this.map.delete(k); }
-  clear() { this.map.clear(); }
+  getItem(k: string) {
+    return this.map.get(k) ?? null;
+  }
+  setItem(k: string, v: string) {
+    this.map.set(k, String(v));
+  }
+  removeItem(k: string) {
+    this.map.delete(k);
+  }
+  clear() {
+    this.map.clear();
+  }
 }
 
 describe('speak-once/ngày', () => {
-  const MORNING = new Date('2026-12-13T09:00:00').getTime();
-
   beforeEach(() => {
     vi.stubGlobal('localStorage', new MemoryStorage());
   });
@@ -68,40 +140,17 @@ describe('speak-once/ngày', () => {
     vi.unstubAllGlobals();
   });
 
-  it('chưa nói hôm nay + voice on → true', () => {
-    expect(shouldSpeakBriefing(MORNING)).toBe(true);
+  it('chưa nói hôm nay → true', () => {
+    expect(shouldSpeakBriefing('u1', '2026-12-13')).toBe(true);
   });
 
   it('đã nói hôm nay → false', () => {
-    markBriefingSpoken(MORNING);
-    expect(shouldSpeakBriefing(MORNING)).toBe(false);
+    markBriefingSpoken('u1', '2026-12-13');
+    expect(shouldSpeakBriefing('u1', '2026-12-13')).toBe(false);
   });
 
   it('ngày khác → true lại', () => {
-    markBriefingSpoken(MORNING);
-    expect(shouldSpeakBriefing(MORNING + 86_400_000)).toBe(true);
-  });
-
-  it('muted → false (nhưng mark vẫn lưu timestamp)', () => {
-    localStorage.setItem(
-      'flyers_3d_assistant_prefs_v2',
-      JSON.stringify({ muted: true, voiceReply: true })
-    );
-    expect(shouldSpeakBriefing(MORNING)).toBe(false);
-    markBriefingSpoken(MORNING);
-    expect(localStorage.getItem('flyers_last_briefing_at')).not.toBeNull();
-  });
-
-  it('voiceReply off → false', () => {
-    localStorage.setItem(
-      'flyers_3d_assistant_prefs_v2',
-      JSON.stringify({ muted: false, voiceReply: false })
-    );
-    expect(shouldSpeakBriefing(MORNING)).toBe(false);
-  });
-
-  it('prefs hỏng/voiceReply thiếu → coi như voice on', () => {
-    localStorage.setItem('flyers_3d_assistant_prefs_v2', 'not-json{');
-    expect(shouldSpeakBriefing(MORNING)).toBe(true);
+    markBriefingSpoken('u1', '2026-12-13');
+    expect(shouldSpeakBriefing('u1', '2026-12-14')).toBe(true);
   });
 });

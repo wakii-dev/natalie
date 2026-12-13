@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { User } from 'firebase/auth';
 import {
   AlertCircle,
@@ -49,6 +50,8 @@ import {
   ASSISTANT_OPEN_EVENT,
   AssistantNavTarget,
   AssistantOpenDetail,
+  HERO_ASSISTANT_SLOT_EVENT,
+  HERO_ASSISTANT_SLOT_ID,
   HERO_SLOT_ID,
   HOME_TAB_CHANGE_EVENT,
   HomeWorkspaceTab,
@@ -70,6 +73,7 @@ import {
   getPetStageOwner,
   grantPetCareRewards,
   launchMinigame,
+  openAssistantPanel,
   readPetStatus,
   setPetStageOwner,
   stepPetInactivityDecay,
@@ -386,6 +390,7 @@ export function VirtualAssistant3D({
   const [proactivePrompt, setProactivePrompt] = useState<ProactiveBubblePrompt | null>(null);
   const [homeTab, setHomeTab] = useState<HomeWorkspaceTab>(() => getActiveHomeTab());
   const [stageOwner, setStageOwnerState] = useState<PetStageOwner>(() => getPetStageOwner());
+  const [heroAssistantSlot, setHeroAssistantSlot] = useState<HTMLElement | null>(null);
   const [isWalkingHome, setIsWalkingHome] = useState(false);
   const [revealedHintWordId, setRevealedHintWordId] = useState<string | null>(null);
   const [liveActivity, setLiveActivity] = useState<LiveActivityEvent | null>(() =>
@@ -579,6 +584,25 @@ export function VirtualAssistant3D({
     };
   }, []);
 
+  const isHomePetHero = routeView === 'home' && homeTab === 'pet' && stageOwner === 'hero';
+
+  useEffect(() => {
+    if (!isHomePetHero || typeof document === 'undefined') {
+      setHeroAssistantSlot(null);
+      return;
+    }
+    const syncHeroSlot = () => {
+      setHeroAssistantSlot(document.getElementById(HERO_ASSISTANT_SLOT_ID));
+    };
+    syncHeroSlot();
+    const raf = window.requestAnimationFrame(syncHeroSlot);
+    window.addEventListener(HERO_ASSISTANT_SLOT_EVENT, syncHeroSlot);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener(HERO_ASSISTANT_SLOT_EVENT, syncHeroSlot);
+    };
+  }, [isHomePetHero]);
+
   // Strict Single-Character Ownership + Smooth Walk-Home to Hero Slot on Scroll Up
   useEffect(() => {
     const cancelWalkHome = (restoreEmote = true) => {
@@ -765,7 +789,9 @@ export function VirtualAssistant3D({
         detail?.tab === 'play' || detail?.tab === 'memory' ? detail.tab : 'chat';
       setMinimized(false);
       setActiveTab(requestedTab);
-      setExpanded(true);
+      if (getPetStageOwner() !== 'hero') {
+        setExpanded(true);
+      }
       setProactivePrompt(null);
       if (detail?.prefillQuestion?.trim()) {
         setPendingPrefillQuestion(detail.prefillQuestion.trim());
@@ -860,6 +886,7 @@ export function VirtualAssistant3D({
     if (routeView === 'home' && homeTab === 'pet') {
       setLiveActivity(null);
       livePrevKindPhaseRef.current = '';
+      setExpanded(false);
     }
   }, [routeView, homeTab]);
 
@@ -1293,7 +1320,11 @@ export function VirtualAssistant3D({
       } else if (key === 'c') {
         e.preventDefault();
         setMinimized(false);
-        setExpanded((v) => !v);
+        if (snap.stageOwner === 'hero') {
+          openAssistantPanel('chat');
+        } else {
+          setExpanded((v) => !v);
+        }
         setProactivePrompt(null);
       } else if (key === 'm') {
         e.preventDefault();
@@ -1860,7 +1891,9 @@ export function VirtualAssistant3D({
     const question = pendingPrefillQuestion;
     setPendingPrefillQuestion(null);
     setActiveTab('chat');
-    setExpanded(true);
+    if (getPetStageOwner() !== 'hero') {
+      setExpanded(true);
+    }
     if (!chatLoading) {
       void sendChatMessage(question);
     } else {
@@ -2172,6 +2205,592 @@ export function VirtualAssistant3D({
     return `${prefix}... (${clean.length} chữ cái · nghĩa: ${currentItem.vi})`;
   }, [currentItem, revealedHintWordId]);
 
+  const renderTabPanels = (dockedHero: boolean) => (
+    <>
+      {/* Mode Switcher: Trò chuyện vs Đố từ vs Nhớ */}
+      <div className="shrink-0 flex items-center gap-1.5">
+        <div className="flex-1 grid grid-cols-3 gap-0.5 p-0.5 rounded-full bg-white/35 border border-white/50">
+          <button
+            type="button"
+            onClick={() => setActiveTab('chat')}
+            className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-full text-xs font-bold transition-all duration-200 whitespace-nowrap ${
+              activeTab === 'chat'
+                ? 'bg-white/85 text-[#091830] shadow-xs scale-[1.01]'
+                : 'text-[#334155] hover:text-[#091830] hover:bg-white/45'
+            }`}
+          >
+            <MessageCircle className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'chat' ? 'text-[#0284C7]' : ''}`} />
+            <span>Trò chuyện</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('play')}
+            className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-full text-xs font-bold transition-all duration-200 whitespace-nowrap ${
+              activeTab === 'play'
+                ? 'bg-white/85 text-[#091830] shadow-xs scale-[1.01]'
+                : 'text-[#334155] hover:text-[#091830] hover:bg-white/45'
+            }`}
+          >
+            <Gamepad2 className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'play' ? 'text-[#059669]' : ''}`} />
+            <span>Đố từ</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('memory')}
+            className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-full text-xs font-bold transition-all duration-200 whitespace-nowrap ${
+              activeTab === 'memory'
+                ? 'bg-white/85 text-[#091830] shadow-xs scale-[1.01]'
+                : 'text-[#334155] hover:text-[#091830] hover:bg-white/45'
+            }`}
+          >
+            <Brain className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'memory' ? 'text-[#7C3AED]' : ''}`} />
+            <span>Nhớ</span>
+          </button>
+        </div>
+
+        {dockedHero && (
+          <button
+            type="button"
+            onClick={() => setVoiceReply((v) => !v)}
+            title={voiceReply ? 'Đọc câu trả lời: Bật' : 'Đọc câu trả lời: Tắt'}
+            aria-label={voiceReply ? 'Tắt đọc câu trả lời' : 'Bật đọc câu trả lời'}
+            className={`sanctuary-btn-spring w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+              voiceReply
+                ? 'bg-[#0B1B34]/85 text-white'
+                : 'bg-white/40 border border-white/55 text-[#334155] hover:text-[#091830] hover:bg-white/65'
+            }`}
+          >
+            {voiceReply ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+          </button>
+        )}
+      </div>
+
+      {/* Earned Pet-Care Actions Bar (shown only when NOT docked in Sanctuary, since bottom dock already displays it) */}
+      {!dockedHero && (
+        <div className="shrink-0 flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleFeedTreat}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              treats > 0
+                ? 'bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100'
+                : 'bg-[#F8FBFF] text-[#64748B] border border-dashed border-[#BFDBFE] hover:text-amber-700'
+            }`}
+          >
+            <Cookie className="w-3 h-3" />
+            <span>Cho ăn ({treats})</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSootheOrPet}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              pats > 0
+                ? 'bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                : 'bg-[#F8FBFF] text-[#64748B] border border-dashed border-[#BFDBFE] hover:text-emerald-700'
+            }`}
+          >
+            <Heart className="w-3 h-3" />
+            <span>
+              {isSulky ? 'Dỗ giận' : 'Xoa đầu'} ({pats})
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDanceCare}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              dances > 0
+                ? 'bg-[#E0F2FE] border border-[#7DD3FC] text-[#0369A1] hover:bg-[#BAE6FD]'
+                : 'bg-[#F8FBFF] text-[#64748B] border border-dashed border-[#BFDBFE] hover:text-[#0284C7]'
+            }`}
+          >
+            <Music className="w-3 h-3" />
+            <span>Nhảy ({dances})</span>
+          </button>
+          {!isSulky && !isDozing && (
+            <button
+              type="button"
+              onClick={handleTeaseSulky}
+              className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              Chọc giận
+            </button>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'chat' ? (
+        <div className="min-h-0 flex-1 flex flex-col gap-2 overflow-hidden">
+          {inVocabPractice && currentItem && (
+            <div className="shrink-0 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-bold text-[#0F2744] truncate">
+                Từ đang học: <span className="text-[#0284C7]">{currentItem.en}</span> ({currentItem.vi})
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onSpeakWord(currentItem.en);
+                  triggerEmoteAction('talk', { durationMs: 1200 });
+                }}
+                aria-label="Nghe từ đang học"
+                className="p-1 rounded-lg bg-white border border-[#BFDBFE] text-[#0369A1] hover:bg-[#E0F2FE] shrink-0"
+              >
+                <Volume2 className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
+          <div
+            ref={chatScrollRef}
+            className={`${
+              dockedHero ? 'min-h-[84px] max-h-[155px]' : 'min-h-[160px] flex-1'
+            } overflow-y-auto pr-1 space-y-2`}
+          >
+            {chatMessages.length === 0 && !chatError && (
+              <div className="space-y-1.5">
+                {!dockedHero && (
+                  <p className="text-xs font-medium text-[#1E293B] leading-relaxed">
+                    Chào {role === 'teacher' ? 'Cô giáo' : 'cậu'}! Mình là{' '}
+                    <span className="font-extrabold text-[#0284C7]">{companion.companionName}</span>.
+                    Hỏi mình về từ vựng, ngữ pháp Flyers, hoặc trò chuyện cùng mình nhé!
+                  </p>
+                )}
+                <div className={dockedHero ? 'flex flex-wrap gap-1.5' : 'flex flex-col gap-1.5'}>
+                  {starterPrompts.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => void sendChatMessage(prompt)}
+                      className={`sanctuary-btn-spring text-left px-3 py-1.5 rounded-full bg-white/44 border border-white/60 hover:bg-white/76 hover:border-white text-[11px] font-semibold text-[#091830] ${
+                        dockedHero ? 'leading-tight' : ''
+                      }`}
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {chatMessages.map((msg) => {
+              const isUser = msg.sender === 'user';
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col atelier-card-enter ${isUser ? 'items-end' : 'items-start'}`}
+                >
+                  <div
+                    className={`max-w-[90%] rounded-2xl px-3 py-2 text-xs leading-relaxed shadow-2xs ${
+                      isUser
+                        ? 'bg-[#0B1B34]/82 text-white rounded-br-sm'
+                        : 'bg-white/65 backdrop-blur-sm border border-white/75 text-[#091830] rounded-bl-sm'
+                    }`}
+                  >
+                    <p className="whitespace-pre-wrap">{msg.text}</p>
+
+                    {!isUser && msg.englishPhrase && (
+                      <div className="mt-2 flex items-center justify-between gap-2 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5">
+                        <span className="font-bold text-[#0369A1] text-[11px]">
+                          {msg.englishPhrase}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSpeakWord(msg.englishPhrase!);
+                            triggerEmoteAction('talk', { durationMs: 1400 });
+                          }}
+                          aria-label="Nghe cụm tiếng Anh"
+                          className="p-1 rounded-lg bg-white border border-[#BFDBFE] text-[#0284C7] hover:bg-[#E0F2FE] shrink-0"
+                        >
+                          <Volume2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
+
+                    {!isUser && msg.suggestedAction && msg.suggestedAction !== 'none' && (
+                      <button
+                        type="button"
+                        onClick={() => executeNavOrCare(msg.suggestedAction as AssistantNavTarget)}
+                        className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white text-[11px] font-bold hover:brightness-105 transition-all"
+                      >
+                        <span>
+                          {msg.suggestedActionLabel ||
+                            NAV_ACTION_DEFAULT_LABEL[msg.suggestedAction as AssistantNavTarget] ||
+                            'Mở ngay'}
+                        </span>
+                        <span>→</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
+            {chatLoading && (
+              <div className="flex items-start">
+                <div className="bg-white border border-[#DCE7F5] rounded-2xl rounded-bl-sm px-3 py-2 text-xs font-semibold text-[#64748B]">
+                  {companion.companionName} đang suy nghĩ...
+                </div>
+              </div>
+            )}
+
+            {chatError && (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 text-xs text-amber-900 space-y-1.5">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <p className="leading-snug font-medium">{chatError.message}</p>
+                </div>
+                {chatError.retryText && (
+                  <button
+                    type="button"
+                    onClick={() => void sendChatMessage(chatError.retryText!, { isRetry: true })}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Thử lại</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendChatMessage(chatInput);
+            }}
+            className="shrink-0 pt-2 border-t border-[#0F2744]/[0.08] flex items-center gap-1.5"
+          >
+            {chatMessages.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setChatMessages([]);
+                  setChatError(null);
+                }}
+                title="Cuộc trò chuyện mới"
+                className="sanctuary-btn-spring w-7 h-7 rounded-full flex items-center justify-center bg-white/45 hover:bg-white/75 text-[#334155] hover:text-[#091830] shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {speechSupported && (
+              <button
+                type="button"
+                onClick={handleToggleVoiceInput}
+                title={isListening ? 'Dừng ghi âm' : 'Nói bằng giọng nói'}
+                className={`sanctuary-btn-spring w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                  isListening
+                    ? 'bg-rose-500 text-white animate-pulse'
+                    : 'bg-white/45 hover:bg-white/75 text-[#334155] hover:text-[#091830]'
+                }`}
+              >
+                {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+              </button>
+            )}
+            <div className="min-w-0 flex-1 flex items-center gap-1 rounded-full bg-white/52 focus-within:bg-white/80 border border-white/65 focus-within:border-[#0284C7] pl-3.5 pr-1 py-1 transition-all duration-200">
+              <input
+                ref={chatInputRef}
+                type="text"
+                value={chatInput}
+                maxLength={600}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder={`Nhắn với ${companion.companionName}...`}
+                disabled={chatLoading}
+                className="min-w-0 flex-1 bg-transparent text-xs outline-none text-[#091830] placeholder:text-[#475569] disabled:opacity-60"
+              />
+              <button
+                type="submit"
+                disabled={chatLoading || !chatInput.trim()}
+                aria-label="Gửi tin nhắn"
+                className="sanctuary-btn-spring w-7 h-7 rounded-full flex items-center justify-center bg-[#0B1B34]/85 hover:bg-[#0B1B34] text-white disabled:opacity-35 shrink-0"
+              >
+                <Send className="w-3 h-3" />
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : activeTab === 'play' ? (
+        <div
+          className={`${
+            dockedHero ? 'max-h-[210px]' : 'min-h-0 flex-1'
+          } overflow-y-auto pr-1 space-y-2.5`}
+        >
+          {!dockedHero && (
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-semibold text-[#64748B]">Thú cưng:</span>
+              <div className="flex items-center gap-1">
+                {(['owl', 'fox', 'dragon'] as CompanionType[]).map((typeKey) => {
+                  const info = COMPANION_CATALOG[typeKey];
+                  const active = companion.companionType === typeKey;
+                  return (
+                    <button
+                      key={typeKey}
+                      type="button"
+                      onClick={() => onUpdateCompanionProfile(typeKey, info.defaultName)}
+                      className={`px-2 py-0.5 font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white border-transparent'
+                          : 'bg-white text-[#475569] border-[#DCE7F5] hover:border-[#7DD3FC]'
+                      }`}
+                    >
+                      {info.defaultName}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setMuted((m) => !m)}
+                  className="px-2 py-0.5 font-semibold rounded-lg border border-[#DCE7F5] bg-white text-[#5A6577] hover:text-[#0284C7] whitespace-nowrap shrink-0"
+                >
+                  {muted ? 'Bật SFX' : 'Tắt SFX'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {liveActivity && liveActivity.phase === 'playing' && (
+            <div className="bg-gradient-to-br from-[#F0F9FF] via-[#EFF6FF] to-[#FFFDF4] border-2 border-[#7DD3FC] rounded-2xl p-2.5 space-y-2 shadow-2xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#0369A1] truncate">
+                  <Sparkles className="w-3.5 h-3.5 text-[#0EA5E9] shrink-0" />
+                  <span>Đang cùng chơi: {liveActivity.title}</span>
+                </span>
+                {liveActivity.progressLabel && (
+                  <span className="text-[10px] font-bold text-[#475569] tabular-nums shrink-0">
+                    {liveActivity.progressLabel}
+                  </span>
+                )}
+              </div>
+
+              {liveActivity.word && (
+                <div className="flex items-center justify-between gap-2 bg-white border border-[#DCE7F5] rounded-xl px-2.5 py-1.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-[#0F2744] truncate">
+                      Nghe phát âm từ đang luyện
+                    </p>
+                    <p className="text-[11px] text-[#5A6577] truncate">
+                      Hỗ trợ nghe thường hoặc đọc chậm cùng {companion.companionName}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerLiveAssist('speak-normal')}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
+                    >
+                      <Volume2 className="w-3 h-3" />
+                      <span>Nghe</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerLiveAssist('speak-slow')}
+                      className="px-2 py-1 text-[11px] font-bold text-[#0369A1] bg-[#E0F2FE] border border-[#BAE6FD] hover:bg-[#BAE6FD] rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      Chậm
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(liveActivity.assistReady || liveActivity.canHint) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {liveActivity.assistReady && liveActivity.assistLabel && (
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerLiveAssist('powerup')}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-105 rounded-xl shadow-2xs transition-all whitespace-nowrap"
+                    >
+                      <Wand2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{liveActivity.assistLabel}</span>
+                    </button>
+                  )}
+                  {liveActivity.canHint && (
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerLiveAssist('hint')}
+                      className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-300 hover:bg-amber-100 rounded-xl transition-colors whitespace-nowrap"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <span>Gợi ý</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {!dockedHero && (
+            <div className="bg-white border border-[#DCE7F5] rounded-2xl p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#0F2744]">
+                  <Gamepad2 className="w-3.5 h-3.5 text-[#0284C7]" />
+                  <span>Mở Mini Game trực tiếp cùng {companion.companionName}</span>
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {BUBO_MINIGAME_SHORTCUTS.map((game, idx) => {
+                  const Icon = game.icon;
+                  return (
+                    <button
+                      key={game.id}
+                      type="button"
+                      onClick={() => handleLaunchMinigameFromBubo(game.id)}
+                      className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition-all ${game.accentClass} ${
+                        idx === BUBO_MINIGAME_SHORTCUTS.length - 1 ? 'col-span-2' : ''
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold leading-tight truncate">{game.label}</p>
+                        <p className="text-[10px] opacity-80 leading-tight truncate">{game.desc}</p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {inVocabPractice && currentItem && (
+            <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#0F2744] truncate">
+                  Đang luyện: {activeDeck?.title} ({score} đúng · chuỗi {streak})
+                </span>
+              </div>
+              {revealedHintText && (
+                <p className="text-xs font-bold text-[#0369A1] bg-white border border-[#BFDBFE] rounded-lg px-2.5 py-1.5">
+                  Gợi ý: {revealedHintText}
+                </p>
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSpeakWord(currentItem.en);
+                    triggerEmoteAction('talk', { durationMs: 1400 });
+                  }}
+                  className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>Đọc từ này</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRevealedHintWordId(currentItem.id);
+                    triggerEmoteAction('think', { sound: 'think', durationMs: 2000 });
+                  }}
+                  className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#0F2744] bg-white border border-[#DCE7F5] hover:border-[#0EA5E9] rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <HelpCircle className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Gợi ý 2 chữ</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!inVocabPractice && liveActivity?.phase !== 'playing' && liveActivity?.word && (
+            <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-[#0F2744] truncate">
+                  {liveActivity.word.en}
+                </p>
+                <p className="text-[11px] text-[#5A6577] truncate">
+                  {liveActivity.word.vi}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onSpeakWord(liveActivity.word!.en);
+                  triggerEmoteAction('talk', { durationMs: 1400 });
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap shrink-0"
+              >
+                <Volume2 className="w-3 h-3" />
+                <span>Nghe từ</span>
+              </button>
+            </div>
+          )}
+
+          <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 space-y-2">
+            {miniQuestion ? (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#059669]">
+                    Thắng câu đố (+1 lượt · Thắng {miniWins} lượt)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onSpeakWord(miniQuestion.target.en)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-white border border-[#BFDBFE] rounded-lg text-[#0369A1] hover:bg-[#E0F2FE]"
+                  >
+                    <Volume2 className="w-3 h-3" />
+                    <span>Nghe từ</span>
+                  </button>
+                </div>
+
+                <div className="bg-white border border-[#DCE7F5] rounded-xl px-3 py-2 text-center">
+                  <p className="text-[11px] text-[#64748B]">Chọn nghĩa đúng của từ:</p>
+                  <p className="font-display text-base font-extrabold text-[#0F2744] mt-0.5">
+                    {miniQuestion.target.en}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  {miniQuestion.options.map((opt) => {
+                    const isTarget = opt.id === miniQuestion.target.id;
+                    const showResult = Boolean(miniFeedback);
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={showResult}
+                        onClick={() => handleAnswerMiniQuiz(opt)}
+                        className={`w-full text-left px-3 py-1.5 text-xs font-bold rounded-xl border transition-colors ${
+                          showResult
+                            ? isTarget
+                              ? 'bg-emerald-50 border-emerald-400 text-emerald-700'
+                              : 'bg-white border-[#DCE7F5] text-slate-400'
+                            : 'bg-white border-[#DCE7F5] hover:border-[#0EA5E9] text-[#0F2744]'
+                        }`}
+                      >
+                        {opt.vi}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-[#5A6577]">
+                Chưa có đủ từ vựng trong lớp của bạn để tạo câu đố nhanh.
+              </p>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className={dockedHero ? 'max-h-[210px] overflow-y-auto pr-1' : 'min-h-0 flex-1 overflow-y-auto'}>
+          <CompanionMemoryPanel
+            uid={user?.uid}
+            companionName={companion.companionName}
+            user={user}
+          />
+        </div>
+      )}
+    </>
+  );
+
+  if (isHomePetHero) {
+    if (!heroAssistantSlot) {
+      return null;
+    }
+    return createPortal(
+      <div className="flex flex-col gap-2 text-[#0F2744]">{renderTabPanels(true)}</div>,
+      heroAssistantSlot
+    );
+  }
+
   const isDrawerOpenWithoutFloatingPet = stageOwner === 'hero' || minimized;
 
   const renderDrawerContent = () => (
@@ -2180,8 +2799,8 @@ export function VirtualAssistant3D({
       aria-label={`Trợ lý 3D và đố từ cùng ${companion.companionName}`}
       className={
         isDrawerOpenWithoutFloatingPet
-          ? 'w-[min(390px,calc(100vw-24px))] max-h-[min(580px,calc(100vh-96px))] bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-xl p-4 flex flex-col gap-2.5 overflow-hidden text-[#0F2744]'
-          : `absolute bottom-2 w-[min(390px,calc(100vw-24px))] max-h-[min(580px,calc(100vh-96px))] bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-xl p-4 flex flex-col gap-2.5 overflow-hidden text-[#0F2744] ${
+          ? 'w-[min(390px,calc(100vw-24px))] max-h-[min(580px,calc(100vh-96px))] bg-white/62 backdrop-blur-xl backdrop-saturate-150 border border-white/70 ring-1 ring-[#0F2744]/[0.06] rounded-[24px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.7),0_22px_52px_-12px_rgba(12,35,64,0.26)] p-4 flex flex-col gap-2.5 overflow-hidden text-[#0F2744] atelier-card-enter'
+          : `absolute bottom-2 w-[min(390px,calc(100vw-24px))] max-h-[min(580px,calc(100vh-96px))] bg-white/62 backdrop-blur-xl backdrop-saturate-150 border border-white/70 ring-1 ring-[#0F2744]/[0.06] rounded-[24px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.7),0_22px_52px_-12px_rgba(12,35,64,0.26)] p-4 flex flex-col gap-2.5 overflow-hidden text-[#0F2744] atelier-card-enter ${
               isOnRightHalf ? 'right-[calc(100%+10px)]' : 'left-[calc(100%+10px)]'
             } max-sm:fixed max-sm:bottom-32 max-sm:right-3 max-sm:left-3 max-sm:w-auto max-sm:max-h-[calc(100vh-150px)]`
       }
@@ -2330,546 +2949,7 @@ export function VirtualAssistant3D({
         </div>
       </div>
 
-      {/* Mode Switcher: Trò chuyện vs Đố từ vs Nhớ */}
-      <div className="shrink-0 grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#E8F1FC] border border-[#C7E0FA]">
-        <button
-          type="button"
-          onClick={() => setActiveTab('chat')}
-          className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-            activeTab === 'chat'
-              ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white shadow-xs'
-              : 'text-[#334155] hover:bg-white/60'
-          }`}
-        >
-          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>Trò chuyện</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('play')}
-          className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-            activeTab === 'play'
-              ? 'bg-gradient-to-r from-[#10B981] to-[#059669] text-white shadow-xs'
-              : 'text-[#334155] hover:bg-white/60'
-          }`}
-        >
-          <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
-          <span>Đố từ</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('memory')}
-          className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-            activeTab === 'memory'
-              ? 'bg-gradient-to-r from-[#8B5CF6] to-[#6D28D9] text-white shadow-xs'
-              : 'text-[#334155] hover:bg-white/60'
-          }`}
-        >
-          <Brain className="w-3.5 h-3.5 shrink-0" />
-          <span>Nhớ</span>
-        </button>
-      </div>
-
-      {/* Earned Pet-Care Actions Bar */}
-      <div className="shrink-0 flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          onClick={handleFeedTreat}
-          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-            treats > 0
-              ? 'bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100'
-              : 'bg-[#F8FBFF] text-[#64748B] border border-dashed border-[#BFDBFE] hover:text-amber-700'
-          }`}
-        >
-          <Cookie className="w-3 h-3" />
-          <span>Cho ăn ({treats})</span>
-        </button>
-        <button
-          type="button"
-          onClick={handleSootheOrPet}
-          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-            pats > 0
-              ? 'bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-              : 'bg-[#F8FBFF] text-[#64748B] border border-dashed border-[#BFDBFE] hover:text-emerald-700'
-          }`}
-        >
-          <Heart className="w-3 h-3" />
-          <span>
-            {isSulky ? 'Dỗ giận' : 'Xoa đầu'} ({pats})
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={handleDanceCare}
-          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-            dances > 0
-              ? 'bg-[#E0F2FE] border border-[#7DD3FC] text-[#0369A1] hover:bg-[#BAE6FD]'
-              : 'bg-[#F8FBFF] text-[#64748B] border border-dashed border-[#BFDBFE] hover:text-[#0284C7]'
-          }`}
-        >
-          <Music className="w-3 h-3" />
-          <span>Nhảy ({dances})</span>
-        </button>
-        {!isSulky && !isDozing && (
-          <button
-            type="button"
-            onClick={handleTeaseSulky}
-            className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 transition-colors whitespace-nowrap shrink-0"
-          >
-            Chọc giận
-          </button>
-        )}
-      </div>
-
-      {activeTab === 'chat' ? (
-        <div className="min-h-0 flex-1 flex flex-col gap-2 overflow-hidden">
-          {/* Active Study Context Strip */}
-          {inVocabPractice && currentItem && (
-            <div className="shrink-0 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
-              <span className="font-bold text-[#0F2744] truncate">
-                Từ đang học: <span className="text-[#0284C7]">{currentItem.en}</span> ({currentItem.vi})
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  onSpeakWord(currentItem.en);
-                  triggerEmoteAction('talk', { durationMs: 1200 });
-                }}
-                aria-label="Nghe từ đang học"
-                className="p-1 rounded-lg bg-white border border-[#BFDBFE] text-[#0369A1] hover:bg-[#E0F2FE] shrink-0"
-              >
-                <Volume2 className="w-3 h-3" />
-              </button>
-            </div>
-          )}
-
-          {/* Conversation Scroll Area */}
-          <div
-            ref={chatScrollRef}
-            className="min-h-[160px] flex-1 overflow-y-auto pr-1 space-y-2.5"
-          >
-            {chatMessages.length === 0 && !chatError && (
-              <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-3 space-y-2.5">
-                <p className="text-xs font-medium text-[#1E293B] leading-relaxed">
-                  Chào {role === 'teacher' ? 'Cô giáo' : 'cậu'}! Mình là{' '}
-                  <span className="font-extrabold text-[#0284C7]">{companion.companionName}</span>.
-                  Hỏi mình về từ vựng, ngữ pháp Flyers, hoặc trò chuyện cùng mình nhé!
-                </p>
-                <div className="flex flex-col gap-1.5">
-                  {starterPrompts.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      onClick={() => void sendChatMessage(prompt)}
-                      className="text-left px-2.5 py-1.5 rounded-xl bg-white border border-[#DCE7F5] hover:border-[#0EA5E9] hover:bg-[#F0F9FF] text-[11px] font-bold text-[#0F2744] transition-colors"
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {chatMessages.map((msg) => {
-              const isUser = msg.sender === 'user';
-              return (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
-                >
-                  <div
-                    className={`max-w-[90%] rounded-2xl px-3 py-2 text-xs leading-relaxed shadow-2xs ${
-                      isUser
-                        ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white rounded-br-sm'
-                        : 'bg-white border border-[#DCE7F5] text-[#0F2744] rounded-bl-sm'
-                    }`}
-                  >
-                    <p className="whitespace-pre-wrap">{msg.text}</p>
-
-                    {!isUser && msg.englishPhrase && (
-                      <div className="mt-2 flex items-center justify-between gap-2 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5">
-                        <span className="font-bold text-[#0369A1] text-[11px]">
-                          {msg.englishPhrase}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSpeakWord(msg.englishPhrase!);
-                            triggerEmoteAction('talk', { durationMs: 1400 });
-                          }}
-                          aria-label="Nghe cụm tiếng Anh"
-                          className="p-1 rounded-lg bg-white border border-[#BFDBFE] text-[#0284C7] hover:bg-[#E0F2FE] shrink-0"
-                        >
-                          <Volume2 className="w-3 h-3" />
-                        </button>
-                      </div>
-                    )}
-
-                    {!isUser && msg.suggestedAction && msg.suggestedAction !== 'none' && (
-                      <button
-                        type="button"
-                        onClick={() => executeNavOrCare(msg.suggestedAction as AssistantNavTarget)}
-                        className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white text-[11px] font-bold hover:brightness-105 transition-all"
-                      >
-                        <span>
-                          {msg.suggestedActionLabel ||
-                            NAV_ACTION_DEFAULT_LABEL[msg.suggestedAction as AssistantNavTarget] ||
-                            'Mở ngay'}
-                        </span>
-                        <span>→</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-
-            {chatLoading && (
-              <div className="flex items-start">
-                <div className="bg-white border border-[#DCE7F5] rounded-2xl rounded-bl-sm px-3 py-2 text-xs font-semibold text-[#64748B]">
-                  {companion.companionName} đang suy nghĩ...
-                </div>
-              </div>
-            )}
-
-            {chatError && (
-              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 text-xs text-amber-900 space-y-1.5">
-                <div className="flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <p className="leading-snug font-medium">{chatError.message}</p>
-                </div>
-                {chatError.retryText && (
-                  <button
-                    type="button"
-                    onClick={() => void sendChatMessage(chatError.retryText!, { isRetry: true })}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Thử lại</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Chat Composer */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void sendChatMessage(chatInput);
-            }}
-            className="shrink-0 pt-2 border-t border-[#DCE7F5] flex items-center gap-1.5"
-          >
-            {chatMessages.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setChatMessages([]);
-                  setChatError(null);
-                }}
-                title="Cuộc trò chuyện mới"
-                className="p-2 rounded-xl bg-[#F8FBFF] border border-[#DCE7F5] text-[#64748B] hover:text-[#0F2744] shrink-0"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-            )}
-            {speechSupported && (
-              <button
-                type="button"
-                onClick={handleToggleVoiceInput}
-                title={isListening ? 'Dừng ghi âm' : 'Nói bằng giọng nói'}
-                className={`p-2 rounded-xl border transition-colors shrink-0 ${
-                  isListening
-                    ? 'bg-rose-500 border-rose-500 text-white animate-pulse'
-                    : 'bg-[#F8FBFF] border-[#DCE7F5] text-[#475569] hover:text-[#0284C7]'
-                }`}
-              >
-                {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-              </button>
-            )}
-            <input
-              ref={chatInputRef}
-              type="text"
-              value={chatInput}
-              maxLength={600}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder={`Nhắn với ${companion.companionName}...`}
-              disabled={chatLoading}
-              className="min-w-0 flex-1 px-3 py-2 text-xs bg-white border border-[#CBD5E1] focus:border-[#0EA5E9] rounded-xl outline-none text-[#0F2744] placeholder:text-[#94A3B8] disabled:opacity-60"
-            />
-            <button
-              type="submit"
-              disabled={chatLoading || !chatInput.trim()}
-              aria-label="Gửi tin nhắn"
-              className="p-2 rounded-xl bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white hover:brightness-105 disabled:opacity-50 transition-all shrink-0"
-            >
-              <Send className="w-3.5 h-3.5" />
-            </button>
-          </form>
-        </div>
-      ) : activeTab === 'play' ? (
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1 space-y-2.5">
-          {/* Switch Character Compact Bar */}
-          <div className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="font-semibold text-[#64748B]">Thú cưng:</span>
-            <div className="flex items-center gap-1">
-              {(['owl', 'fox', 'dragon'] as CompanionType[]).map((typeKey) => {
-                const info = COMPANION_CATALOG[typeKey];
-                const active = companion.companionType === typeKey;
-                return (
-                  <button
-                    key={typeKey}
-                    type="button"
-                    onClick={() => onUpdateCompanionProfile(typeKey, info.defaultName)}
-                    className={`px-2 py-0.5 font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white border-transparent'
-                        : 'bg-white text-[#475569] border-[#DCE7F5] hover:border-[#7DD3FC]'
-                    }`}
-                  >
-                    {info.defaultName}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => setMuted((m) => !m)}
-                className="px-2 py-0.5 font-semibold rounded-lg border border-[#DCE7F5] bg-white text-[#5A6577] hover:text-[#0284C7] whitespace-nowrap shrink-0"
-              >
-                {muted ? 'Bật SFX' : 'Tắt SFX'}
-              </button>
-            </div>
-          </div>
-
-          {/* Live Interactive Co-op Control for Running Quiz or Minigame */}
-          {liveActivity && liveActivity.phase === 'playing' && (
-            <div className="bg-gradient-to-br from-[#F0F9FF] via-[#EFF6FF] to-[#FFFDF4] border-2 border-[#7DD3FC] rounded-2xl p-2.5 space-y-2 shadow-2xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#0369A1] truncate">
-                  <Sparkles className="w-3.5 h-3.5 text-[#0EA5E9] shrink-0" />
-                  <span>Đang cùng chơi: {liveActivity.title}</span>
-                </span>
-                {liveActivity.progressLabel && (
-                  <span className="text-[10px] font-bold text-[#475569] tabular-nums shrink-0">
-                    {liveActivity.progressLabel}
-                  </span>
-                )}
-              </div>
-
-              {liveActivity.word && (
-                <div className="flex items-center justify-between gap-2 bg-white border border-[#DCE7F5] rounded-xl px-2.5 py-1.5">
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-[#0F2744] truncate">
-                      Nghe phát âm từ đang luyện
-                    </p>
-                    <p className="text-[11px] text-[#5A6577] truncate">
-                      Hỗ trợ nghe thường hoặc đọc chậm cùng {companion.companionName}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleTriggerLiveAssist('speak-normal')}
-                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
-                    >
-                      <Volume2 className="w-3 h-3" />
-                      <span>Nghe</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleTriggerLiveAssist('speak-slow')}
-                      className="px-2 py-1 text-[11px] font-bold text-[#0369A1] bg-[#E0F2FE] border border-[#BAE6FD] hover:bg-[#BAE6FD] rounded-lg transition-colors whitespace-nowrap"
-                    >
-                      Chậm
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {(liveActivity.assistReady || liveActivity.canHint) && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {liveActivity.assistReady && liveActivity.assistLabel && (
-                    <button
-                      type="button"
-                      onClick={() => handleTriggerLiveAssist('powerup')}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#10B981] to-[#059669] hover:brightness-105 rounded-xl shadow-2xs transition-all whitespace-nowrap"
-                    >
-                      <Wand2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>{liveActivity.assistLabel}</span>
-                    </button>
-                  )}
-                  {liveActivity.canHint && (
-                    <button
-                      type="button"
-                      onClick={() => handleTriggerLiveAssist('hint')}
-                      className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-300 hover:bg-amber-100 rounded-xl transition-colors whitespace-nowrap"
-                    >
-                      <HelpCircle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                      <span>Gợi ý</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Direct 5-Minigame Launcher Grid inside Bubo */}
-          <div className="bg-white border border-[#DCE7F5] rounded-2xl p-2.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#0F2744]">
-                <Gamepad2 className="w-3.5 h-3.5 text-[#0284C7]" />
-                <span>Mở Mini Game trực tiếp cùng {companion.companionName}</span>
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {BUBO_MINIGAME_SHORTCUTS.map((game, idx) => {
-                const Icon = game.icon;
-                return (
-                  <button
-                    key={game.id}
-                    type="button"
-                    onClick={() => handleLaunchMinigameFromBubo(game.id)}
-                    className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition-all ${game.accentClass} ${
-                      idx === BUBO_MINIGAME_SHORTCUTS.length - 1 ? 'col-span-2' : ''
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold leading-tight truncate">{game.label}</p>
-                      <p className="text-[10px] opacity-80 leading-tight truncate">{game.desc}</p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Local Context-Aware Quick Study Helper */}
-          {inVocabPractice && currentItem && (
-            <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#0F2744] truncate">
-                  Đang luyện: {activeDeck?.title} ({score} đúng · chuỗi {streak})
-                </span>
-              </div>
-              {revealedHintText && (
-                <p className="text-xs font-bold text-[#0369A1] bg-white border border-[#BFDBFE] rounded-lg px-2.5 py-1.5">
-                  Gợi ý: {revealedHintText}
-                </p>
-              )}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSpeakWord(currentItem.en);
-                    triggerEmoteAction('talk', { durationMs: 1400 });
-                  }}
-                  className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
-                >
-                  <Volume2 className="w-3.5 h-3.5" />
-                  <span>Đọc từ này</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRevealedHintWordId(currentItem.id);
-                    triggerEmoteAction('think', { sound: 'think', durationMs: 2000 });
-                  }}
-                  className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#0F2744] bg-white border border-[#DCE7F5] hover:border-[#0EA5E9] rounded-lg transition-colors whitespace-nowrap"
-                >
-                  <HelpCircle className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Gợi ý 2 chữ</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {!inVocabPractice && liveActivity?.phase !== 'playing' && liveActivity?.word && (
-            <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-2.5 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs font-extrabold text-[#0F2744] truncate">
-                  {liveActivity.word.en}
-                </p>
-                <p className="text-[11px] text-[#5A6577] truncate">
-                  {liveActivity.word.vi}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onSpeakWord(liveActivity.word!.en);
-                  triggerEmoteAction('talk', { durationMs: 1400 });
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap shrink-0"
-              >
-                <Volume2 className="w-3 h-3" />
-                <span>Nghe từ</span>
-              </button>
-            </div>
-          )}
-
-          <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-3 space-y-2.5">
-            {miniQuestion ? (
-              <>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#059669]">
-                    Thắng câu đố (+1 lượt · Thắng {miniWins} lượt)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onSpeakWord(miniQuestion.target.en)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-white border border-[#BFDBFE] rounded-lg text-[#0369A1] hover:bg-[#E0F2FE]"
-                  >
-                    <Volume2 className="w-3 h-3" />
-                    <span>Nghe từ</span>
-                  </button>
-                </div>
-
-                <div className="bg-white border border-[#DCE7F5] rounded-xl px-3 py-2 text-center">
-                  <p className="text-[11px] text-[#64748B]">Chọn nghĩa đúng của từ:</p>
-                  <p className="font-display text-lg font-extrabold text-[#0F2744] mt-0.5">
-                    {miniQuestion.target.en}
-                  </p>
-                </div>
-
-                <div className="space-y-1.5">
-                  {miniQuestion.options.map((opt) => {
-                    const isTarget = opt.id === miniQuestion.target.id;
-                    const showResult = Boolean(miniFeedback);
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={showResult}
-                        onClick={() => handleAnswerMiniQuiz(opt)}
-                        className={`w-full text-left px-3 py-2 text-xs font-bold rounded-xl border transition-colors ${
-                          showResult
-                            ? isTarget
-                              ? 'bg-emerald-50 border-emerald-400 text-emerald-700'
-                              : 'bg-white border-[#DCE7F5] text-slate-400'
-                            : 'bg-white border-[#DCE7F5] hover:border-[#0EA5E9] text-[#0F2744]'
-                        }`}
-                      >
-                        {opt.vi}
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            ) : (
-              <p className="text-xs text-[#5A6577]">
-                Chưa có đủ từ vựng trong lớp của bạn để tạo câu đố nhanh.
-              </p>
-            )}
-          </div>
-        </div>
-      ) : (
-        <CompanionMemoryPanel
-          uid={user?.uid}
-          companionName={companion.companionName}
-          user={user}
-        />
-      )}
+      {renderTabPanels(false)}
 
       {routeView !== 'home' && !user && (
         <button

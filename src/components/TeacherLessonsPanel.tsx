@@ -1,6 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
-import { BookOpen, Check, Copy, ExternalLink, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  Copy,
+  ExternalLink,
+  Globe,
+  Loader2,
+  Pencil,
+  Plus,
+  Sparkles,
+  Square,
+  Trash2,
+  Wand2,
+} from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
 import {
   ClassGrammarTopic,
@@ -19,11 +32,14 @@ import { buildLessonUrl } from '../utils/deckCodec';
 import {
   ClassLesson,
   Classroom,
+  WorksheetQuestion,
   deleteClassLessonFromCloud,
   loadClassGrammarTopics,
   loadClassLessons,
   saveClassLessonToCloud,
+  saveClassWorksheetToCloud,
 } from '../utils/firestoreSync';
+import type { GeneratedLessonBundle, LessonSourceRef } from '../utils/lessonMedia';
 
 export type LessonPanelAction =
   | { type: 'create' }
@@ -156,6 +172,36 @@ export function TeacherLessonsPanel({
   const [formError, setFormError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  // AI Lesson Designer (GLM + Claude Code + Internet Research Skill)
+  const [showAiDesigner, setShowAiDesigner] = useState(false);
+  const [aiTopic, setAiTopic] = useState('');
+  const [aiUnitLabel, setAiUnitLabel] = useState('');
+  const [aiVocabCount, setAiVocabCount] = useState(8);
+  const [aiIncludeWeb, setAiIncludeWeb] = useState(true);
+  const [aiIncludeImages, setAiIncludeImages] = useState(true);
+  const [aiIncludeAudio, setAiIncludeAudio] = useState(true);
+  const [aiIncludeVideo, setAiIncludeVideo] = useState(true);
+  const [aiIncludeWorksheet, setAiIncludeWorksheet] = useState(true);
+  const [aiExtraNotes, setAiExtraNotes] = useState('');
+  const [aiRunning, setAiRunning] = useState(false);
+  const [aiPhaseMessage, setAiPhaseMessage] = useState('');
+  const [aiLogs, setAiLogs] = useState<string[]>([]);
+  const [aiError, setAiError] = useState('');
+  const [aiSources, setAiSources] = useState<LessonSourceRef[]>([]);
+  const [pendingWorksheet, setPendingWorksheet] = useState<{
+    title: string;
+    instructions: string;
+    questions: WorksheetQuestion[];
+  } | null>(null);
+  const [saveLinkedWorksheet, setSaveLinkedWorksheet] = useState(true);
+  const aiAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      aiAbortRef.current?.abort();
+    };
+  }, []);
+
   const effectiveGrammarTopics = useMemo(
     () => mergeClassGrammarTopics(FLYERS_GRAMMAR_TOPICS, classGrammarTopics, true),
     [classGrammarTopics]
@@ -175,6 +221,10 @@ export function TeacherLessonsPanel({
   const previewVocab = useMemo(
     () => parseVocabLines(vocabLines, editingId || 'preview', editingVocabItems),
     [vocabLines, editingId, editingVocabItems]
+  );
+  const vocabWithImagesCount = useMemo(
+    () => previewVocab.filter((item) => Boolean(item.image)).length,
+    [previewVocab]
   );
 
   const refreshLessons = async (classId: string) => {
@@ -284,6 +334,8 @@ export function TeacherLessonsPanel({
     setEditingVocabItems([]);
     setVocabLines(SAMPLE_VOCAB_LINES);
     setStatus('published');
+    setAiSources([]);
+    setPendingWorksheet(null);
     setFormError('');
     setMode('editor');
   };
@@ -298,8 +350,152 @@ export function TeacherLessonsPanel({
     setEditingVocabItems(lesson.vocabItems);
     setVocabLines(serializeVocabLines(lesson.vocabItems));
     setStatus(lesson.status);
+    setAiSources([]);
+    setPendingWorksheet(null);
     setFormError('');
     setMode('editor');
+  };
+
+  const handleStopAiDesigner = () => {
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    setAiRunning(false);
+    setAiPhaseMessage('');
+  };
+
+  const handleRunAiDesigner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeClass || aiRunning) return;
+    const cleanTopic = aiTopic.trim();
+    if (cleanTopic.length < 2) {
+      setAiError('Vui lòng nhập chủ đề hoặc yêu cầu bài học để AI tự thiết kế.');
+      return;
+    }
+
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+
+    setAiRunning(true);
+    setAiError('');
+    setAiPhaseMessage('Đang kết nối GLM + Claude Code...');
+    setAiLogs([]);
+
+    try {
+      const res = await fetch('/api/lessons/auto-generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          topic: cleanTopic,
+          unitLabel: aiUnitLabel.trim(),
+          className: activeClass.name,
+          gradeLevel: 'Cambridge Flyers · Prepare 3',
+          vocabCount: aiVocabCount,
+          includeWeb: aiIncludeWeb,
+          includeImages: aiIncludeImages,
+          includeAudio: aiIncludeAudio,
+          includeVideo: aiIncludeVideo,
+          includeWorksheet: aiIncludeWorksheet,
+          extraNotes: aiExtraNotes.trim(),
+        }),
+      });
+
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errBody.error || `Lỗi máy chủ (${res.status}).`);
+      }
+      if (!res.body) {
+        throw new Error('Máy chủ không hỗ trợ luồng phản hồi trực tiếp.');
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalBundle: GeneratedLessonBundle | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() || '';
+
+        for (const frame of frames) {
+          const lines = frame.split('\n');
+          let eventName = 'message';
+          const dataLines: string[] = [];
+          for (const line of lines) {
+            if (line.startsWith(':')) continue;
+            if (line.startsWith('event:')) {
+              eventName = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              dataLines.push(line.slice(5).trim());
+            }
+          }
+          if (dataLines.length === 0) continue;
+          const payload = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+
+          if (eventName === 'status') {
+            setAiPhaseMessage(String(payload.message || 'Đang xử lý...'));
+          } else if (eventName === 'tool') {
+            const summaryLine = String(payload.summary || payload.tool || '');
+            if (summaryLine) {
+              setAiLogs((prev) => [...prev.slice(-5), summaryLine]);
+            }
+          } else if (eventName === 'thought') {
+            const text = String(payload.text || '').trim();
+            if (text) {
+              setAiLogs((prev) => [...prev.slice(-5), text]);
+            }
+          } else if (eventName === 'error') {
+            throw new Error(String(payload.error || 'Không thể tạo bài học.'));
+          } else if (eventName === 'result') {
+            finalBundle = payload.bundle as GeneratedLessonBundle;
+          }
+        }
+      }
+
+      if (!finalBundle) {
+        throw new Error('Quá trình thiết kế kết thúc trước khi tạo xong giáo án.');
+      }
+
+      setEditingId(null);
+      setUnitLabel(finalBundle.unitLabel);
+      setTitle(finalBundle.title);
+      setSummary(finalBundle.summary || '');
+      setContent(stripLessonGrammarTag(finalBundle.content));
+      setSelectedGrammarTopicId(finalBundle.grammarTopicId || '');
+      setEditingVocabItems(finalBundle.vocabItems || []);
+      setVocabLines(serializeVocabLines(finalBundle.vocabItems || []));
+      setStatus('draft');
+      setAiSources(finalBundle.sources || []);
+      if (finalBundle.worksheetQuestions && finalBundle.worksheetQuestions.length > 0) {
+        setPendingWorksheet({
+          title: finalBundle.worksheetTitle || `Worksheet: ${finalBundle.title}`,
+          instructions:
+            finalBundle.worksheetInstructions ||
+            'Hoàn thành bài tập ôn luyện dựa trên bài giảng và video.',
+          questions: finalBundle.worksheetQuestions,
+        });
+        setSaveLinkedWorksheet(true);
+      } else {
+        setPendingWorksheet(null);
+      }
+      setFormError('');
+      setShowAiDesigner(false);
+      setMode('editor');
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        setAiError('Đã dừng quá trình thiết kế bài học.');
+      } else {
+        setAiError(err instanceof Error ? err.message : 'Không thể thiết kế bài học lúc này.');
+      }
+    } finally {
+      aiAbortRef.current = null;
+      setAiRunning(false);
+    }
   };
 
   const handleInsertGrammarIntoContent = () => {
@@ -336,8 +532,31 @@ export function TeacherLessonsPanel({
         vocabItems,
         status,
       });
+
+      let savedWsCount = 0;
+      if (pendingWorksheet && saveLinkedWorksheet && pendingWorksheet.questions.length > 0) {
+        await saveClassWorksheetToCloud(user, {
+          id: `ws-${lessonId}`.slice(0, 64),
+          classId: activeClass.id,
+          lessonId,
+          title: pendingWorksheet.title,
+          instructions: pendingWorksheet.instructions,
+          dueDate: '',
+          questions: pendingWorksheet.questions,
+          status: 'draft',
+        });
+        savedWsCount = pendingWorksheet.questions.length;
+      }
+
+      setPendingWorksheet(null);
+      setAiSources([]);
       await refreshLessons(activeClass.id);
       onLessonsChanged?.();
+      if (savedWsCount > 0) {
+        setSeedMessage(
+          `Đã lưu bài học và tự động tạo kèm Worksheet nháp (${savedWsCount} câu hỏi).`
+        );
+      }
       setMode('list');
     } catch (err) {
       console.error(err);
@@ -444,14 +663,220 @@ export function TeacherLessonsPanel({
 
             <button
               type="button"
+              onClick={() => setShowAiDesigner((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-bold text-[#0F2744] bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#F59E0B]/50 rounded-xl transition-colors whitespace-nowrap shrink-0"
+            >
+              <Wand2 className="w-4 h-4 text-[#D97706]" />
+              <span>AI Thiết kế bài học</span>
+            </button>
+
+            <button
+              type="button"
               onClick={startNewLesson}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
               <span>Soạn bài mới</span>
             </button>
           </div>
         </div>
+
+        {showAiDesigner && (
+          <form
+            onSubmit={handleRunAiDesigner}
+            className="mt-6 pt-6 border-t border-[#DCE7F5] space-y-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-base sm:text-lg font-extrabold text-[#0F2744] flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#0284C7]" />
+                  <span>Tự động tìm tài liệu Internet &amp; thiết kế bài giảng</span>
+                </h2>
+                <p className="mt-0.5 text-xs text-[#5A6577]">
+                  GLM qua Claude Code sẽ tra cứu kiến thức thực tế, ảnh minh họa, phát âm chuẩn và video YouTube giáo dục rồi điền sẵn bản nháp để cô giáo duyệt.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAiDesigner(false)}
+                disabled={aiRunning}
+                className="text-xs font-bold text-[#64748B] hover:text-[#0F2744] self-start sm:self-auto whitespace-nowrap disabled:opacity-50"
+              >
+                Đóng bảng AI
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div className="sm:col-span-2">
+                <label htmlFor="ai-les-topic" className="block text-xs font-bold text-[#334155]">
+                  Chủ đề hoặc yêu cầu bài học
+                </label>
+                <input
+                  id="ai-les-topic"
+                  type="text"
+                  value={aiTopic}
+                  onChange={(e) => setAiTopic(e.target.value)}
+                  placeholder="Ví dụ: Solar System & 8 Planets, hoặc Space Travel & Past Simple"
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="ai-les-unit" className="block text-xs font-bold text-[#334155]">
+                  Tên Unit (tùy chọn)
+                </label>
+                <input
+                  id="ai-les-unit"
+                  type="text"
+                  value={aiUnitLabel}
+                  onChange={(e) => setAiUnitLabel(e.target.value)}
+                  placeholder="Unit 6 · Buổi 1"
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="ai-les-count" className="block text-xs font-bold text-[#334155]">
+                  Số từ vựng
+                </label>
+                <select
+                  id="ai-les-count"
+                  value={aiVocabCount}
+                  onChange={(e) => setAiVocabCount(Number(e.target.value))}
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
+                >
+                  <option value={6}>6 từ trọng tâm</option>
+                  <option value={8}>8 từ trọng tâm</option>
+                  <option value={10}>10 từ trọng tâm</option>
+                  <option value={12}>12 từ trọng tâm</option>
+                  <option value={15}>15 từ trọng tâm</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl p-3.5 space-y-2">
+                <p className="text-xs font-bold text-[#334155]">Nguồn tài nguyên tự động thu thập</p>
+                <div className="grid grid-cols-2 gap-2 text-xs text-[#334155]">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={aiIncludeWeb}
+                      onChange={(e) => setAiIncludeWeb(e.target.checked)}
+                      className="rounded border-[#94A3B8]"
+                    />
+                    <span>Kiến thức Internet</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={aiIncludeImages}
+                      onChange={(e) => setAiIncludeImages(e.target.checked)}
+                      className="rounded border-[#94A3B8]"
+                    />
+                    <span>Ảnh minh họa từ vựng</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={aiIncludeAudio}
+                      onChange={(e) => setAiIncludeAudio(e.target.checked)}
+                      className="rounded border-[#94A3B8]"
+                    />
+                    <span>Audio phát âm &amp; IPA</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={aiIncludeVideo}
+                      onChange={(e) => setAiIncludeVideo(e.target.checked)}
+                      className="rounded border-[#94A3B8]"
+                    />
+                    <span>Video YouTube giáo dục</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer col-span-2 pt-1 border-t border-[#DCE7F5]">
+                    <input
+                      type="checkbox"
+                      checked={aiIncludeWorksheet}
+                      onChange={(e) => setAiIncludeWorksheet(e.target.checked)}
+                      className="rounded border-[#94A3B8]"
+                    />
+                    <span className="font-semibold text-[#0369A1]">
+                      Tạo kèm Worksheet kiểm tra đọc hiểu / xem video (bản nháp)
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="ai-les-notes" className="block text-xs font-bold text-[#334155]">
+                  Yêu cầu sư phạm thêm (tùy chọn)
+                </label>
+                <textarea
+                  id="ai-les-notes"
+                  rows={4}
+                  value={aiExtraNotes}
+                  onChange={(e) => setAiExtraNotes(e.target.value)}
+                  placeholder="Ví dụ: Thiết kế theo dạng kể chuyện, lồng ghép so sánh hơn, có câu hỏi thảo luận cuối bài..."
+                  className="mt-1.5 w-full px-3.5 py-2 text-xs sm:text-sm bg-white border border-[#BFDBFE] rounded-xl focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
+                />
+              </div>
+            </div>
+
+            {aiRunning && (
+              <div
+                role="status"
+                className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-4 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#0369A1]">
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    <span>{aiPhaseMessage || 'Đang xử lý...'}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleStopAiDesigner}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 rounded-xl transition-colors whitespace-nowrap"
+                  >
+                    <Square className="w-3 h-3" />
+                    <span>Dừng tạo</span>
+                  </button>
+                </div>
+                {aiLogs.length > 0 && (
+                  <ul className="space-y-1 text-xs text-[#475569] pl-6 list-disc">
+                    {aiLogs.map((log, i) => (
+                      <li key={i}>{log}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {aiError && (
+              <p role="alert" className="text-xs font-semibold text-rose-600">
+                {aiError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="submit"
+                disabled={aiRunning}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all disabled:opacity-60 whitespace-nowrap"
+              >
+                {aiRunning ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Đang tìm nguồn &amp; soạn bài...</span>
+                  </>
+                ) : (
+                  <>
+                    <Wand2 className="w-4 h-4" />
+                    <span>Bắt đầu tự động thiết kế bài học</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        )}
 
         {seedMessage && (
           <p className="mt-4 text-xs sm:text-sm font-bold text-[#059669]">{seedMessage}</p>
@@ -693,9 +1118,30 @@ export function TeacherLessonsPanel({
               </div>
             </div>
 
+            {aiSources.length > 0 && (
+              <div className="bg-[#F8FBFF] border border-[#DCE7F5] rounded-2xl p-4 space-y-2">
+                <p className="text-xs font-bold text-[#0369A1]">
+                  Nguồn Internet &amp; học liệu đã kiểm chứng được nhúng trong bản nháp
+                </p>
+                <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[#5A6577]">
+                  {aiSources.map((src, idx) => (
+                    <a
+                      key={idx}
+                      href={src.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-[#0369A1] hover:underline"
+                    >
+                      {src.title}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div>
               <label htmlFor="les-content" className="block text-xs font-bold text-[#334155]">
-                Nội dung bài giảng (dùng # cho tiêu đề, - cho gạch đầu dòng)
+                Nội dung bài giảng (# tiêu đề, - gạch đầu dòng, ![mô tả](url), [audio:tên](url), [video:tên](youtube_url))
               </label>
               <textarea
                 id="les-content"
@@ -776,12 +1222,13 @@ export function TeacherLessonsPanel({
             </div>
 
             <div>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <label htmlFor="les-vocab" className="block text-xs font-bold text-[#334155]">
                   Từ vựng trọng tâm của bài (tùy chọn · Nghĩa | English | Từ loại | IPA | Ví dụ)
                 </label>
                 <span className="text-xs font-semibold text-[#64748B] tabular-nums">
                   {previewVocab.length} từ
+                  {vocabWithImagesCount > 0 ? ` · ${vocabWithImagesCount} ảnh minh họa` : ''}
                 </span>
               </div>
               <textarea
@@ -793,6 +1240,23 @@ export function TeacherLessonsPanel({
                 className="mt-1.5 w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl focus:bg-white focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 outline-none"
               />
             </div>
+
+            {pendingWorksheet && pendingWorksheet.questions.length > 0 && (
+              <label className="flex items-start gap-2.5 bg-[#FFFBEB] border border-[#FDE68A] rounded-2xl p-4 text-xs text-[#334155] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={saveLinkedWorksheet}
+                  onChange={(e) => setSaveLinkedWorksheet(e.target.checked)}
+                  className="mt-0.5 rounded border-[#D97706]"
+                />
+                <span>
+                  <strong className="text-[#B45309]">
+                    Lưu kèm Worksheet "{pendingWorksheet.title}" ({pendingWorksheet.questions.length} câu hỏi · trạng thái Nháp)
+                  </strong>{' '}
+                  — cô giáo có thể chỉnh sửa thêm trong tab Worksheet trước khi mở cho học sinh làm.
+                </span>
+              </label>
+            )}
 
             {formError && (
               <p role="alert" className="text-xs font-semibold text-rose-600">
@@ -813,7 +1277,15 @@ export function TeacherLessonsPanel({
                 disabled={saving}
                 className="px-5 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-xl shadow-xs transition-all disabled:opacity-60"
               >
-                {saving ? 'Đang lưu...' : editingId ? 'Cập nhật bài học' : 'Lưu & Đăng bài học'}
+                {saving
+                  ? 'Đang lưu...'
+                  : editingId
+                  ? status === 'draft'
+                    ? 'Cập nhật bản nháp'
+                    : 'Cập nhật & Đăng bài'
+                  : status === 'draft'
+                  ? 'Lưu bản nháp'
+                  : 'Lưu & Đăng bài học'}
               </button>
             </div>
           </form>

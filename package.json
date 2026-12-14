@@ -12,6 +12,7 @@
     "clean": "rm -rf .next dist"
   },
   "dependencies": {
+    "@anthropic-ai/claude-code": "^2.1.346",
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@google/genai": "^2.32.0",
     "@types/three": "^0.187.0",

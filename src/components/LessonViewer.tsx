@@ -29,6 +29,11 @@ import { ClassLesson, ClassWorksheet, TeacherAssignment } from '../utils/firesto
 import { sanitizeClassroomCopy } from '../utils/companion';
 import { speakEnglish } from '../utils/speech';
 import { emitLiveActivityEvent } from '../utils/petBridge';
+import {
+  buildSafeYouTubeEmbedUrl,
+  isSafeExternalHttpUrl,
+  parseLessonMediaLine,
+} from '../utils/lessonMedia';
 import { ArtisticImageFrame } from './ArtisticImageFrame';
 import { BrandLogo } from './BrandLogo';
 import { assetUrl } from '../utils/assetUrl';
@@ -60,11 +65,152 @@ interface LessonViewerProps {
   onGoHome: () => void;
 }
 
+function renderInlineEmphasis(text: string) {
+  const parts = text.split(/(\*\*[^*]{1,120}\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-bold text-[#0F2744]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+function LessonMediaImage({ url, alt }: { url: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <figure className="my-4 rounded-2xl border border-[#DCE7F5] bg-[#F8FBFF] p-5 flex items-center gap-3 text-xs text-[#5A6577]">
+        <Images className="w-5 h-5 text-[#0284C7] shrink-0" />
+        <span>{alt || 'Ảnh minh họa bài học'}</span>
+      </figure>
+    );
+  }
+
+  return (
+    <figure className="my-5 rounded-2xl border border-[#DCE7F5] bg-[#F8FBFF] overflow-hidden max-w-2xl">
+      <div className="bg-white flex items-center justify-center max-h-[380px] overflow-hidden">
+        <img
+          src={url}
+          alt={alt}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="w-full max-h-[380px] object-contain"
+        />
+      </div>
+      {alt && (
+        <figcaption className="px-4 py-2.5 text-xs text-[#5A6577] border-t border-[#DCE7F5]">
+          {alt}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
+function LessonMediaAudio({ url, label }: { url: string; label: string }) {
+  return (
+    <div className="my-4 rounded-2xl border border-[#BFDBFE] bg-[#F8FBFF] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <Volume2 className="w-4 h-4 text-[#0284C7] shrink-0" />
+        <span className="text-xs sm:text-sm font-bold text-[#0F2744] truncate">{label}</span>
+      </div>
+      <audio
+        controls
+        preload="none"
+        src={url}
+        className="w-full sm:w-72 h-9 shrink-0"
+      />
+    </div>
+  );
+}
+
+function LessonMediaVideo({
+  title,
+  url,
+  youtubeId,
+}: {
+  title: string;
+  url: string;
+  youtubeId: string;
+}) {
+  const embedUrl = buildSafeYouTubeEmbedUrl(youtubeId);
+  if (!embedUrl) return null;
+
+  return (
+    <figure className="no-print my-5 rounded-2xl border border-[#DCE7F5] bg-[#F8FBFF] overflow-hidden">
+      <div className="aspect-video w-full bg-[#0F2744]">
+        <iframe
+          src={embedUrl}
+          title={title}
+          loading="lazy"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+          sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+          className="w-full h-full border-0"
+        />
+      </div>
+      <figcaption className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-[#5A6577] border-t border-[#DCE7F5]">
+        <span className="font-semibold text-[#0F2744] truncate">{title}</span>
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-bold text-[#0284C7] hover:underline whitespace-nowrap shrink-0"
+        >
+          Mở trên YouTube
+        </a>
+      </figcaption>
+    </figure>
+  );
+}
+
+function VocabThumbnail({ src, alt }: { src: string; alt: string }) {
+  const [hidden, setHidden] = useState(false);
+  if (hidden || !isSafeExternalHttpUrl(src)) return null;
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setHidden(true)}
+      className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover border border-[#DCE7F5] bg-[#F8FBFF] shrink-0"
+    />
+  );
+}
+
 function renderFormattedLine(line: string, index: number) {
   const trimmed = line.trim();
   if (!trimmed) {
     return <div key={index} className="h-3" />;
   }
+
+  const mediaBlock = parseLessonMediaLine(trimmed);
+  if (mediaBlock) {
+    if (mediaBlock.kind === 'image') {
+      return <LessonMediaImage key={index} url={mediaBlock.url} alt={mediaBlock.alt} />;
+    }
+    if (mediaBlock.kind === 'audio') {
+      return <LessonMediaAudio key={index} url={mediaBlock.url} label={mediaBlock.label} />;
+    }
+    if (mediaBlock.kind === 'video') {
+      return (
+        <LessonMediaVideo
+          key={index}
+          title={mediaBlock.title}
+          url={mediaBlock.url}
+          youtubeId={mediaBlock.youtubeId}
+        />
+      );
+    }
+  }
+
   if (trimmed.startsWith('## ')) {
     return (
       <h3
@@ -95,7 +241,7 @@ function renderFormattedLine(line: string, index: number) {
           className="mt-2 w-2 h-2 rounded-full bg-[#E08A1E] shrink-0"
           aria-hidden="true"
         />
-        <span>{trimmed.slice(2)}</span>
+        <span>{renderInlineEmphasis(trimmed.slice(2))}</span>
       </div>
     );
   }
@@ -104,7 +250,7 @@ function renderFormattedLine(line: string, index: number) {
       key={index}
       className="text-sm sm:text-base text-[#334155] leading-relaxed py-0.5"
     >
-      {trimmed}
+      {renderInlineEmphasis(trimmed)}
     </p>
   );
 }
@@ -620,6 +766,7 @@ export function LessonViewer({
                       <span className="w-7 h-7 rounded-lg bg-[#E0F2FE] text-[#0369A1] font-mono text-xs font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5">
                         {String(idx + 1).padStart(2, '0')}
                       </span>
+                      {item.image && <VocabThumbnail src={item.image} alt={item.en} />}
                       <div className="min-w-0">
                         <div className="flex items-baseline gap-2 flex-wrap">
                           <span className="font-display text-base sm:text-lg font-extrabold text-[#0F2744]">

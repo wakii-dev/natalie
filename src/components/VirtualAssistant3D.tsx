@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Brain,
   Cookie,
+  ExternalLink,
   Footprints,
   Gamepad2,
   Heart,
@@ -214,6 +215,12 @@ interface MiniQuizQuestion {
   options: VocabItem[];
 }
 
+interface AssistantResourceLink {
+  title: string;
+  url: string;
+  kind: 'web' | 'image' | 'audio' | 'video';
+}
+
 interface ChatMessage {
   id: string;
   sender: 'user' | 'assistant';
@@ -221,6 +228,9 @@ interface ChatMessage {
   englishPhrase?: string;
   suggestedAction?: AssistantNavTarget | 'none';
   suggestedActionLabel?: string;
+  resources?: AssistantResourceLink[];
+  brainMode?: 'claude-code' | 'glm-fast' | 'gemini';
+  usedTools?: string[];
 }
 
 interface AssistantChatResponsePayload {
@@ -231,6 +241,9 @@ interface AssistantChatResponsePayload {
   moodDelta?: number;
   suggestedAction?: string;
   suggestedActionLabel?: string;
+  resources?: AssistantResourceLink[];
+  brainMode?: 'claude-code' | 'glm-fast' | 'gemini';
+  usedTools?: string[];
   code?: string;
   error?: string;
 }
@@ -368,6 +381,7 @@ export function VirtualAssistant3D({
   const [chatInput, setChatInput] = useState('');
   const [pendingPrefillQuestion, setPendingPrefillQuestion] = useState<string | null>(null);
   const [chatLoading, setChatLoading] = useState(false);
+  const [claudeCodeMode, setClaudeCodeMode] = useState(false);
   const [chatError, setChatError] = useState<{
     code?: string;
     message: string;
@@ -1793,6 +1807,7 @@ export function VirtualAssistant3D({
           body: JSON.stringify({
             message: trimmed,
             history: historyPayload,
+            ...(claudeCodeMode ? { useClaudeCode: true } : {}),
             context: {
               companionName: companion.companionName,
               companionType: companion.companionType,
@@ -1851,6 +1866,15 @@ export function VirtualAssistant3D({
             ? (data.suggestedAction as AssistantNavTarget)
             : 'none';
 
+        const safeResources = Array.isArray(data.resources)
+          ? data.resources.filter(
+              (r) =>
+                r &&
+                typeof r.url === 'string' &&
+                (r.url.startsWith('https://') || r.url.startsWith('http://'))
+            )
+          : undefined;
+
         const assistantMsg: ChatMessage = {
           id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           sender: 'assistant',
@@ -1858,6 +1882,9 @@ export function VirtualAssistant3D({
           englishPhrase: data.englishPhrase?.trim() || undefined,
           suggestedAction,
           suggestedActionLabel: data.suggestedActionLabel?.trim() || undefined,
+          resources: safeResources && safeResources.length > 0 ? safeResources : undefined,
+          brainMode: data.brainMode,
+          usedTools: Array.isArray(data.usedTools) ? data.usedTools : undefined,
         };
         setChatMessages((prev) => [...prev.slice(-24), assistantMsg]);
         setHappiness(nextHappiness);
@@ -1900,6 +1927,7 @@ export function VirtualAssistant3D({
       activeDeck?.title,
       chatLoading,
       chatMessages,
+      claudeCodeMode,
       companion.companionName,
       companion.companionType,
       companion.streak,
@@ -2438,6 +2466,23 @@ export function VirtualAssistant3D({
                       </div>
                     )}
 
+                    {!isUser && msg.resources && msg.resources.length > 0 && (
+                      <div className="mt-2 space-y-1">
+                        {msg.resources.map((resItem, rIdx) => (
+                          <a
+                            key={`${resItem.url}-${rIdx}`}
+                            href={resItem.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-white border border-[#DCE7F5] hover:border-[#0EA5E9] text-[11px] font-semibold text-[#0F2744] transition-colors"
+                          >
+                            <span className="truncate">{resItem.title}</span>
+                            <ExternalLink className="w-3 h-3 text-[#0284C7] shrink-0" />
+                          </a>
+                        ))}
+                      </div>
+                    )}
+
                     {!isUser && msg.suggestedAction && msg.suggestedAction !== 'none' && (
                       <button
                         type="button"
@@ -2452,6 +2497,15 @@ export function VirtualAssistant3D({
                         <span>→</span>
                       </button>
                     )}
+
+                    {!isUser && msg.brainMode === 'claude-code' && (
+                      <p className="mt-1.5 text-[10px] font-semibold text-[#64748B]">
+                        Claude Code
+                        {msg.usedTools && msg.usedTools.length > 0
+                          ? ` · ${msg.usedTools.join(', ')}`
+                          : ''}
+                      </p>
+                    )}
                   </div>
                 </div>
               );
@@ -2460,7 +2514,9 @@ export function VirtualAssistant3D({
             {chatLoading && (
               <div className="flex items-start">
                 <div className="bg-white border border-[#DCE7F5] rounded-2xl rounded-bl-sm px-3 py-2 text-xs font-semibold text-[#64748B]">
-                  {companion.companionName} đang suy nghĩ...
+                  {claudeCodeMode
+                    ? `${companion.companionName} đang dùng Claude Code...`
+                    : `${companion.companionName} đang suy nghĩ...`}
                 </div>
               </div>
             )}
@@ -2519,6 +2575,24 @@ export function VirtualAssistant3D({
                 {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setClaudeCodeMode((prev) => !prev)}
+              disabled={chatLoading}
+              title={
+                claudeCodeMode
+                  ? 'Claude Code Brain đang bật (bấm để về chế độ tự động)'
+                  : 'Bật Claude Code Brain (tra cứu Internet & dùng skill)'
+              }
+              aria-pressed={claudeCodeMode}
+              className={`sanctuary-btn-spring w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                claudeCodeMode
+                  ? 'bg-[#0EA5E9] text-white'
+                  : 'bg-white/45 hover:bg-white/75 text-[#334155] hover:text-[#091830]'
+              }`}
+            >
+              <Brain className="w-3.5 h-3.5" />
+            </button>
             <div className="min-w-0 flex-1 flex items-center gap-1 rounded-full bg-white/52 focus-within:bg-white/80 border border-white/65 focus-within:border-[#0284C7] pl-3.5 pr-1 py-1 transition-all duration-200">
               <input
                 ref={chatInputRef}
@@ -2526,7 +2600,11 @@ export function VirtualAssistant3D({
                 value={chatInput}
                 maxLength={600}
                 onChange={(e) => setChatInput(e.target.value)}
-                placeholder={`Nhắn với ${companion.companionName}...`}
+                placeholder={
+                  claudeCodeMode
+                    ? `Hỏi ${companion.companionName} (Claude Code)...`
+                    : `Nhắn với ${companion.companionName}...`
+                }
                 disabled={chatLoading}
                 className="min-w-0 flex-1 bg-transparent text-xs outline-none text-[#091830] placeholder:text-[#475569] disabled:opacity-60"
               />

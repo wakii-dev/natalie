@@ -9,6 +9,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  ShieldCheck,
   Sparkles,
   Square,
   Trash2,
@@ -194,6 +195,19 @@ export function TeacherLessonsPanel({
     questions: WorksheetQuestion[];
   } | null>(null);
   const [saveLinkedWorksheet, setSaveLinkedWorksheet] = useState(true);
+  const [checkingGlm, setCheckingGlm] = useState(false);
+  const [glmCheckResult, setGlmCheckResult] = useState<{
+    ok: boolean;
+    hasToken: boolean;
+    hasClaudeCli: boolean;
+    hasLessonSkill: boolean;
+    hasResearchKit: boolean;
+    claudeVersion?: string;
+    baseUrl: string;
+    model: string;
+    diagnostics?: string[];
+    error?: string;
+  } | null>(null);
   const aiAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -495,6 +509,28 @@ export function TeacherLessonsPanel({
     } finally {
       aiAbortRef.current = null;
       setAiRunning(false);
+    }
+  };
+
+  const handleCheckGlmConnection = async () => {
+    setCheckingGlm(true);
+    try {
+      const res = await fetch('/api/lessons/check-glm', { method: 'POST' });
+      const data = (await res.json()) as NonNullable<typeof glmCheckResult>;
+      setGlmCheckResult(data);
+    } catch {
+      setGlmCheckResult({
+        ok: false,
+        hasToken: false,
+        hasClaudeCli: false,
+        hasLessonSkill: false,
+        hasResearchKit: false,
+        baseUrl: 'https://api.z.ai/api/anthropic',
+        model: 'glm-4.6',
+        error: 'Không gọi được endpoint kiểm tra kết nối máy chủ.',
+      });
+    } finally {
+      setCheckingGlm(false);
     }
   };
 
@@ -856,7 +892,64 @@ export function TeacherLessonsPanel({
               </p>
             )}
 
-            <div className="flex items-center justify-end gap-2.5">
+            {glmCheckResult && (
+              <div
+                role="status"
+                className={`rounded-2xl border p-3.5 text-xs space-y-1.5 ${
+                  glmCheckResult.ok
+                    ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                    : 'bg-amber-50/80 border-amber-200 text-amber-950'
+                }`}
+              >
+                <p className="font-bold">
+                  {glmCheckResult.ok
+                    ? 'Kết nối GLM + Claude Code đã sẵn sàng hoạt động'
+                    : 'Claude Code đã cài nhưng chưa kết nối được GLM'}
+                </p>
+                <p className="text-[11px] opacity-90">
+                  {glmCheckResult.hasClaudeCli
+                    ? `Claude CLI${glmCheckResult.claudeVersion ? ` v${glmCheckResult.claudeVersion}` : ''}`
+                    : 'Thiếu Claude CLI'}
+                  {' · '}
+                  {glmCheckResult.hasLessonSkill ? 'Skill lesson-architect' : 'Thiếu Skill'}
+                  {' · '}
+                  {glmCheckResult.hasResearchKit ? 'Bộ tìm nguồn research.mjs' : 'Thiếu research.mjs'}
+                  {' · '}
+                  {`${glmCheckResult.model} (${glmCheckResult.baseUrl})`}
+                </p>
+                {glmCheckResult.error && (
+                  <p className="font-semibold text-rose-700 pt-0.5">{glmCheckResult.error}</p>
+                )}
+                {glmCheckResult.diagnostics && glmCheckResult.diagnostics.length > 0 && !glmCheckResult.ok && (
+                  <ul className="pt-1 space-y-0.5 text-[11px] text-[#475569] list-disc pl-4">
+                    {glmCheckResult.diagnostics.map((line, idx) => (
+                      <li key={idx}>{line}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <button
+                type="button"
+                onClick={() => void handleCheckGlmConnection()}
+                disabled={aiRunning || checkingGlm}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#0F2744] bg-white hover:bg-[#F8FBFF] border border-[#BFDBFE] rounded-xl transition-colors disabled:opacity-60 whitespace-nowrap"
+              >
+                {checkingGlm ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0284C7]" />
+                    <span>Đang thử kết nối GLM...</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#0284C7]" />
+                    <span>Kiểm tra kết nối GLM + Claude Code</span>
+                  </>
+                )}
+              </button>
+
               <button
                 type="submit"
                 disabled={aiRunning}

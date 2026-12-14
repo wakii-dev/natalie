@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "tsc --noEmit",
     "test": "vitest run",
+    "claude:check": "node tools/lesson-kit/check-glm.mjs",
     "clean": "rm -rf .next dist"
   },
   "dependencies": {

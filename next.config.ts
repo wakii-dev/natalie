@@ -5,12 +5,22 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['wakii-cc-driver'],
   outputFileTracingIncludes: {
     '/api/lessons/auto-generate': [
-      './.claude/skills/**/*',
+      './.claude/**/*',
+      './tools/lesson-kit/**/*',
+      './node_modules/@anthropic-ai/**/*',
+    ],
+    '/api/lessons/check-glm': [
+      './.claude/**/*',
+      './tools/lesson-kit/**/*',
+      './node_modules/@anthropic-ai/**/*',
+    ],
+    '/api/assistant/chat': [
+      './.claude/**/*',
       './tools/lesson-kit/**/*',
       './node_modules/@anthropic-ai/**/*',
     ],
     '/api/health': [
-      './.claude/skills/**/*',
+      './.claude/**/*',
       './tools/lesson-kit/**/*',
       './node_modules/@anthropic-ai/**/*',
     ],

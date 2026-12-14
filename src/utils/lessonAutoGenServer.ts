@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ClaudeDriver, type DriverOptions, type DriverResult } from 'wakii-cc-driver';
@@ -171,28 +172,449 @@ export function summarizeToolUse(toolName: string, input: Record<string, unknown
   return `Đang dùng công cụ ${toolName}...`;
 }
 
-export function createLessonClaudeDriver(token: string): ClaudeDriver {
-  const baseUrl = process.env.CC_DRIVER_GLM_BASE_URL?.trim();
-  const model = process.env.CC_DRIVER_GLM_MODEL?.trim();
+export function normalizeApiToken(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .replace(/^Bearer\s+/i, '')
+    .trim();
+}
+
+export interface DetectedGlmEndpoint {
+  ok: boolean;
+  provider: 'glm' | 'claude';
+  baseUrl: string;
+  model: string;
+  haikuModel: string;
+  token: string;
+  tokenSource: string;
+  diagnostics: string[];
+}
+
+async function probeAnthropicMessagesEndpoint(params: {
+  baseUrl: string;
+  model: string;
+  token: string;
+  useXApiKeyOnly?: boolean;
+}): Promise<{ ok: boolean; status: number; body: string }> {
+  const url = `${params.baseUrl.replace(/\/+$/, '')}/v1/messages`;
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'anthropic-version': '2023-06-01',
+    'x-api-key': params.token,
+  };
+  if (!params.useXApiKeyOnly) {
+    headers.Authorization = `Bearer ${params.token}`;
+  }
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model: params.model,
+      max_tokens: 16,
+      messages: [{ role: 'user', content: 'Reply OK' }],
+    }),
+    signal: AbortSignal.timeout(8_000),
+  });
+  const body = (await res.text().catch(() => '')).slice(0, 200);
+  return { ok: res.ok, status: res.status, body };
+}
+
+async function probeOpenAiChatEndpoint(params: {
+  baseUrl: string;
+  model: string;
+  token: string;
+}): Promise<{ ok: boolean; status: number; body: string }> {
+  const url = `${params.baseUrl.replace(/\/+$/, '')}/chat/completions`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${params.token}`,
+    },
+    body: JSON.stringify({
+      model: params.model,
+      max_tokens: 16,
+      messages: [{ role: 'user', content: 'Reply OK' }],
+    }),
+    signal: AbortSignal.timeout(8_000),
+  });
+  const body = (await res.text().catch(() => '')).slice(0, 200);
+  return { ok: res.ok, status: res.status, body };
+}
+
+export async function detectWorkingGlmConfig(
+  tokenOverride?: string
+): Promise<DetectedGlmEndpoint> {
+  const customBaseUrl = process.env.CC_DRIVER_GLM_BASE_URL?.trim();
+  const model = process.env.CC_DRIVER_GLM_MODEL?.trim() || 'glm-4.6';
+  const haikuModel = process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL?.trim() || 'glm-4.5-air';
+
+  const candidates: Array<{ source: string; token: string }> = [];
+  const pushCandidate = (source: string, raw: string | undefined) => {
+    const cleaned = normalizeApiToken(raw);
+    if (cleaned && !candidates.some((c) => c.token === cleaned)) {
+      candidates.push({ source, token: cleaned });
+    }
+  };
+
+  if (tokenOverride) pushCandidate('override', tokenOverride);
+  pushCandidate('CC_DRIVER_GLM_AUTH_TOKEN', process.env.CC_DRIVER_GLM_AUTH_TOKEN);
+  pushCandidate('ANTHROPIC_AUTH_TOKEN', process.env.ANTHROPIC_AUTH_TOKEN);
+  pushCandidate('ZAI_API_KEY', process.env.ZAI_API_KEY);
+  pushCandidate('GLM_API_KEY', process.env.GLM_API_KEY);
+  pushCandidate('BIGMODEL_API_KEY', process.env.BIGMODEL_API_KEY);
+  pushCandidate('ZHIPU_API_KEY', process.env.ZHIPU_API_KEY);
+  pushCandidate('ANTHROPIC_API_KEY', process.env.ANTHROPIC_API_KEY);
+
+  const diagnostics: string[] = [];
+
+  if (candidates.length === 0) {
+    return {
+      ok: false,
+      provider: 'glm',
+      baseUrl: customBaseUrl || 'https://api.z.ai/api/anthropic',
+      model,
+      haikuModel,
+      token: '',
+      tokenSource: 'none',
+      diagnostics: ['Không tìm thấy biến môi trường CC_DRIVER_GLM_AUTH_TOKEN / ANTHROPIC_AUTH_TOKEN.'],
+    };
+  }
+
+  const anthropicBases = [
+    ...(customBaseUrl ? [customBaseUrl] : []),
+    'https://api.z.ai/api/anthropic',
+    'https://open.bigmodel.cn/api/anthropic',
+  ].filter((v, i, arr) => arr.indexOf(v) === i);
+
+  for (const cand of candidates) {
+    if (cand.token.startsWith('sk-ant-')) {
+      try {
+        const res = await probeAnthropicMessagesEndpoint({
+          baseUrl: 'https://api.anthropic.com',
+          model: 'claude-3-5-haiku-latest',
+          token: cand.token,
+          useXApiKeyOnly: true,
+        });
+        diagnostics.push(`${cand.source} -> api.anthropic.com HTTP ${res.status}`);
+        if (res.ok) {
+          return {
+            ok: true,
+            provider: 'claude',
+            baseUrl: 'https://api.anthropic.com',
+            model: 'claude-sonnet-4-20250514',
+            haikuModel: 'claude-3-5-haiku-latest',
+            token: cand.token,
+            tokenSource: cand.source,
+            diagnostics,
+          };
+        }
+      } catch (err) {
+        diagnostics.push(`${cand.source} -> api.anthropic.com error: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    for (const base of anthropicBases) {
+      for (const testModel of [model, haikuModel, 'glm-4.5']) {
+        try {
+          const res = await probeAnthropicMessagesEndpoint({
+            baseUrl: base,
+            model: testModel,
+            token: cand.token,
+          });
+          diagnostics.push(`${cand.source} -> ${base} (${testModel}) HTTP ${res.status}: ${res.body}`);
+          if (res.ok) {
+            return {
+              ok: true,
+              provider: 'glm',
+              baseUrl: base,
+              model: testModel === 'glm-4.5' ? 'glm-4.5' : model,
+              haikuModel,
+              token: cand.token,
+              tokenSource: cand.source,
+              diagnostics,
+            };
+          }
+          // Only retry other model names if error suggests model issue rather than 401 auth failure
+          if (res.status === 401 || res.status === 403) break;
+        } catch (err) {
+          diagnostics.push(`${cand.source} -> ${base} error: ${err instanceof Error ? err.message : String(err)}`);
+          break;
+        }
+      }
+    }
+
+    // Also probe PaaS OpenAI-compatible endpoints to identify general vs coding-plan keys
+    for (const paasBase of [
+      'https://api.z.ai/api/coding/paas/v4',
+      'https://api.z.ai/api/paas/v4',
+      'https://open.bigmodel.cn/api/paas/v4',
+    ]) {
+      try {
+        const res = await probeOpenAiChatEndpoint({
+          baseUrl: paasBase,
+          model,
+          token: cand.token,
+        });
+        diagnostics.push(`${cand.source} -> ${paasBase} HTTP ${res.status}: ${res.body}`);
+      } catch (err) {
+        diagnostics.push(`${cand.source} -> ${paasBase} error: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    // Check legacy Zhipu HS256 JWT exchange if key matches <id>.<secret>
+    const dotIdx = cand.token.indexOf('.');
+    if (dotIdx > 0 && dotIdx < cand.token.length - 1 && cand.token.indexOf('.', dotIdx + 1) === -1) {
+      try {
+        const keyId = cand.token.slice(0, dotIdx);
+        const secret = cand.token.slice(dotIdx + 1);
+        const now = Date.now();
+        const b64u = (obj: unknown) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+        const signingInput = `${b64u({ alg: 'HS256', sign_type: 'SIGN' })}.${b64u({ api_key: keyId, exp: now + 300_000, timestamp: now })}`;
+        const sig = createHmac('sha256', secret).update(signingInput).digest('base64url');
+        const jwt = `${signingInput}.${sig}`;
+        for (const base of anthropicBases) {
+          const res = await probeAnthropicMessagesEndpoint({
+            baseUrl: base,
+            model,
+            token: jwt,
+          });
+          diagnostics.push(`${cand.source} (JWT) -> ${base} HTTP ${res.status}: ${res.body}`);
+          if (res.ok) {
+            return {
+              ok: true,
+              provider: 'glm',
+              baseUrl: base,
+              model,
+              haikuModel,
+              token: jwt,
+              tokenSource: `${cand.source} (JWT)`,
+              diagnostics,
+            };
+          }
+        }
+      } catch {
+        // ignore JWT format issues
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    provider: 'glm',
+    baseUrl: customBaseUrl || 'https://api.z.ai/api/anthropic',
+    model,
+    haikuModel,
+    token: candidates[0].token,
+    tokenSource: candidates[0].source,
+    diagnostics,
+  };
+}
+
+export function createLessonClaudeDriver(
+  token: string,
+  overrides?: { baseUrl?: string; model?: string; haikuModel?: string; provider?: 'glm' | 'claude' }
+): ClaudeDriver {
+  const baseUrl = overrides?.baseUrl?.trim() || process.env.CC_DRIVER_GLM_BASE_URL?.trim();
+  const model = overrides?.model?.trim() || process.env.CC_DRIVER_GLM_MODEL?.trim() || 'glm-4.6';
+  const haikuModel =
+    overrides?.haikuModel?.trim() || process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL?.trim() || 'glm-4.5-air';
+  const cleanToken = normalizeApiToken(token);
+  const provider = overrides?.provider || 'glm';
 
   const opts: DriverOptions = {
-    provider: 'glm',
+    provider,
     providerProfile: {
-      authToken: token,
+      authToken: cleanToken,
       ...(baseUrl ? { baseUrl } : {}),
-      ...(model ? { model } : {}),
+      model,
     },
     workdir: process.cwd(),
     claudeCommand: resolveClaudeBinaryPath(),
     skills: ['lesson-architect'],
     permissions: {
-      mode: 'bypassPermissions',
+      mode: 'default',
       allowedTools: ['Bash', 'Read'],
+      disallowedTools: ['Edit', 'Write', 'WebFetch', 'WebSearch'],
     },
     maxTurns: 8,
+    env: {
+      ANTHROPIC_API_KEY: '',
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+      API_TIMEOUT_MS: '300000',
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: haikuModel,
+      ANTHROPIC_DEFAULT_SONNET_MODEL: model,
+      ANTHROPIC_DEFAULT_OPUS_MODEL: model,
+    },
   };
 
   return new ClaudeDriver(opts);
+}
+
+export interface GlmClaudeProbeResult {
+  ok: boolean;
+  hasToken: boolean;
+  hasClaudeCli: boolean;
+  hasLessonSkill: boolean;
+  hasResearchKit: boolean;
+  claudeVersion?: string;
+  baseUrl: string;
+  model: string;
+  diagnostics?: string[];
+  error?: string;
+}
+
+export async function probeGlmClaudeSetup(
+  tokenOverride?: string
+): Promise<GlmClaudeProbeResult> {
+  const cwd = process.cwd();
+  const hasClaudeCli = hasLocalClaudeBinary(cwd);
+  const hasLessonSkill = existsSync(
+    join(cwd, '.claude', 'skills', 'lesson-architect', 'SKILL.md')
+  );
+  const hasResearchKit = existsSync(join(cwd, 'tools', 'lesson-kit', 'research.mjs'));
+
+  const detected = await detectWorkingGlmConfig(tokenOverride);
+
+  if (!detected.token) {
+    return {
+      ok: false,
+      hasToken: false,
+      hasClaudeCli,
+      hasLessonSkill,
+      hasResearchKit,
+      baseUrl: detected.baseUrl,
+      model: detected.model,
+      diagnostics: detected.diagnostics,
+      error:
+        'Chưa thiết lập CC_DRIVER_GLM_AUTH_TOKEN trong Settings > Secrets.',
+    };
+  }
+
+  const healthDriver = createLessonClaudeDriver(detected.token, {
+    baseUrl: detected.baseUrl,
+    model: detected.model,
+    haikuModel: detected.haikuModel,
+    provider: detected.provider,
+  });
+  const health = await healthDriver.checkHealth();
+  if (!health.ok) {
+    return {
+      ok: false,
+      hasToken: true,
+      hasClaudeCli,
+      hasLessonSkill,
+      hasResearchKit,
+      baseUrl: detected.baseUrl,
+      model: detected.model,
+      diagnostics: detected.diagnostics,
+      error: health.error || 'Không chạy được Claude Code CLI.',
+    };
+  }
+
+  if (!detected.ok) {
+    return {
+      ok: false,
+      hasToken: true,
+      hasClaudeCli,
+      hasLessonSkill,
+      hasResearchKit,
+      claudeVersion: health.version,
+      baseUrl: detected.baseUrl,
+      model: detected.model,
+      diagnostics: detected.diagnostics,
+      error:
+        'Không endpoint GLM/Anthropic nào chấp nhận API key hiện tại (HTTP 401). Xem chi tiết diagnostics để biết key thuộc endpoint nào hoặc đã hết hạn.',
+    };
+  }
+
+  // Live Claude Code CLI round-trip through the verified endpoint
+  const pingDriver = new ClaudeDriver({
+    provider: detected.provider,
+    providerProfile: {
+      authToken: detected.token,
+      baseUrl: detected.baseUrl,
+      model: detected.model,
+    },
+    workdir: cwd,
+    claudeCommand: resolveClaudeBinaryPath(cwd),
+    permissions: {
+      mode: 'default',
+      disallowedTools: ['Bash', 'Read', 'Edit', 'Write', 'WebFetch', 'WebSearch'],
+    },
+    maxTurns: 1,
+    env: {
+      ANTHROPIC_API_KEY: '',
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+      API_TIMEOUT_MS: '300000',
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: detected.haikuModel,
+      ANTHROPIC_DEFAULT_SONNET_MODEL: detected.model,
+      ANTHROPIC_DEFAULT_OPUS_MODEL: detected.model,
+    },
+  });
+
+  try {
+    const job = pingDriver.run({
+      task: 'Reply with exact word OK and nothing else.',
+    });
+    const timer = setTimeout(() => {
+      try {
+        job.cancel();
+      } catch {
+        // ignore cancel error
+      }
+    }, 30_000);
+    const res = await job.done.finally(() => clearTimeout(timer));
+    if (!res?.ok) {
+      const detail = res?.result ? String(res.result) : '';
+      const mapped = /401|403|expired|incorrect|no_credential|not logged in/i.test(detail)
+        ? 'Token GLM (CC_DRIVER_GLM_AUTH_TOKEN) hết hạn hoặc không đúng (HTTP 401). Vui lòng cập nhật token mới từ Z.AI.'
+        : detail || 'Claude Code không nhận được phản hồi hợp lệ từ GLM.';
+      return {
+        ok: false,
+        hasToken: true,
+        hasClaudeCli,
+        hasLessonSkill,
+        hasResearchKit,
+        claudeVersion: health.version,
+        baseUrl: detected.baseUrl,
+        model: detected.model,
+        diagnostics: detected.diagnostics,
+        error: mapped,
+      };
+    }
+
+    return {
+      ok: true,
+      hasToken: true,
+      hasClaudeCli,
+      hasLessonSkill,
+      hasResearchKit,
+      claudeVersion: health.version,
+      baseUrl: detected.baseUrl,
+      model: detected.model,
+      diagnostics: detected.diagnostics,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err || '');
+    const cleanErr = /401|403|expired|incorrect/i.test(msg)
+      ? 'Token GLM (CC_DRIVER_GLM_AUTH_TOKEN) hết hạn hoặc không đúng (HTTP 401). Vui lòng cập nhật token mới từ Z.AI.'
+      : msg || 'Không kết nối được Claude Code tới endpoint GLM.';
+    return {
+      ok: false,
+      hasToken: true,
+      hasClaudeCli,
+      hasLessonSkill,
+      hasResearchKit,
+      claudeVersion: health.version,
+      baseUrl: detected.baseUrl,
+      model: detected.model,
+      diagnostics: detected.diagnostics,
+      error: cleanErr,
+    };
+  }
 }
 
 export async function runLessonAutoGeneration(params: {

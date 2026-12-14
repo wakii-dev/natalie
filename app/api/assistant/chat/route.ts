@@ -1,5 +1,15 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { askLLM, type SafeParser } from 'wakii-cc-driver';
+import {
+  runAssistantClaudeCode,
+  sanitizeAssistantResources,
+  shouldUseClaudeCodeBrain,
+  type AssistantResourceItem,
+} from '../../../../src/utils/assistantClaudeBrain';
+import { normalizeApiToken } from '../../../../src/utils/lessonAutoGenServer';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 const VALID_EMOTIONS = new Set([
   'idle',
@@ -98,6 +108,7 @@ interface AssistantChatRequestBody {
   message?: string;
   history?: ChatHistoryTurn[];
   voiceEnglish?: boolean;
+  useClaudeCode?: boolean;
   context?: AssistantContextPayload;
 }
 
@@ -110,6 +121,9 @@ interface NormalizedAssistantPayload {
   suggestedAction: string;
   suggestedActionLabel: string;
   memoryNote: string;
+  resources?: AssistantResourceItem[];
+  brainMode?: 'claude-code' | 'glm-fast' | 'gemini';
+  usedTools?: string[];
 }
 
 function sanitizeText(value: unknown, maxLen: number): string {
@@ -247,10 +261,11 @@ export async function POST(req: Request) {
     return Response.json({ error: 'request entity too large' }, { status: 413 });
   }
 
-  const ccDriverToken =
-    process.env.CC_DRIVER_GLM_AUTH_TOKEN?.trim() ||
-    process.env.ANTHROPIC_AUTH_TOKEN?.trim() ||
-    '';
+  const ccDriverToken = normalizeApiToken(
+    process.env.CC_DRIVER_GLM_AUTH_TOKEN ||
+      process.env.ANTHROPIC_AUTH_TOKEN ||
+      ''
+  );
   const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || '';
 
   if (!ccDriverToken && !geminiApiKey) {
@@ -448,8 +463,37 @@ export async function POST(req: Request) {
   const parser = createAssistantReplyParser({ voiceEnglish });
 
   try {
-    // Primary LLM path: wakii-cc-driver (askLLM with GLM/Anthropic-compatible endpoint)
+    // Primary LLM path: Claude Code CLI (bubo-brain skill) for research/agentic requests or explicit toggle, then fast askLLM
     if (ccDriverToken) {
+      const useClaudeBrain = shouldUseClaudeCodeBrain({
+        message,
+        useClaudeCode: body.useClaudeCode,
+      });
+
+      if (useClaudeBrain) {
+        try {
+          const claudeRes = await runAssistantClaudeCode({
+            systemInstruction,
+            promptText,
+            voiceEnglish,
+            token: ccDriverToken,
+          });
+          const normalized = normalizeAssistantPayload(claudeRes.payload, { voiceEnglish });
+          const resources = sanitizeAssistantResources(claudeRes.payload.resources);
+          return Response.json({
+            ...normalized,
+            ...(resources.length > 0 ? { resources } : {}),
+            brainMode: 'claude-code',
+            usedTools: claudeRes.usedTools,
+          });
+        } catch (claudeErr) {
+          console.warn(
+            '[assistant/chat] Claude Code brain unavailable, falling back to fast GLM/Gemini:',
+            claudeErr instanceof Error ? claudeErr.message : String(claudeErr)
+          );
+        }
+      }
+
       const jsonContractInstruction = [
         systemInstruction,
         '',
@@ -485,7 +529,10 @@ export async function POST(req: Request) {
           timeoutMs: 30_000,
         });
 
-        return Response.json(normalizeAssistantPayload(result as unknown as Record<string, unknown>, { voiceEnglish }));
+        return Response.json({
+          ...normalizeAssistantPayload(result as unknown as Record<string, unknown>, { voiceEnglish }),
+          brainMode: 'glm-fast',
+        });
       } catch (ccErr) {
         if (!geminiApiKey) {
           throw ccErr;

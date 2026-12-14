@@ -282,3 +282,17 @@ describe('assistant chat tutor context', () => {
     expect(capturedSystem).not.toContain('w6');
   });
 });
+
+describe('assistant chat Claude Code brain fallback', () => {
+  it('useClaudeCode=true fallback mượt sang askLLM khi ClaudeDriver không khả dụng', async () => {
+    askLLM.mockResolvedValue({ ...GEMINI_REPLY, replyVi: 'Fallback GLM fast nè' });
+
+    const res = await POST(chatRequest({ message: 'Tìm video động vật biển', useClaudeCode: true }));
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.replyVi).toBe('Fallback GLM fast nè');
+    expect(data.brainMode).toBe('glm-fast');
+    expect(askLLM).toHaveBeenCalledOnce();
+  });
+});

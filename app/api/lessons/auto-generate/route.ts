@@ -1,5 +1,6 @@
 import {
   createLessonClaudeDriver,
+  detectWorkingGlmConfig,
   runLessonAutoGeneration,
   sanitizeLessonAutoGenRequest,
   type LessonSseEvent,
@@ -73,12 +74,9 @@ export async function POST(req: Request) {
     );
   }
 
-  const ccDriverToken =
-    process.env.CC_DRIVER_GLM_AUTH_TOKEN?.trim() ||
-    process.env.ANTHROPIC_AUTH_TOKEN?.trim() ||
-    '';
+  const detected = await detectWorkingGlmConfig();
 
-  if (!ccDriverToken) {
+  if (!detected.token) {
     return Response.json(
       {
         code: 'MISSING_CC_DRIVER_TOKEN',
@@ -86,6 +84,17 @@ export async function POST(req: Request) {
           'Chưa cấu hình CC_DRIVER_GLM_AUTH_TOKEN (hoặc ANTHROPIC_AUTH_TOKEN) trong Settings > Secrets để chạy GLM + Claude Code.',
       },
       { status: 503 }
+    );
+  }
+
+  if (!detected.ok) {
+    return Response.json(
+      {
+        code: 'AUTH_ERROR',
+        error:
+          'Token GLM (CC_DRIVER_GLM_AUTH_TOKEN) bị từ chối (HTTP 401) trên cả api.z.ai và open.bigmodel.cn. Vui lòng kiểm tra lại key trong Settings > Secrets.',
+      },
+      { status: 401 }
     );
   }
 
@@ -117,7 +126,12 @@ export async function POST(req: Request) {
         safeEnqueue(encoder.encode(': keepalive\n\n'));
       }, 12_000);
 
-      const driver = createLessonClaudeDriver(ccDriverToken);
+      const driver = createLessonClaudeDriver(detected.token, {
+        baseUrl: detected.baseUrl,
+        model: detected.model,
+        haikuModel: detected.haikuModel,
+        provider: detected.provider,
+      });
 
       void runLessonAutoGeneration({
         request: parsedRequest,

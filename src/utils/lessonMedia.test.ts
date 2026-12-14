@@ -14,6 +14,8 @@ import {
 } from './lessonMedia';
 import {
   buildLessonArchitectPrompt,
+  createLessonClaudeDriver,
+  probeGlmClaudeSetup,
   resolveClaudeBinaryPath,
   runLessonAutoGeneration,
   sanitizeLessonAutoGenRequest,
@@ -217,5 +219,41 @@ describe('lessonAutoGenServer', () => {
     expect(events.some((e) => e.type === 'tool')).toBe(true);
     expect(events.some((e) => e.type === 'thought')).toBe(true);
     expect(events.some((e) => e.type === 'result')).toBe(true);
+  });
+
+  it('configures ClaudeDriver with Z.AI GLM model aliases and non-essential traffic disabled', () => {
+    const driver = createLessonClaudeDriver('test-glm-token') as unknown as {
+      options?: {
+        provider?: string;
+        env?: Record<string, string>;
+        providerProfile?: { authToken?: string; model?: string };
+      };
+    };
+
+    const opts = driver.options ?? (driver as unknown as Record<string, unknown>);
+    expect(JSON.stringify(opts)).toContain('glm-4.5-air');
+    expect(JSON.stringify(opts)).toContain('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC');
+    expect(JSON.stringify(opts)).toContain('API_TIMEOUT_MS');
+  });
+
+  it('reports local Claude CLI, skill, and research kit status when GLM token is absent', async () => {
+    const prevCc = process.env.CC_DRIVER_GLM_AUTH_TOKEN;
+    const prevAnth = process.env.ANTHROPIC_AUTH_TOKEN;
+    delete process.env.CC_DRIVER_GLM_AUTH_TOKEN;
+    delete process.env.ANTHROPIC_AUTH_TOKEN;
+
+    try {
+      const probe = await probeGlmClaudeSetup();
+      expect(probe.ok).toBe(false);
+      expect(probe.hasToken).toBe(false);
+      expect(probe.hasClaudeCli).toBe(true);
+      expect(probe.hasLessonSkill).toBe(true);
+      expect(probe.hasResearchKit).toBe(true);
+      expect(probe.baseUrl).toBe('https://api.z.ai/api/anthropic');
+      expect(probe.error).toContain('CC_DRIVER_GLM_AUTH_TOKEN');
+    } finally {
+      if (prevCc !== undefined) process.env.CC_DRIVER_GLM_AUTH_TOKEN = prevCc;
+      if (prevAnth !== undefined) process.env.ANTHROPIC_AUTH_TOKEN = prevAnth;
+    }
   });
 });

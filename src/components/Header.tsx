@@ -1,10 +1,14 @@
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { Award, Flame, X } from 'lucide-react';
+import { playStreakMilestoneFx } from '../utils/soundFx';
 import { BrandLogo } from './BrandLogo';
+import { StreakConfettiBurst } from './StreakConfettiBurst';
 
 export type PracticeMode = 'typing' | 'dictation' | 'choice' | 'flashcards' | 'wordbank' | 'video' | 'game';
 
 interface HeaderProps {
   mode: PracticeMode;
+  streak?: number;
   onModeChange: (mode: PracticeMode) => void;
   onRestart: () => void;
   onGoHome?: () => void;
@@ -184,13 +188,150 @@ const NAV_ITEMS: NavItemConfig[] = [
 
 export function Header({
   mode,
+  streak,
   onModeChange,
   onRestart,
   onGoHome,
   homeLabel = 'Trang chủ',
 }: HeaderProps) {
+  const hasStreak = typeof streak === 'number';
+  const streakCount = hasStreak ? Math.max(0, streak) : 0;
+  const isMilestone = hasStreak && streakCount >= 5;
+  const badgeRef = useRef<HTMLDivElement | null>(null);
+  const prevStreakRef = useRef<number>(streakCount);
+  const isFirstMountRef = useRef<boolean>(true);
+  const bannerTimerRef = useRef<number | null>(null);
+  const confettiTimerRef = useRef<number | null>(null);
+  const [pulseBurst, setPulseBurst] = useState<boolean>(false);
+  const [showConfetti, setShowConfetti] = useState<boolean>(false);
+  const [confettiOrigin, setConfettiOrigin] = useState<{ x: number; y: number } | null>(null);
+  const [burstKey, setBurstKey] = useState<number>(0);
+  const [showMilestoneBanner, setShowMilestoneBanner] = useState<boolean>(false);
+
+  useEffect(() => {
+    return () => {
+      if (bannerTimerRef.current !== null) {
+        window.clearTimeout(bannerTimerRef.current);
+      }
+      if (confettiTimerRef.current !== null) {
+        window.clearTimeout(confettiTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const prev = prevStreakRef.current;
+    prevStreakRef.current = streakCount;
+
+    if (!hasStreak || streakCount < 5) {
+      setPulseBurst(false);
+      setShowConfetti(false);
+      setShowMilestoneBanner(false);
+      if (bannerTimerRef.current !== null) {
+        window.clearTimeout(bannerTimerRef.current);
+        bannerTimerRef.current = null;
+      }
+      if (confettiTimerRef.current !== null) {
+        window.clearTimeout(confettiTimerRef.current);
+        confettiTimerRef.current = null;
+      }
+      isFirstMountRef.current = false;
+      return;
+    }
+
+    const crossedMilestone5 = !isFirstMountRef.current && prev < 5 && streakCount >= 5;
+    const hitMilestone5 =
+      (isFirstMountRef.current && streakCount >= 5) || crossedMilestone5;
+    if (hitMilestone5) {
+      if (crossedMilestone5) {
+        playStreakMilestoneFx();
+      }
+      setShowMilestoneBanner(true);
+      if (bannerTimerRef.current !== null) {
+        window.clearTimeout(bannerTimerRef.current);
+      }
+      bannerTimerRef.current = window.setTimeout(() => {
+        setShowMilestoneBanner(false);
+        bannerTimerRef.current = null;
+      }, 4000);
+    }
+
+    const shouldBurst = isFirstMountRef.current || streakCount > prev;
+    isFirstMountRef.current = false;
+    if (!shouldBurst) return;
+
+    setPulseBurst(false);
+    let timerId: number | undefined;
+    const rafId = window.requestAnimationFrame(() => {
+      const rect = badgeRef.current?.getBoundingClientRect();
+      if (rect && (rect.width > 0 || rect.height > 0)) {
+        setConfettiOrigin({
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2,
+        });
+      }
+      setBurstKey((k) => k + 1);
+      setPulseBurst(true);
+      setShowConfetti(true);
+
+      timerId = window.setTimeout(() => {
+        setPulseBurst(false);
+      }, 950);
+
+      if (confettiTimerRef.current !== null) {
+        window.clearTimeout(confettiTimerRef.current);
+      }
+      confettiTimerRef.current = window.setTimeout(() => {
+        setShowConfetti(false);
+        confettiTimerRef.current = null;
+      }, 1500);
+    });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (timerId !== undefined) window.clearTimeout(timerId);
+    };
+  }, [hasStreak, streakCount]);
+
   return (
-    <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
+    <>
+      {showConfetti && (
+        <StreakConfettiBurst burstKey={burstKey} origin={confettiOrigin} />
+      )}
+
+      {showMilestoneBanner && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="streak-milestone-banner"
+          className="fixed top-3 sm:top-4 inset-x-0 z-50 flex justify-center px-3 pointer-events-none"
+        >
+          <div className="atelier-banner-slide-in pointer-events-auto inline-flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#FFFBEB] via-[#FEF3C7] to-[#FFEDD5] border-2 border-[#F59E0B] text-[#78350F] shadow-[0_14px_34px_-8px_rgba(245,158,11,0.45)] max-w-full">
+            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#F59E0B] to-[#EA580C] text-white flex items-center justify-center shrink-0 shadow-xs">
+              <Award className="w-4 h-4" aria-hidden="true" />
+            </span>
+            <p className="font-display text-xs sm:text-sm font-extrabold tracking-tight">
+              Streak Milestone 5! Fantastic job!
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setShowMilestoneBanner(false);
+                if (bannerTimerRef.current !== null) {
+                  window.clearTimeout(bannerTimerRef.current);
+                  bannerTimerRef.current = null;
+                }
+              }}
+              aria-label="Đóng thông báo cột mốc chuỗi"
+              className="p-1 rounded-lg text-[#B45309] hover:text-[#78350F] hover:bg-[#FDE68A]/60 transition-colors shrink-0"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xs border-b border-[#DCE7F5]">
       <div className="max-w-[1200px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 xl:gap-4">
         <button
           type="button"
@@ -228,12 +369,52 @@ export function Header({
           })}
         </nav>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          {hasStreak && (
+            <div
+              ref={badgeRef}
+              role="status"
+              aria-live="polite"
+              data-testid="header-streak-badge"
+              data-streak-milestone={isMilestone ? 'true' : 'false'}
+              title={
+                isMilestone
+                  ? `Chuỗi ${streakCount} câu đúng liên tiếp — Đạt mốc xuất sắc!`
+                  : `Chuỗi ${streakCount} câu đúng liên tiếp`
+              }
+              aria-label={`Chuỗi ${streakCount} câu đúng liên tiếp`}
+              className={`relative inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 border rounded-xl text-xs xl:text-sm font-extrabold tabular-nums whitespace-nowrap shrink-0 transition-colors ${
+                isMilestone
+                  ? 'bg-gradient-to-r from-[#FEF3C7] to-[#FFEDD5] border-[#F59E0B] text-[#B45309]'
+                  : streakCount > 0
+                  ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#B45309]'
+                  : 'bg-[#F8FBFF] border-[#DCE7F5] text-[#64748B]'
+              } ${
+                pulseBurst
+                  ? 'atelier-streak-bounce-pulse'
+                  : isMilestone
+                  ? 'atelier-streak-milestone-pulse'
+                  : ''
+              }`}
+            >
+              <Flame
+                aria-hidden="true"
+                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
+                  isMilestone
+                    ? 'text-[#EA580C] fill-[#F59E0B]/40 atelier-flame-flicker'
+                    : streakCount > 0
+                    ? 'text-[#D97706] fill-[#F59E0B]/20'
+                    : 'text-[#94A3B8]'
+                }`}
+              />
+              <span>{streakCount}</span>
+            </div>
+          )}
           {onGoHome && (
             <button
               type="button"
               onClick={onGoHome}
-              className="px-2.5 xl:px-3 py-1.5 text-xs xl:text-sm font-bold text-[#334155] bg-white border border-[#DCE7F5] rounded-xl hover:border-[#7DD3FC] hover:text-[#0369A1] transition-colors whitespace-nowrap shrink-0"
+              className="px-2 sm:px-2.5 xl:px-3 py-1.5 text-[11px] sm:text-xs xl:text-sm font-bold text-[#334155] bg-white border border-[#DCE7F5] rounded-xl hover:border-[#7DD3FC] hover:text-[#0369A1] transition-colors whitespace-nowrap shrink-0"
             >
               {homeLabel}
             </button>
@@ -241,7 +422,7 @@ export function Header({
           <button
             type="button"
             onClick={onRestart}
-            className="px-2.5 xl:px-3.5 py-1.5 text-xs xl:text-sm font-bold text-[#0369A1] bg-[#E0F2FE] border border-[#7DD3FC] rounded-xl hover:bg-[#BAE6FD] transition-colors whitespace-nowrap shrink-0"
+            className="px-2 sm:px-2.5 xl:px-3.5 py-1.5 text-[11px] sm:text-xs xl:text-sm font-bold text-[#0369A1] bg-[#E0F2FE] border border-[#7DD3FC] rounded-xl hover:bg-[#BAE6FD] transition-colors whitespace-nowrap shrink-0"
           >
             Làm lại từ đầu
           </button>
@@ -276,6 +457,7 @@ export function Header({
         })}
       </nav>
     </header>
+    </>
   );
 }
 

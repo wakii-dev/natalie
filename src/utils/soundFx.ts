@@ -106,5 +106,21 @@ export function playFreezeFx(): void {
   playTone(587.33, 0.16, 'sine', 0.06, 0.12);
 }
 
+export function playStreakMilestoneFx(): void {
+  // Bright ascending celesta-style milestone chime (C5 -> E5 -> G5 -> B5 -> C6 + sparkle tail)
+  const notes: Array<{ freq: number; delay: number; duration: number; gain: number }> = [
+    { freq: 523.25, delay: 0, duration: 0.14, gain: 0.075 },
+    { freq: 659.25, delay: 0.065, duration: 0.14, gain: 0.08 },
+    { freq: 783.99, delay: 0.13, duration: 0.15, gain: 0.085 },
+    { freq: 987.77, delay: 0.195, duration: 0.16, gain: 0.085 },
+    { freq: 1046.5, delay: 0.26, duration: 0.36, gain: 0.095 },
+  ];
 
+  for (const note of notes) {
+    playTone(note.freq, note.duration, 'triangle', note.gain, note.delay);
+    playTone(note.freq * 2, note.duration * 0.8, 'sine', note.gain * 0.35, note.delay + 0.006);
+  }
 
+  playTone(1318.51, 0.26, 'sine', 0.045, 0.33);
+  playTone(1567.98, 0.32, 'sine', 0.035, 0.39);
+}

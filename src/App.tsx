@@ -103,9 +103,19 @@ import {
 } from './utils/companionMemory';
 import {
   VOCAB_SRS_UPDATED_EVENT,
+  normalizeSrsWordKey,
+  pickSrsPrioritizedPool,
   recordSrsReview,
   seedLessonVocabIntoSrs,
 } from './utils/vocabSrs';
+import { getErrorDrillItems, topErrorPatternBoosts } from './utils/companionErrorMemory';
+import { collectPlanInputs, readTutorSession, startSession, writeTutorSession } from './utils/companionTutor';
+import {
+  detectUnnotifiedSpeciesUnlock,
+  emitSpeciesUnlockMilestone,
+  markSpeciesUnlockNotified,
+} from './utils/companionUnlock';
+import { buildLeaderboardSummary } from './utils/leaderboard';
 import { Assistant3DEmote } from './three/companionBuilder';
 import { AssistantPulseEvent, VirtualAssistant3D } from './components/VirtualAssistant3D';
 import { AssistantSoundKind } from './utils/assistantAudio';
@@ -1545,6 +1555,31 @@ export default function App() {
     }
   };
 
+  const recordCompletedStudyMilestone = useCallback(
+    (completeActivePlan = false) => {
+      const currentSession = readTutorSession();
+      const nextCompleted = currentSession.completedSessions + 1;
+      const nextSession = {
+        ...currentSession,
+        plan: completeActivePlan ? null : currentSession.plan,
+        stepIndex: completeActivePlan ? 0 : currentSession.stepIndex,
+        completedSessions: nextCompleted,
+        lastCompletedAt: Date.now(),
+        swap34: completeActivePlan ? false : currentSession.swap34,
+        teaseBucket: completeActivePlan ? [] : currentSession.teaseBucket,
+      };
+      writeTutorSession(nextSession);
+
+      const milestone = detectUnnotifiedSpeciesUnlock(nextCompleted);
+      if (milestone) {
+        markSpeciesUnlockNotified(milestone.species);
+        emitSpeciesUnlockMilestone(milestone);
+        emitAssistantPulse('dance', milestone.message, 15, 'levelup');
+      }
+    },
+    [emitAssistantPulse]
+  );
+
   const rewardCompanion = useCallback(
     (options: {
       xpAmount: number;
@@ -1600,6 +1635,12 @@ export default function App() {
           headline: 'Hoàn thành xuất sắc 100%!',
           subtitle: 'Xuất sắc! Bạn đã thuộc 100% từ vựng trong bộ này!',
         });
+      }
+
+      const isFirstDeckComplete =
+        allMastered && !companion.rewardedTaskIds.includes(`deck-complete-${deck.id}`);
+      if (isFirstDeckComplete) {
+        recordCompletedStudyMilestone(deck.id === 'bubo-tutor-session');
       }
 
       setCompanion((prev) => {
@@ -1688,7 +1729,7 @@ export default function App() {
         return changed ? working : prev;
       });
     },
-    [user, emitAssistantPulse]
+    [user, companion.rewardedTaskIds, emitAssistantPulse, recordCompletedStudyMilestone]
   );
 
   const handleUpdateCompanionProfile = useCallback(
@@ -1731,13 +1772,17 @@ export default function App() {
         };
       });
       if (passed) {
+        const gramTaskId = `gram-${topicId}`;
+        if (!companion.rewardedTaskIds.includes(gramTaskId)) {
+          recordCompletedStudyMilestone(false);
+        }
         const earnedXp =
           typeof xpReward === 'number' && Number.isFinite(xpReward)
             ? Math.max(5, Math.min(200, Math.round(xpReward)))
             : 30;
         rewardCompanion({
           xpAmount: earnedXp,
-          taskId: `gram-${topicId}`,
+          taskId: gramTaskId,
           countAsDailyTask: true,
         });
         grantPetCareRewards({
@@ -1762,7 +1807,7 @@ export default function App() {
         });
       }
     },
-    [rewardCompanion]
+    [companion.rewardedTaskIds, recordCompletedStudyMilestone, rewardCompanion]
   );
 
   const handleResult = (itemId: string, isCorrect: boolean) => {
@@ -1878,9 +1923,13 @@ export default function App() {
     });
 
     if (scorePercent >= 50) {
+      const part1TaskId = `part1-submit-${activeDeck.id}`;
+      if (!companion.rewardedTaskIds.includes(part1TaskId)) {
+        recordCompletedStudyMilestone(false);
+      }
       rewardCompanion({
         xpAmount: 25,
-        taskId: `part1-submit-${activeDeck.id}`,
+        taskId: part1TaskId,
         countAsDailyTask: true,
       });
       grantPetCareRewards({
@@ -2438,6 +2487,141 @@ export default function App() {
         case 'game-scramble':
           openMinigameWithFallback('scramble');
           break;
+        case 'error-drill': {
+          const pool = assistantVocabPool.length > 0 ? assistantVocabPool : DEFAULT_DECKS[0].items;
+          const drills = getErrorDrillItems(pool, 12);
+          if (drills.length > 0) {
+            const top = drills[0];
+            const drillDeck: VocabDeck = {
+              id: 'bubo-error-drill',
+              title: 'Luyện lại từ hay nhầm / hay sai',
+              subtitle: `${drills.length} từ cần khắc phục lỗi nhầm lẫn`,
+              isCustom: true,
+              items: drills.map((d) => d.item),
+            };
+            openDeck(drillDeck, 'typing');
+            emitAssistantPulse(
+              'think',
+              top.topConfusion
+                ? `Cùng sửa ngay cặp dễ nhầm "${top.item.en}" và "${top.topConfusion}" nhé!`
+                : `Cùng ôn kỹ ${drills.length} từ cậu hay nhầm gần đây nhé!`,
+              5
+            );
+          } else {
+            const fallbackPool = pickSrsPrioritizedPool(user?.uid, pool, 10);
+            if (fallbackPool.length > 0) {
+              openDeck(
+                {
+                  id: 'bubo-error-drill-fallback',
+                  title: 'Ôn tập từ vựng trọng tâm',
+                  subtitle: `${fallbackPool.length} từ cần củng cố`,
+                  isCustom: true,
+                  items: fallbackPool,
+                },
+                'typing'
+              );
+              emitAssistantPulse('cheer', 'Chưa ghi nhận lỗi nhầm nào — cùng ôn nhanh từ trọng tâm nhé!', 5);
+            } else {
+              handleAssistantGuidanceAction();
+            }
+          }
+          break;
+        }
+        case 'tutor-session': {
+          const pool = assistantVocabPool.length > 0 ? assistantVocabPool : DEFAULT_DECKS[0].items;
+          const inputs = collectPlanInputs({
+            uid: user?.uid,
+            poolItems: pool,
+            masteryMap,
+            patternBoost: topErrorPatternBoosts(3),
+          });
+          if (inputs.dueEntries.length > 0 || inputs.newItems.length > 0) {
+            const session = startSession(readTutorSession(), inputs, Date.now());
+            const plan = session.plan;
+            if (plan) {
+              const seen = new Set<string>();
+              const tutorItems: VocabItem[] = [];
+              for (const candidate of [plan.warmup.word, ...plan.newWords, ...plan.review.weakWords]) {
+                const k = normalizeSrsWordKey(candidate.en);
+                if (!k || seen.has(k)) continue;
+                seen.add(k);
+                tutorItems.push(candidate);
+              }
+              openDeck(
+                {
+                  id: 'bubo-tutor-session',
+                  title: 'Buổi học 5 bước cùng Gia sư',
+                  subtitle: `Khởi động "${plan.warmup.word.en}" + ${plan.newWords.length} từ mới`,
+                  isCustom: true,
+                  items: tutorItems,
+                },
+                'flashcards'
+              );
+              emitAssistantPulse(
+                'celebrate',
+                `Bắt đầu buổi học 5 bước! Khởi động với "${plan.warmup.word.en}" nhé!`,
+                7
+              );
+              break;
+            }
+          }
+          handleAssistantGuidanceAction();
+          break;
+        }
+        case 'streak-challenge': {
+          const pool = assistantVocabPool.length > 0 ? assistantVocabPool : DEFAULT_DECKS[0].items;
+          const challengeDeck: VocabDeck = targetDeck || {
+            id: 'bubo-streak-challenge',
+            title: 'Thử thách chuỗi 5 câu đúng',
+            subtitle: 'Đạt chuỗi 5 câu đúng liên tiếp để bật pháo hoa',
+            isCustom: true,
+            items: pickSrsPrioritizedPool(user?.uid, pool, 10),
+          };
+          openDeck(challengeDeck, 'typing');
+          emitAssistantPulse(
+            'cheer',
+            'Thử thách chuỗi 5 câu đúng! Trả lời chuẩn 5 từ liên tiếp để nổ pháo hoa nhé!',
+            6
+          );
+          break;
+        }
+        case 'srs-review': {
+          const srsPool = pickSrsPrioritizedPool(
+            user?.uid,
+            assistantVocabPool.length > 0 ? assistantVocabPool : DEFAULT_DECKS[0].items,
+            12
+          );
+          if (srsPool.length > 0) {
+            const srsDeck: VocabDeck = {
+              id: 'bubo-srs-review',
+              title: 'Ôn tập từ sắp quên (SRS)',
+              subtitle: `${srsPool.length} từ cần củng cố theo đường cong trí nhớ`,
+              isCustom: true,
+              items: srsPool,
+            };
+            openDeck(srsDeck, 'typing');
+            emitAssistantPulse('cheer', 'Cùng ôn ngay các từ sắp quên để nhớ lâu hơn nhé!', 6);
+          } else if (targetDeck) {
+            openDeck(targetDeck, 'typing');
+          } else {
+            handleAssistantGuidanceAction();
+          }
+          break;
+        }
+        case 'typing':
+          if (targetDeck) {
+            openDeck(targetDeck, 'typing');
+          } else {
+            handleAssistantGuidanceAction();
+          }
+          break;
+        case 'choice':
+          if (targetDeck) {
+            openDeck(targetDeck, 'choice');
+          } else {
+            handleAssistantGuidanceAction();
+          }
+          break;
         case 'flashcards':
           if (targetDeck) {
             openDeck(targetDeck, 'flashcards');
@@ -2452,15 +2636,42 @@ export default function App() {
             handleAssistantGuidanceAction();
           }
           break;
+        case 'video':
+          if (targetDeck) {
+            openDeck(targetDeck, 'video');
+          } else {
+            handleAssistantGuidanceAction();
+          }
+          break;
+        case 'leaderboard-nudge':
+          void import('./utils/petBridge').then(({ setActiveHomeTab }) => {
+            if (route.view !== 'home') {
+              navigateTo(returnHomeUrl);
+            }
+            setActiveHomeTab('classroom');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+          break;
+        case 'unlock-species-fox':
+          handleUpdateCompanionProfile('fox', 'Pip');
+          emitAssistantPulse('dance', 'Chào mừng Cáo Pip xuất hiện đồng hành cùng cậu!', 12, 'celebrate');
+          break;
+        case 'unlock-species-dragon':
+          handleUpdateCompanionProfile('dragon', 'Draco');
+          emitAssistantPulse('dance', 'Chào mừng Rồng nhỏ Draco xuất hiện đồng hành cùng cậu!', 15, 'celebrate');
+          break;
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       assistantGuidance.targetDeck,
       assistantGuidance.targetGrammarTopicId,
+      assistantVocabPool,
       classScopedDecks,
       effectiveGrammarTopics.length,
+      emitAssistantPulse,
       handleAssistantGuidanceAction,
+      handleUpdateCompanionProfile,
       hasActiveSelectedClass,
       lastDeckId,
       openMinigameWithFallback,
@@ -2468,6 +2679,7 @@ export default function App() {
       role,
       route.view,
       selectedClassId,
+      user?.uid,
     ]
   );
 
@@ -3117,6 +3329,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
       <Header
         mode={mode}
+        streak={streak}
         onModeChange={(nextMode) => setMode(nextMode)}
         onRestart={() => resetSession(null)}
         onGoHome={() => navigateTo(returnHomeUrl)}
@@ -3400,6 +3613,19 @@ export default function App() {
       ? orderedItems[Math.min(currentIndex, orderedItems.length - 1)] || null
       : null;
 
+  const leaderboardNudge = useMemo(() => {
+    if (!user || leaderboardEntries.length < 2) return null;
+    const summary = buildLeaderboardSummary(leaderboardEntries, user.uid, 'xp');
+    if (!summary.currentEntry) return null;
+    return {
+      rank: summary.currentEntry.rank,
+      total: summary.totalParticipants,
+      gapToAbove: summary.gapToAbove,
+      aboveStudentName: summary.aboveStudentName,
+      metric: 'xp' as const,
+    };
+  }, [leaderboardEntries, user]);
+
   return (
     <>
       {persistent3DScene}
@@ -3432,6 +3658,7 @@ export default function App() {
         score={score}
         streak={streak}
         pulse={assistantPulse}
+        leaderboardNudge={leaderboardNudge}
         onTriggerGuidanceAction={handleAssistantGuidanceAction}
         onNavigateAction={handleAssistantNavAction}
         onSpeakWord={(text) => speakEnglish(text)}

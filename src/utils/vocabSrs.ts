@@ -615,3 +615,59 @@ export function pickSrsPrioritizedPool(
   }
   return topSlice.slice(0, take);
 }
+
+/**
+ * Bookmarks a word (e.g. from assistant chat or active practice) directly into
+ * the user's SRS deck so it shows up as due for spaced review.
+ */
+export function bookmarkWordIntoSrs(
+  uid: string | undefined,
+  rawItem: { id?: string; en: string; vi?: string; example?: string },
+  now: number = Date.now()
+): { added: boolean; card: VocabSrsCard | null } {
+  const cleanEn = rawItem.en.trim();
+  const wordKey = normalizeSrsWordKey(cleanEn);
+  if (!wordKey) return { added: false, card: null };
+
+  const map = readVocabSrsMap(uid);
+  const existing = map[wordKey];
+
+  if (existing) {
+    const updated: VocabSrsCard = {
+      ...existing,
+      item: {
+        ...existing.item,
+        vi: existing.item.vi || rawItem.vi?.trim() || '',
+        example: existing.item.example || rawItem.example?.trim(),
+      },
+      nextReviewAt: Math.min(existing.nextReviewAt, now),
+    };
+    map[wordKey] = updated;
+    writeVocabSrsMap(uid, map);
+    return { added: false, card: updated };
+  }
+
+  const item: VocabItem = {
+    id: rawItem.id?.trim() || `srs-bookmark-${wordKey.replace(/[^a-z0-9]+/g, '-')}`,
+    en: cleanEn,
+    vi: rawItem.vi?.trim() || 'Từ đã lưu từ trợ lý',
+    example: rawItem.example?.trim(),
+  };
+
+  const created: VocabSrsCard = {
+    wordKey,
+    item,
+    easeFactor: 2.5,
+    intervalDays: 0,
+    repetitions: 0,
+    lapses: 0,
+    totalReviews: 0,
+    lastQuality: 3,
+    lastReviewedAt: now,
+    nextReviewAt: now,
+  };
+  map[wordKey] = created;
+  writeVocabSrsMap(uid, map);
+  return { added: true, card: created };
+}
+

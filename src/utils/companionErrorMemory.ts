@@ -1,5 +1,7 @@
 // Memory 2.0 — nhớ KIỂU LỖI của học trò: nhầm từ gần giống / quên nghĩa.
 // Lưu localStorage, feed vào chat context + proactive prompt. Không đụng SM-2 (vocabSrs.ts).
+import type { VocabItem } from '../data/flyersDecks';
+
 export const ERROR_PATTERN_MEMORY_KEY = 'flyers_companion_error_patterns_v1';
 
 const WORD_CAP = 30;
@@ -123,4 +125,38 @@ export function topErrorPatternBoosts(cap = 3, now: number = Date.now()): ErrorP
     .sort((a, b) => b.missCount - a.missCount || b.lastMissAt - a.lastMissAt)
     .slice(0, cap)
     .map((entry) => ({ wordKey: entry.wordKey, missCount: entry.missCount }));
+}
+
+export interface ErrorDrillCandidate {
+  item: VocabItem;
+  missCount: number;
+  blankCount: number;
+  topConfusion?: string;
+}
+
+export function getErrorDrillItems(candidates: VocabItem[], limit = 12): ErrorDrillCandidate[] {
+  if (candidates.length === 0 || limit <= 0) return [];
+  const memory = readErrorPatternMemory();
+  const byKey = new Map<string, VocabItem>();
+  for (const item of candidates) {
+    const key = normalizeAnswer(item.en);
+    if (key && !byKey.has(key)) {
+      byKey.set(key, item);
+    }
+  }
+
+  const rankedEntries = Object.values(memory.entries)
+    .filter((entry) => entry.missCount > 0 && byKey.has(entry.wordKey))
+    .sort((a, b) => b.missCount - a.missCount || b.lastMissAt - a.lastMissAt)
+    .slice(0, limit);
+
+  return rankedEntries.map((entry) => {
+    const topConfusion = Object.entries(entry.confusions).sort((a, b) => b[1] - a[1])[0]?.[0];
+    return {
+      item: byKey.get(entry.wordKey)!,
+      missCount: entry.missCount,
+      blankCount: entry.blankCount,
+      topConfusion,
+    };
+  });
 }

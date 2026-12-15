@@ -5,9 +5,12 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Lightbulb,
   Printer,
   RotateCcw,
   Sparkles,
+  Volume2,
+  X,
 } from 'lucide-react';
 import {
   ClassLevel,
@@ -24,7 +27,12 @@ import {
 } from '../utils/firestoreSync';
 import { getCompanionStage } from '../utils/companion';
 import { checkDictationAnswer, checkSimpleAnswer } from '../utils/answerMatch';
-import { emitLiveActivityEvent } from '../utils/petBridge';
+import { speakEnglish } from '../utils/speech';
+import {
+  ASSISTANT_COACH_COMMAND_EVENT,
+  AssistantCoachCommandDetail,
+  emitLiveActivityEvent,
+} from '../utils/petBridge';
 import { CompanionMascot } from './CompanionMascot';
 import { BrandLogo } from './BrandLogo';
 import { ReviewPart1Dictation } from './ReviewPart1Dictation';
@@ -119,6 +127,11 @@ export function FlyersReviewStudio({
   const [studentClass, setStudentClass] = useState(activeClassName || '');
   const [part1Answers, setPart1Answers] = useState<Record<string, string>>({});
   const [part2Answers, setPart2Answers] = useState<Record<string, string>>({});
+  const [reviewPauseTip, setReviewPauseTip] = useState<{
+    headline: string;
+    detail: string;
+    speakWord?: string;
+  } | null>(null);
 
   const effectiveStorageKey = useMemo(
     () => (activeClassId ? `${STORAGE_KEY}_${activeClassId}` : STORAGE_KEY),
@@ -400,6 +413,11 @@ export function FlyersReviewStudio({
 
   const activePack = useClassScopedReview ? classScopedDictationPack : currentLegacyPack;
 
+  const firstUnansweredPart1 = useMemo(
+    () => activePack.items.find((item) => !(part1Answers[item.id] ?? '').trim()) || null,
+    [activePack.items, part1Answers]
+  );
+
   useEffect(() => {
     const viewLabel =
       activeView === 'part1'
@@ -416,9 +434,91 @@ export function FlyersReviewStudio({
       outcome: 'info',
       emote: 'think',
       silentSpeech: true,
+      canHint: !checked && !printPreview && activeView !== 'boards',
+      word: firstUnansweredPart1
+        ? { en: firstUnansweredPart1.answer, vi: firstUnansweredPart1.vi }
+        : null,
       progressLabel: viewLabel,
     });
-  }, [activeView, activePack.title]);
+  }, [activeView, activePack.title, checked, printPreview, firstUnansweredPart1]);
+
+  useEffect(() => {
+    const onCoachCommand = (ev: Event) => {
+      const detail = (ev as CustomEvent<AssistantCoachCommandDetail>).detail;
+      if (!detail || activeView === 'boards' || printPreview) return;
+      if (detail.command === 'hint') {
+        if ((activeView === 'full' || activeView === 'part1') && firstUnansweredPart1) {
+          setReviewPauseTip({
+            headline: `Gợi ý Part 1 · ${firstUnansweredPart1.vi}`,
+            detail: `Từ này bắt đầu bằng "${firstUnansweredPart1.prefix}..." và có ${firstUnansweredPart1.answer.length} chữ cái. Bấm nút nghe nếu cần nghe phát âm chậm nhé!`,
+            speakWord: firstUnansweredPart1.answer,
+          });
+        } else {
+          setReviewPauseTip({
+            headline: 'Gợi ý Part 2',
+            detail: 'Thử đối chiếu Word Bank / thì động từ quá khứ hoặc làm câu dễ trước nhé!',
+          });
+        }
+      } else if (detail.command === 'speak-slow' && firstUnansweredPart1) {
+        speakEnglish(firstUnansweredPart1.answer, 0.68);
+      }
+    };
+    window.addEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCommand);
+    return () => window.removeEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCommand);
+  }, [activeView, printPreview, firstUnansweredPart1]);
+
+  useEffect(() => {
+    setReviewPauseTip(null);
+    if (checked || printPreview || activeView === 'boards' || activePack.items.length === 0) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      const hasPart1Target =
+        (activeView === 'full' || activeView === 'part1') && Boolean(firstUnansweredPart1);
+      const nextTip =
+        hasPart1Target && firstUnansweredPart1
+          ? {
+              headline: `Gợi ý từ "${firstUnansweredPart1.vi}"`,
+              detail: `Bắt đầu bằng "${firstUnansweredPart1.prefix}..." (${firstUnansweredPart1.answer.length} chữ cái). Cậu có thể bấm nghe phát âm gợi ý ngay bên cạnh nhé!`,
+              speakWord: firstUnansweredPart1.answer,
+            }
+          : {
+              headline: 'Mẹo làm Part 2 nhanh hơn',
+              detail:
+                'Thử chọn từ gợi ý trong Word Bank hoặc bỏ qua câu khó để làm câu chắc chắn trước nhé!',
+            };
+      setReviewPauseTip(nextTip);
+      emitLiveActivityEvent({
+        activityKind: 'review',
+        title: activePack.title,
+        phase: 'playing',
+        outcome: 'info',
+        emote: 'think',
+        silentSpeech: false,
+        canHint: true,
+        word:
+          hasPart1Target && firstUnansweredPart1
+            ? { en: firstUnansweredPart1.answer, vi: firstUnansweredPart1.vi }
+            : null,
+        hintText: nextTip.detail,
+        message: `${nextTip.headline}: ${nextTip.detail}`,
+      });
+    }, 20_000);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    checked,
+    printPreview,
+    activeView,
+    activePack.id,
+    activePack.title,
+    activePack.items.length,
+    classLevel,
+    part1Answers,
+    part2Answers,
+    firstUnansweredPart1,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -1075,6 +1175,43 @@ export function FlyersReviewStudio({
                 </div>
               )}
             </section>
+
+            {reviewPauseTip && !printPreview && !checked && (
+              <div
+                role="status"
+                className="no-print rounded-2xl bg-[#EFF6FF] border border-[#93C5FD] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Lightbulb className="w-4 h-4 text-[#0284C7] shrink-0 mt-0.5" />
+                  <div className="text-xs text-[#0F2744] leading-relaxed">
+                    <p className="font-bold text-[#0369A1]">
+                      {companion.companionName} · {reviewPauseTip.headline}
+                    </p>
+                    <p className="text-[#334155] mt-0.5">{reviewPauseTip.detail}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {reviewPauseTip.speakWord && (
+                    <button
+                      type="button"
+                      onClick={() => speakEnglish(reviewPauseTip.speakWord!, 0.72)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#0369A1] bg-white border border-[#7DD3FC] hover:bg-[#E0F2FE] rounded-xl transition-colors"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>Nghe phát âm gợi ý</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setReviewPauseTip(null)}
+                    aria-label="Đóng gợi ý"
+                    className="p-1.5 text-[#64748B] hover:text-[#0F2744] rounded-lg"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
 
             {loading && useClassScopedReview ? (
               <div className="bg-white border border-[#DCE7F5] rounded-3xl p-8 text-center text-sm text-[#64748B] shadow-xs">

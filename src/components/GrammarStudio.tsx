@@ -24,7 +24,11 @@ import { ClassLesson, CloudCompanionState } from '../utils/firestoreSync';
 import { COMPANION_CATALOG, getCompanionStage, getEffectiveStreakInfo } from '../utils/companion';
 import { checkSimpleAnswer } from '../utils/answerMatch';
 import { speakEnglish } from '../utils/speech';
-import { emitLiveActivityEvent } from '../utils/petBridge';
+import {
+  ASSISTANT_COACH_COMMAND_EVENT,
+  AssistantCoachCommandDetail,
+  emitLiveActivityEvent,
+} from '../utils/petBridge';
 import { BrandLogo } from './BrandLogo';
 import { CompanionMascot } from './CompanionMascot';
 
@@ -170,6 +174,10 @@ export function GrammarStudio({
   const [answersMap, setAnswersMap] = useState<Record<string, boolean>>({});
   const [quizFinished, setQuizFinished] = useState<boolean>(false);
   const [justAwardedXp, setJustAwardedXp] = useState<number>(0);
+  const [pauseCoachingTip, setPauseCoachingTip] = useState<{
+    hint: string;
+    prompt: string;
+  } | null>(null);
 
   useEffect(() => {
     if (initialTopicId && availableTopics.some((t) => t.id === initialTopicId)) {
@@ -201,8 +209,12 @@ export function GrammarStudio({
     ).length;
   }, [availableTopics, grammarProgress, companion.rewardedTaskIds]);
 
+  const currentExercise: GrammarExercise | undefined = activeTopic?.exercises[exerciseIdx];
+
   useEffect(() => {
     if (!activeTopic) return;
+    const isPracticingQuestion =
+      activeTab === 'practice' && Boolean(currentExercise) && !checkedResult && !quizFinished;
     emitLiveActivityEvent({
       activityKind: 'grammar',
       title: `Ngữ pháp · ${activeTopic.title}`,
@@ -210,12 +222,89 @@ export function GrammarStudio({
       outcome: 'info',
       emote: activeTab === 'practice' ? 'think' : 'nod',
       silentSpeech: true,
+      canHint: isPracticingQuestion,
+      hintText: currentExercise?.hint,
+      word: {
+        en: activeTopic.title,
+        vi: activeTopic.viTitle,
+      },
       progressLabel:
         activeTab === 'learn'
           ? 'Công thức & Thử nghiệm'
           : `Câu ${exerciseIdx + 1}/${activeTopic.exercises.length}`,
     });
-  }, [activeTopic, activeTab, exerciseIdx, quizFinished]);
+  }, [activeTopic, activeTab, exerciseIdx, quizFinished, currentExercise, checkedResult]);
+
+  useEffect(() => {
+    const onCoachCommand = (ev: Event) => {
+      const detail = (ev as CustomEvent<AssistantCoachCommandDetail>).detail;
+      if (!detail || !activeTopic) return;
+      if (detail.command === 'hint' && activeTab === 'practice' && currentExercise) {
+        setShowHint(true);
+        setPauseCoachingTip({
+          hint:
+            currentExercise.hint ||
+            'Xem lại dấu hiệu nhận biết hoặc cấu trúc câu ở phần Công thức nhé!',
+          prompt: currentExercise.prompt,
+        });
+      } else if (detail.command === 'speak-slow' && activeTab === 'practice' && currentExercise) {
+        speakEnglish(currentExercise.prompt, 0.7);
+      }
+    };
+    window.addEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCommand);
+    return () => window.removeEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCommand);
+  }, [activeTopic, activeTab, currentExercise]);
+
+  useEffect(() => {
+    setPauseCoachingTip(null);
+    if (
+      !activeTopic ||
+      activeTab !== 'practice' ||
+      !currentExercise ||
+      checkedResult ||
+      quizFinished
+    ) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      const tipText =
+        currentExercise.hint ||
+        'Gợi ý: thử kiểm tra dấu hiệu thời gian hoặc xem lại công thức nhé!';
+      setPauseCoachingTip({
+        hint: tipText,
+        prompt: currentExercise.prompt,
+      });
+      emitLiveActivityEvent({
+        activityKind: 'grammar',
+        title: `Ngữ pháp · ${activeTopic.title}`,
+        phase: 'playing',
+        outcome: 'info',
+        emote: 'think',
+        silentSpeech: false,
+        canHint: true,
+        hintText: tipText,
+        word: {
+          en: activeTopic.title,
+          vi: activeTopic.viTitle,
+        },
+        progressLabel: `Câu ${exerciseIdx + 1}/${activeTopic.exercises.length}`,
+        message: tipText,
+      });
+    }, 18_000);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    activeTopic,
+    activeTab,
+    currentExercise,
+    exerciseIdx,
+    selectedOption,
+    fillInput,
+    orderedIndices,
+    checkedResult,
+    quizFinished,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -237,6 +326,7 @@ export function GrammarStudio({
     setAnswersMap({});
     setQuizFinished(false);
     setJustAwardedXp(0);
+    setPauseCoachingTip(null);
   };
 
   const handleSelectTopic = (topicId: string, switchToTab?: StudioTab) => {
@@ -248,8 +338,6 @@ export function GrammarStudio({
       setActiveTab(switchToTab);
     }
   };
-
-  const currentExercise: GrammarExercise | undefined = activeTopic?.exercises[exerciseIdx];
 
   const builtOrderedSentence = useMemo(() => {
     if (!currentExercise?.words) return '';
@@ -1063,6 +1151,41 @@ export function GrammarStudio({
                           {currentExercise.hint}
                         </p>
                       )}
+                    </div>
+                  )}
+
+                  {pauseCoachingTip && !checkedResult && (
+                    <div
+                      role="status"
+                      className="rounded-2xl bg-[#EFF6FF] border border-[#93C5FD] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        <Lightbulb className="w-4 h-4 text-[#0284C7] shrink-0 mt-0.5" />
+                        <div className="text-xs text-[#0F2744] leading-relaxed">
+                          <span className="font-bold text-[#0369A1]">
+                            {companion.companionName} gợi ý:{' '}
+                          </span>
+                          <span>{pauseCoachingTip.hint}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {currentExercise.hint && !showHint && (
+                          <button
+                            type="button"
+                            onClick={() => setShowHint(true)}
+                            className="px-2.5 py-1 text-[11px] font-bold text-[#0369A1] bg-white border border-[#7DD3FC] hover:bg-[#E0F2FE] rounded-lg transition-colors"
+                          >
+                            Mở gợi ý
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('learn')}
+                          className="px-2.5 py-1 text-[11px] font-bold text-[#047857] bg-[#ECFDF5] border border-[#6EE7B7] hover:bg-[#D1FAE5] rounded-lg transition-colors"
+                        >
+                          Xem công thức
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>

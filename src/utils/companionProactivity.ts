@@ -11,6 +11,7 @@ export const PROACTIVE_GAME_COMMENT_COOLDOWN_MS = 20_000;
 export const PROACTIVE_CARE_NUDGE_COOLDOWN_MS = 30 * 60_000;
 export const PROACTIVE_CHECKIN_IDLE_MS = 10 * 60_000;
 export const PROACTIVE_CHECKIN_COOLDOWN_MS = 15 * 60_000;
+export const PROACTIVE_LEADERBOARD_COOLDOWN_MS = 20 * 60_000;
 export const PROACTIVE_WELCOME_GAP_MS = 4 * 60 * 60_000;
 
 const WELCOME_DAY_KEY = 'flyers_last_welcome_at';
@@ -20,6 +21,7 @@ export type ProactiveTrigger =
   | 'welcome-back'
   | 'srs-due'
   | 'care-nudge'
+  | 'leaderboard-nudge'
   | 'check-in'
   | 'streak-save'
   | 'game-comment';
@@ -50,6 +52,12 @@ export interface ProactivitySnapshot {
   chatPanelOpen: boolean;
   // Memory 2.0: dòng pattern lỗi nổi nhất (nếu có) — LLM nhắc đúng chỗ học trò hay sai.
   topConfusion?: string;
+  leaderboardNudge?: {
+    rank: number;
+    gapToAbove: number;
+    aboveStudentName: string;
+    metric: 'xp' | 'streak';
+  };
 }
 
 export function defaultProactivitySnapshot(): ProactivitySnapshot {
@@ -100,6 +108,7 @@ const TRIGGER_ORDER: ProactiveTrigger[] = [
   'streak-save',
   'srs-due',
   'care-nudge',
+  'leaderboard-nudge',
   'check-in',
 ];
 
@@ -179,6 +188,25 @@ export function createProactivityEngine(options: ProactivityEngineOptions = {}) 
           chips: ['Cho ăn', 'Vuốt ve'],
           priority: 2,
         };
+      case 'leaderboard-nudge': {
+        const info = snapshot.leaderboardNudge;
+        const gapStr = info
+          ? info.metric === 'streak'
+            ? `${info.gapToAbove} ngày`
+            : `${info.gapToAbove} XP`
+          : 'vài XP';
+        const above = info?.aboveStudentName || 'bạn phía trên';
+        return {
+          trigger,
+          kind: 'cheer',
+          text: `Cậu đang hạng #${info?.rank ?? '?'} lớp, chỉ còn thiếu ${gapStr} để vượt ${above}! Làm 1 lượt nữa là lên top nhé!`,
+          englishPhrase: 'Almost there! One more step to overtake!',
+          emote: 'cheer',
+          suggestedAction: 'next-quest',
+          chips: ['Bứt phá ngay', 'Để sau'],
+          priority: 3,
+        };
+      }
       case 'check-in':
         return {
           trigger,
@@ -199,6 +227,7 @@ export function createProactivityEngine(options: ProactivityEngineOptions = {}) 
     'welcome-back',
     'streak-save',
     'srs-due',
+    'leaderboard-nudge',
     'check-in',
   ]);
 
@@ -283,6 +312,14 @@ export function createProactivityEngine(options: ProactivityEngineOptions = {}) 
         ok = snapshot.srsDueCount >= 5 && !srsDueFiredThisSession;
       } else if (trigger === 'care-nudge') {
         ok = snapshot.happiness < 25 || snapshot.satiety < 25;
+      } else if (trigger === 'leaderboard-nudge') {
+        const info = snapshot.leaderboardNudge;
+        ok =
+          Boolean(info) &&
+          info!.gapToAbove > 0 &&
+          info!.gapToAbove <= 60 &&
+          now - (lastFiredAt['leaderboard-nudge'] ?? 0) >= PROACTIVE_LEADERBOARD_COOLDOWN_MS &&
+          !snapshot.chatPanelOpen;
       } else if (trigger === 'check-in') {
         ok =
           snapshot.minutesIdle >= 10 &&

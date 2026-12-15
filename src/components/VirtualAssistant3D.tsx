@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { User } from 'firebase/auth';
 import {
   AlertCircle,
+  Bookmark,
   Brain,
+  Check,
   Cookie,
-  ExternalLink,
   Footprints,
   Gamepad2,
   Heart,
@@ -37,12 +37,57 @@ import {
   playAssistantChime,
   speakVietnameseOrMixed,
 } from '../utils/assistantAudio';
-import { COMPANION_CATALOG, CompanionGuidance, getCompanionStage } from '../utils/companion';
+import { speakEnglish, spellEnglishWord } from '../utils/speech';
+import { buildBriefing } from '../utils/companionBriefing';
+import { buildErrorPatternContext } from '../utils/companionErrorMemory';
+import { evaluatePronunciationMatch } from '../utils/pronunciationCheck';
+import { ChatInlineQuiz, buildChatMiniQuiz } from '../utils/chatMiniQuiz';
+import { bookmarkWordIntoSrs } from '../utils/vocabSrs';
+import {
+  COMPANION_CATALOG,
+  CompanionGuidance,
+  getCompanionStage,
+  getEffectiveStreakInfo,
+} from '../utils/companion';
+import { STEP_COUNT, checkDuelDebt, readTutorSession, shouldTriggerFeynman } from '../utils/companionTutor';
+import {
+  ProactiveMessage,
+  ProactivityEngine,
+  createProactivityEngine,
+} from '../utils/companionProactivity';
+import { mapProactiveMessageToPrompt } from '../utils/proactivePromptMapper';
 import {
   readCompanionMemory,
   resolveNickname,
   writeCompanionMemory,
 } from '../utils/companionMemory';
+import { extractAutoMemoryFromMessage } from '../utils/autoMemory';
+import {
+  FeynmanSessionState,
+  evaluateFeynmanExplanation,
+  pickFeynmanTarget,
+} from '../utils/feynmanTeach';
+import { buildGuidedNextStep } from '../utils/guidedAutopilot';
+import {
+  MOOD_PRESETS,
+  MoodPresetId,
+  getMoodPreset,
+  readTodayLearnerMood,
+  writeTodayLearnerMood,
+} from '../utils/moodCheck';
+import {
+  ROLEPLAY_SCENARIOS,
+  RoleplaySessionState,
+  advanceRoleplaySession,
+  startRoleplaySession,
+} from '../utils/roleplayMini';
+import { buildSessionRecap } from '../utils/sessionRecap';
+import {
+  SPECIES_UNLOCK_EVENT,
+  SpeciesUnlockMilestone,
+  detectUnnotifiedSpeciesUnlock,
+  markSpeciesUnlockNotified,
+} from '../utils/companionUnlock';
 import { CloudCompanionState, CompanionType, UserRole } from '../utils/firestoreSync';
 import { PracticeMode } from './Header';
 import { Companion3DCanvas } from './Companion3DCanvas';
@@ -53,8 +98,6 @@ import {
   AssistantOpenDetail,
   DECK_COMPLETE_CELEBRATION_EVENT,
   DeckCelebrationDetail,
-  HERO_ASSISTANT_SLOT_EVENT,
-  HERO_ASSISTANT_SLOT_ID,
   HERO_SLOT_ID,
   HOME_TAB_CHANGE_EVENT,
   HomeWorkspaceTab,
@@ -96,6 +139,7 @@ type ProactiveAction = AssistantNavTarget | 'feed' | 'soothe' | 'speak-word' | '
 interface ProactiveBubblePrompt {
   id: string;
   text: string;
+  englishPhrase?: string;
   primary?: {
     label: string;
     action: ProactiveAction;
@@ -119,6 +163,13 @@ interface VirtualAssistant3DProps {
   score: number;
   streak: number;
   pulse: AssistantPulseEvent | null;
+  leaderboardNudge?: {
+    rank: number;
+    total: number;
+    gapToAbove: number | null;
+    aboveStudentName: string | null;
+    metric: 'xp' | 'streak';
+  } | null;
   onTriggerGuidanceAction: () => void;
   onNavigateAction?: (target: AssistantNavTarget) => void;
   onSpeakWord: (text: string) => void;
@@ -215,22 +266,19 @@ interface MiniQuizQuestion {
   options: VocabItem[];
 }
 
-interface AssistantResourceLink {
-  title: string;
-  url: string;
-  kind: 'web' | 'image' | 'audio' | 'video';
-}
-
 interface ChatMessage {
   id: string;
   sender: 'user' | 'assistant';
   text: string;
   englishPhrase?: string;
+  bookmarkedPhrase?: boolean;
+  inlineQuiz?: ChatInlineQuiz;
+  moodChips?: boolean;
+  autoMemoryBadge?: string;
   suggestedAction?: AssistantNavTarget | 'none';
   suggestedActionLabel?: string;
-  resources?: AssistantResourceLink[];
-  brainMode?: 'claude-code' | 'glm-fast' | 'gemini';
-  usedTools?: string[];
+  secondaryAction?: AssistantNavTarget | 'none';
+  secondaryActionLabel?: string;
 }
 
 interface AssistantChatResponsePayload {
@@ -241,15 +289,16 @@ interface AssistantChatResponsePayload {
   moodDelta?: number;
   suggestedAction?: string;
   suggestedActionLabel?: string;
-  resources?: AssistantResourceLink[];
-  brainMode?: 'claude-code' | 'glm-fast' | 'gemini';
-  usedTools?: string[];
   code?: string;
   error?: string;
 }
 
 const NAV_ACTION_DEFAULT_LABEL: Record<AssistantNavTarget, string> = {
   'next-quest': 'Làm nhiệm vụ tiếp theo',
+  'srs-review': 'Ôn từ sắp quên (SRS)',
+  'error-drill': 'Luyện từ hay nhầm',
+  'tutor-session': 'Buổi học 5 bước',
+  'daily-briefing': 'Xem bản tin hôm nay',
   classroom: 'Mở Lộ trình lớp',
   grammar: 'Mở Phòng Ngữ pháp',
   games: 'Chơi Mini Game',
@@ -261,8 +310,29 @@ const NAV_ACTION_DEFAULT_LABEL: Record<AssistantNavTarget, string> = {
   'game-scramble': 'Chơi Xếp Chữ Thần Tốc',
   part1: 'Luyện Part 1',
   part2: 'Luyện Part 2',
+  typing: 'Luyện Gõ từ',
+  choice: 'Luyện Trắc nghiệm',
   flashcards: 'Mở Thẻ ghi nhớ',
   dictation: 'Luyện Nghe chính tả',
+  video: 'Xem Video từ vựng',
+  'coach-hint': 'Mở gợi ý từ này',
+  'coach-powerup': 'Tung chiêu trợ chiến',
+  'pronounce-slow': 'Nghe đọc chậm',
+  'pronounce-check': 'Đọc thử bằng Micro',
+  'spell-word': 'Đánh vần từng chữ',
+  'show-example': 'Nghe câu ví dụ',
+  'mini-quiz-chat': 'Đố nhanh 1 câu',
+  'bookmark-word': 'Lưu từ vào SRS',
+  'streak-challenge': 'Thử thách chuỗi 5 đúng',
+  'earn-treat-quest': 'Kiếm bánh sao (+Quà)',
+  'break-celebration': 'Giải lao 10 giây',
+  'feynman-teach': 'Dạy lại cho Bubo (Feynman)',
+  'leaderboard-nudge': 'Xem bảng xếp hạng lớp',
+  'session-recap': 'Xem tổng kết phiên học',
+  'mood-check': 'Chọn tâm trạng hôm nay',
+  'roleplay-mini': 'Hội thoại 3 lượt Flyers',
+  'unlock-species-fox': 'Đổi sang Cáo Pip ngay',
+  'unlock-species-dragon': 'Đổi sang Rồng Draco ngay',
   'pet-play': 'Chơi đố từ (+XP)',
 };
 
@@ -361,6 +431,7 @@ export function VirtualAssistant3D({
   score,
   streak,
   pulse,
+  leaderboardNudge = null,
   onTriggerGuidanceAction,
   onNavigateAction,
   onSpeakWord,
@@ -381,7 +452,6 @@ export function VirtualAssistant3D({
   const [chatInput, setChatInput] = useState('');
   const [pendingPrefillQuestion, setPendingPrefillQuestion] = useState<string | null>(null);
   const [chatLoading, setChatLoading] = useState(false);
-  const [claudeCodeMode, setClaudeCodeMode] = useState(false);
   const [chatError, setChatError] = useState<{
     code?: string;
     message: string;
@@ -389,6 +459,13 @@ export function VirtualAssistant3D({
   } | null>(null);
   const [speechSupported, setSpeechSupported] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [pronounceTarget, setPronounceTarget] = useState<string | null>(null);
+  const [learnerMood, setLearnerMood] = useState<MoodPresetId | null>(() => readTodayLearnerMood());
+  const [feynmanState, setFeynmanState] = useState<FeynmanSessionState | null>(null);
+  const [roleplayState, setRoleplayState] = useState<RoleplaySessionState | null>(null);
+  const [showRoleplayHint, setShowRoleplayHint] = useState(false);
+  const [roleplayMicBusy, setRoleplayMicBusy] = useState(false);
+  const [lastGuidedAction, setLastGuidedAction] = useState<AssistantNavTarget | null>(null);
 
   const initialPet = useMemo(() => readPetStatus(), []);
   const [happiness, setHappiness] = useState<number>(initialPet.happiness);
@@ -407,7 +484,6 @@ export function VirtualAssistant3D({
   const [proactivePrompt, setProactivePrompt] = useState<ProactiveBubblePrompt | null>(null);
   const [homeTab, setHomeTab] = useState<HomeWorkspaceTab>(() => getActiveHomeTab());
   const [stageOwner, setStageOwnerState] = useState<PetStageOwner>(() => getPetStageOwner());
-  const [heroAssistantSlot, setHeroAssistantSlot] = useState<HTMLElement | null>(null);
   const [isWalkingHome, setIsWalkingHome] = useState(false);
   const [revealedHintWordId, setRevealedHintWordId] = useState<string | null>(null);
   const [liveActivity, setLiveActivity] = useState<LiveActivityEvent | null>(() =>
@@ -420,6 +496,7 @@ export function VirtualAssistant3D({
     message: string;
   } | null>(null);
   const [miniWins, setMiniWins] = useState(0);
+  const lastRecapSigRef = useRef<string>('');
 
   const stageInfo = useMemo(() => getCompanionStage(companion.xp), [companion.xp]);
   const isDozing = happiness < PET_DOZE_THRESHOLD || satiety < PET_DOZE_THRESHOLD;
@@ -484,6 +561,10 @@ export function VirtualAssistant3D({
   const chatInputRef = useRef<HTMLInputElement | null>(null);
   const chatAbortRef = useRef<AbortController | null>(null);
   const speechRecRef = useRef<{ stop: () => void } | null>(null);
+  const breakToggleRef = useRef(false);
+  const proactivityEngineRef = useRef<ProactivityEngine | null>(null);
+  const lastUserActivityAtRef = useRef<number>(Date.now());
+  const initialMinutesAwayRef = useRef<number>(0);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -600,25 +681,6 @@ export function VirtualAssistant3D({
       window.removeEventListener(PET_STAGE_OWNER_EVENT, onOwnerSync);
     };
   }, []);
-
-  const isHomePetHero = routeView === 'home' && homeTab === 'pet' && stageOwner === 'hero';
-
-  useEffect(() => {
-    if (!isHomePetHero || typeof document === 'undefined') {
-      setHeroAssistantSlot(null);
-      return;
-    }
-    const syncHeroSlot = () => {
-      setHeroAssistantSlot(document.getElementById(HERO_ASSISTANT_SLOT_ID));
-    };
-    syncHeroSlot();
-    const raf = window.requestAnimationFrame(syncHeroSlot);
-    window.addEventListener(HERO_ASSISTANT_SLOT_EVENT, syncHeroSlot);
-    return () => {
-      window.cancelAnimationFrame(raf);
-      window.removeEventListener(HERO_ASSISTANT_SLOT_EVENT, syncHeroSlot);
-    };
-  }, [isHomePetHero]);
 
   // Strict Single-Character Ownership + Smooth Walk-Home to Hero Slot on Scroll Up
   useEffect(() => {
@@ -806,9 +868,7 @@ export function VirtualAssistant3D({
         detail?.tab === 'play' || detail?.tab === 'memory' ? detail.tab : 'chat';
       setMinimized(false);
       setActiveTab(requestedTab);
-      if (getPetStageOwner() !== 'hero') {
-        setExpanded(true);
-      }
+      setExpanded(true);
       setProactivePrompt(null);
       if (detail?.prefillQuestion?.trim()) {
         setPendingPrefillQuestion(detail.prefillQuestion.trim());
@@ -840,14 +900,59 @@ export function VirtualAssistant3D({
       emoteTimerRef.current = window.setTimeout(() => {
         setEmote(resolveRestEmote(liveStatusRef.current.happiness, liveStatusRef.current.satiety));
       }, 3800);
+
+      pushSessionRecapRef.current(
+        detail.deckTitle || 'Bộ từ vựng vừa xong',
+        detail.score,
+        detail.total,
+        false
+      );
     };
+    const handleUnlockMilestone = (milestone: SpeciesUnlockMilestone) => {
+      const targetAction: AssistantNavTarget =
+        milestone.species === 'dragon' ? 'unlock-species-dragon' : 'unlock-species-fox';
+      const switchLabel = `Đổi sang ${milestone.companionName} ngay`;
+      const unlockMsg: ChatMessage = {
+        id: `a-unlock-${milestone.species}-${Date.now()}`,
+        sender: 'assistant',
+        text: `${milestone.headline}\n${milestone.message}`,
+        englishPhrase: `Awesome milestone! ${milestone.companionName} is ready to join you!`,
+        suggestedAction: targetAction,
+        suggestedActionLabel: switchLabel,
+      };
+      setChatMessages((prev) => [...prev.slice(-24), unlockMsg]);
+      if (!liveStatusRef.current.minimized && !liveStatusRef.current.expanded) {
+        setProactivePrompt({
+          id: `pro-unlock-${Date.now()}`,
+          text: milestone.message,
+          primary: { label: switchLabel, action: targetAction },
+          secondary: { label: 'Để sau', action: 'pet-play' },
+        });
+      }
+      playAssistantChime('levelup', liveStatusRef.current.muted);
+      setEmote('dance');
+      setReactionNonce((n) => n + 1);
+    };
+    const onSpeciesUnlock = (ev: Event) => {
+      const milestone = (ev as CustomEvent<SpeciesUnlockMilestone>).detail;
+      if (milestone) handleUnlockMilestone(milestone);
+    };
+
+    const pendingUnlock = detectUnnotifiedSpeciesUnlock(readTutorSession().completedSessions);
+    if (pendingUnlock) {
+      markSpeciesUnlockNotified(pendingUnlock.species);
+      handleUnlockMilestone(pendingUnlock);
+    }
+
     window.addEventListener(PET_CARE_SYNC_EVENT, onCareSync);
     window.addEventListener(ASSISTANT_OPEN_EVENT, onOpenPanel);
     window.addEventListener(DECK_COMPLETE_CELEBRATION_EVENT, onDeckCelebration);
+    window.addEventListener(SPECIES_UNLOCK_EVENT, onSpeciesUnlock);
     return () => {
       window.removeEventListener(PET_CARE_SYNC_EVENT, onCareSync);
       window.removeEventListener(ASSISTANT_OPEN_EVENT, onOpenPanel);
       window.removeEventListener(DECK_COMPLETE_CELEBRATION_EVENT, onDeckCelebration);
+      window.removeEventListener(SPECIES_UNLOCK_EVENT, onSpeciesUnlock);
     };
   }, [resolveRestEmote]);
 
@@ -1076,15 +1181,49 @@ export function VirtualAssistant3D({
         else if (nextEmote === 'talk') sound = 'talk';
       }
 
-      triggerEmoteAction(nextEmote, {
-        durationMs: resolveDuration(nextEmote, ev),
+      let proactiveLine = !ev.silentSpeech ? ev.message : undefined;
+      let resolvedEmote = nextEmote;
+      if (
+        isFastGame &&
+        ev.silentSpeech &&
+        (ev.phase === 'win' || ev.outcome === 'combo' || ev.outcome === 'miss')
+      ) {
+        const outcomeKind =
+          ev.phase === 'win' ? 'win' : ev.outcome === 'combo' ? 'combo' : 'miss';
+        const gameComment = proactivityEngineRef.current?.evaluateGameComment(outcomeKind);
+        if (gameComment) {
+          proactivityEngineRef.current?.markFired('game-comment', Date.now());
+          proactiveLine = gameComment.text;
+          resolvedEmote = gameComment.emote;
+        }
+      }
+
+      triggerEmoteAction(resolvedEmote, {
+        durationMs: resolveDuration(resolvedEmote, ev),
         jumpSpin: ev.jumpSpin ?? (ev.phase === 'win' || ev.outcome === 'combo'),
         sound,
-        line: !ev.silentSpeech ? ev.message : undefined,
+        line: proactiveLine,
         moodDelta: ev.careReward ? undefined : ev.moodDelta,
         satietyDelta: ev.careReward ? undefined : ev.satietyDelta,
         autoReset: true,
       });
+
+      const RECAP_ACTIVITY_KINDS = new Set([
+        'grammar',
+        'review',
+        'worksheet',
+        'memory',
+        'boss',
+        'blitz',
+        'rain',
+        'scramble',
+      ]);
+      if (
+        RECAP_ACTIVITY_KINDS.has(ev.activityKind) &&
+        (ev.phase === 'win' || ev.phase === 'lose' || ev.phase === 'round_end')
+      ) {
+        pushSessionRecapRef.current(ev.title, ev.score, undefined, false);
+      }
     };
 
     window.addEventListener(LIVE_ACTIVITY_EVENT, onLiveActivity);
@@ -1649,19 +1788,20 @@ export function VirtualAssistant3D({
       setMiniWins(nextWins);
       const rewardKinds = ['feed', 'pet', 'dance'] as const;
       const picked = rewardKinds[Math.floor(Math.random() * rewardKinds.length)];
+      const milestoneTreat = nextWins % 3 === 0 ? 1 : 0;
       const pickedLabel =
-        picked === 'feed'
+        picked === 'feed' || milestoneTreat > 0
           ? '+1 Bánh sao (Cho ăn)'
           : picked === 'pet'
           ? '+1 Lượt xoa đầu'
           : '+1 Vé nhảy';
       const updated = grantPetCareRewards({
-        treats: picked === 'feed' ? 1 : 0,
+        treats: picked === 'feed' || milestoneTreat > 0 ? 1 : 0,
         pats: picked === 'pet' ? 1 : 0,
         dances: picked === 'dance' ? 1 : 0,
         happinessDelta: 15,
         satietyDelta: picked === 'feed' ? 10 : 0,
-        caption: `${pickedLabel}!`,
+        caption: nextWins % 3 === 0 ? 'Đạt mốc 3 câu đố từ: +1 Bánh sao!' : `${pickedLabel}!`,
         source: 'floating',
       });
       setTreats(updated.treats);
@@ -1714,9 +1854,259 @@ export function VirtualAssistant3D({
     handleSootheOrPet,
   };
 
+  const pushSessionRecap = useCallback(
+    (title: string, scoreVal?: number, totalVal?: number, openChat = false) => {
+      const sig = `${title}|${scoreVal ?? ''}|${totalVal ?? ''}|${Math.floor(Date.now() / 3000)}`;
+      if (!openChat && lastRecapSigRef.current === sig) return;
+      lastRecapSigRef.current = sig;
+
+      const tutor = readTutorSession();
+      const recap = buildSessionRecap({
+        title,
+        score: scoreVal,
+        total: totalVal,
+        vocabPool,
+        completedTutorSessions: tutor.completedSessions,
+        srsDueCount: guidance.srsSummary?.dueCount ?? 0,
+      });
+
+      const recapMsg: ChatMessage = {
+        id: `a-recap-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        sender: 'assistant',
+        text: `${recap.headline}\n${recap.summaryVi}`,
+        englishPhrase: recap.englishPhrase,
+        suggestedAction: recap.primaryAction,
+        suggestedActionLabel: recap.primaryLabel,
+        secondaryAction: recap.secondaryAction,
+        secondaryActionLabel: recap.secondaryLabel,
+      };
+      setChatMessages((prev) => [...prev.slice(-24), recapMsg]);
+
+      if (openChat) {
+        setMinimized(false);
+        setExpanded(true);
+        setActiveTab('chat');
+        triggerEmoteAction('celebrate', { jumpSpin: true, sound: 'celebrate', durationMs: 2400 });
+        return;
+      }
+
+      if (!liveStatusRef.current.minimized && !liveStatusRef.current.expanded && !document.hidden) {
+        setProactivePrompt({
+          id: `pro-recap-${Date.now()}`,
+          text: `${recap.headline} — ${recap.summaryVi}`,
+          englishPhrase: recap.englishPhrase,
+          primary: { label: recap.primaryLabel, action: recap.primaryAction },
+          secondary: { label: recap.secondaryLabel, action: recap.secondaryAction },
+        });
+      }
+    },
+    [guidance.srsSummary?.dueCount, triggerEmoteAction, vocabPool]
+  );
+
+  const pushSessionRecapRef = useRef(pushSessionRecap);
+  pushSessionRecapRef.current = pushSessionRecap;
+
+  const handlePickMoodPreset = useCallback(
+    (moodId: MoodPresetId) => {
+      const preset = getMoodPreset(moodId);
+      setLearnerMood(moodId);
+      writeTodayLearnerMood(moodId);
+      const userMsg: ChatMessage = {
+        id: `u-mood-${Date.now()}`,
+        sender: 'user',
+        text: `Hôm nay mình cảm thấy: ${preset.label} (${preset.shortDesc})`,
+      };
+      const replyMsg: ChatMessage = {
+        id: `a-mood-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        sender: 'assistant',
+        text: preset.replyVi,
+        englishPhrase: preset.englishPhrase,
+        suggestedAction: preset.recommendedAction,
+        suggestedActionLabel: preset.recommendedLabel,
+        secondaryAction: preset.secondaryAction,
+        secondaryActionLabel: preset.secondaryLabel,
+      };
+      setChatMessages((prev) => [...prev.slice(-24), userMsg, replyMsg]);
+      triggerEmoteAction(preset.emote, {
+        jumpSpin: moodId === 'energetic',
+        sound: mapEmoteToSound(preset.emote),
+        durationMs: 2600,
+      });
+    },
+    [triggerEmoteAction]
+  );
+
+  const handleFeynmanReply = useCallback(
+    (rawReply: string) => {
+      if (!feynmanState || feynmanState.completed) return;
+      const clean = rawReply.trim();
+      if (!clean) return;
+      const evalRes = evaluateFeynmanExplanation({
+        explanation: clean,
+        target: feynmanState.target,
+      });
+      const userMsg: ChatMessage = {
+        id: `u-feyn-${Date.now()}`,
+        sender: 'user',
+        text: clean,
+      };
+
+      if (evalRes.passed) {
+        onAwardMiniXp?.(evalRes.xpReward, `feynman-${Date.now()}`);
+        const updated = grantPetCareRewards({
+          treats: 1,
+          happinessDelta: 12,
+          caption: 'Thầy/cô nhí giảng rất hay! +1 Bánh sao!',
+          source: 'floating',
+        });
+        setTreats(updated.treats);
+        setHappiness(updated.happiness);
+        setFeynmanState(null);
+        const passMsg: ChatMessage = {
+          id: `a-feyn-ok-${Date.now()}`,
+          sender: 'assistant',
+          text: evalRes.feedbackVi,
+          englishPhrase: evalRes.englishPhrase,
+          suggestedAction: 'next-quest',
+          suggestedActionLabel: 'Học nhiệm vụ tiếp',
+        };
+        setChatMessages((prev) => [...prev.slice(-24), userMsg, passMsg]);
+        setChatInput('');
+        triggerEmoteAction('cheer', { jumpSpin: true, sound: 'reward', durationMs: 2800 });
+      } else {
+        const nextAttempts = feynmanState.attempts + 1;
+        setFeynmanState({
+          ...feynmanState,
+          attempts: nextAttempts,
+          lastFeedback: evalRes.feedbackVi,
+        });
+        const hintMsg: ChatMessage = {
+          id: `a-feyn-try-${Date.now()}`,
+          sender: 'assistant',
+          text: evalRes.feedbackVi,
+          englishPhrase: evalRes.englishPhrase,
+        };
+        setChatMessages((prev) => [...prev.slice(-24), userMsg, hintMsg]);
+        setChatInput('');
+        triggerEmoteAction('think', { sound: 'think', durationMs: 2000 });
+      }
+    },
+    [feynmanState, onAwardMiniXp, triggerEmoteAction]
+  );
+
+  const handleRoleplayReply = useCallback(
+    (rawReply: string) => {
+      if (!roleplayState || roleplayState.completed) return;
+      const clean = rawReply.trim();
+      if (!clean) return;
+      const res = advanceRoleplaySession(roleplayState, clean);
+      setShowRoleplayHint(false);
+
+      const userMsg: ChatMessage = {
+        id: `u-rp-${Date.now()}`,
+        sender: 'user',
+        text: clean,
+      };
+
+      if (res.nextState.completed) {
+        onAwardMiniXp?.(
+          res.xpEarned,
+          `roleplay-${roleplayState.scenario.id}-${Date.now()}`
+        );
+        const updated = grantPetCareRewards({
+          treats: 1,
+          pats: 1,
+          happinessDelta: 14,
+          caption: 'Hoàn thành hội thoại 3 lượt! +1 Bánh sao!',
+          source: 'floating',
+        });
+        setTreats(updated.treats);
+        setPats(updated.pats);
+        setHappiness(updated.happiness);
+        setRoleplayState(null);
+        const doneMsg: ChatMessage = {
+          id: `a-rp-done-${Date.now()}`,
+          sender: 'assistant',
+          text: res.praiseVi,
+          englishPhrase: 'Well done! You spoke English naturally!',
+          suggestedAction: 'roleplay-mini',
+          suggestedActionLabel: 'Chơi tình huống khác',
+          secondaryAction: 'next-quest',
+          secondaryActionLabel: 'Về nhiệm vụ chính',
+        };
+        setChatMessages((prev) => [...prev.slice(-24), userMsg, doneMsg]);
+        setChatInput('');
+        triggerEmoteAction('dance', { jumpSpin: true, sound: 'celebrate', durationMs: 3000 });
+      } else {
+        setRoleplayState(res.nextState);
+        const nextEn = res.nextAssistantEn || '';
+        const nextMsg: ChatMessage = {
+          id: `a-rp-turn-${Date.now()}`,
+          sender: 'assistant',
+          text: `${res.praiseVi}\n${res.nextAssistantVi || ''}`,
+          englishPhrase: nextEn,
+        };
+        setChatMessages((prev) => [...prev.slice(-24), userMsg, nextMsg]);
+        setChatInput('');
+        if (nextEn) onSpeakWord(nextEn);
+        triggerEmoteAction('talk', { sound: 'happy', durationMs: 2200 });
+      }
+    },
+    [onAwardMiniXp, onSpeakWord, roleplayState, triggerEmoteAction]
+  );
+
+  const startRoleplayMicTurn = useCallback(() => {
+    if (!roleplayState || roleplayState.completed) return;
+    if (roleplayMicBusy) {
+      speechRecRef.current?.stop();
+      setRoleplayMicBusy(false);
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    type RecInstance = {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+    };
+    const w = window as unknown as {
+      SpeechRecognition?: new () => RecInstance;
+      webkitSpeechRecognition?: new () => RecInstance;
+    };
+    const RecCtor = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!RecCtor) return;
+    try {
+      const rec = new RecCtor();
+      rec.lang = 'en-GB';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      setRoleplayMicBusy(true);
+      rec.onresult = (ev) => {
+        const transcript = ev.results?.[0]?.[0]?.transcript?.trim() || '';
+        setRoleplayMicBusy(false);
+        if (transcript) {
+          handleRoleplayReply(transcript);
+        }
+      };
+      rec.onerror = () => setRoleplayMicBusy(false);
+      rec.onend = () => setRoleplayMicBusy(false);
+      speechRecRef.current = rec;
+      rec.start();
+    } catch {
+      setRoleplayMicBusy(false);
+    }
+  }, [handleRoleplayReply, roleplayMicBusy, roleplayState]);
+
   const executeNavOrCare = useCallback(
     (action: AssistantNavTarget | 'feed' | 'soothe' | 'speak-word' | 'hint-word') => {
       setProactivePrompt(null);
+      if (action !== 'feed' && action !== 'soothe' && action !== 'speak-word' && action !== 'hint-word') {
+        setLastGuidedAction(action);
+      }
       if (action === 'feed') {
         careHandlersRef.current.handleFeedTreat();
         return;
@@ -1741,6 +2131,412 @@ export function VirtualAssistant3D({
         }
         return;
       }
+      if (action === 'coach-hint') {
+        const hasLivePlay = liveActivity?.phase === 'playing';
+        if (inVocabPractice || hasLivePlay) {
+          dispatchAssistantCoachCommand('hint');
+        }
+        if (currentItem) {
+          setRevealedHintWordId(currentItem.id);
+        }
+        if (inVocabPractice || hasLivePlay || currentItem) {
+          triggerEmoteAction('think', { sound: 'think', durationMs: 2000 });
+          return;
+        }
+        onTriggerGuidanceAction();
+        return;
+      }
+      if (action === 'pronounce-slow') {
+        const hasLivePlay = liveActivity?.phase === 'playing';
+        const targetWord =
+          currentItem?.en || liveActivity?.word?.en || miniQuestion?.target.en || '';
+        if (inVocabPractice || hasLivePlay) {
+          dispatchAssistantCoachCommand('speak-slow');
+        } else if (targetWord) {
+          speakEnglish(targetWord, 0.66);
+        } else {
+          speakEnglish('Take your time and listen carefully.', 0.68);
+        }
+        triggerEmoteAction('talk', { durationMs: 1800 });
+        return;
+      }
+      if (action === 'spell-word') {
+        const targetWord =
+          currentItem?.en || liveActivity?.word?.en || miniQuestion?.target.en || '';
+        if (targetWord) {
+          const spelled = spellEnglishWord(targetWord);
+          const spellMsg: ChatMessage = {
+            id: `a-spell-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            sender: 'assistant',
+            text: spelled
+              ? `Đánh vần từng chữ từ "${targetWord}":\n${spelled}`
+              : `Từ này là "${targetWord}".`,
+            englishPhrase: targetWord,
+          };
+          setChatMessages((prev) => [...prev.slice(-24), spellMsg]);
+          setMinimized(false);
+          setExpanded(true);
+          setActiveTab('chat');
+          triggerEmoteAction('nod', {
+            sound: 'talk',
+            durationMs: 2200,
+            line: spelled || targetWord,
+          });
+        } else {
+          const fallbackMsg: ChatMessage = {
+            id: `a-spell-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            sender: 'assistant',
+            text: 'Chưa có từ đang mở để đánh vần — cậu mở một bộ từ hoặc chơi Đố từ nhé!',
+            suggestedAction: 'pet-play',
+            suggestedActionLabel: 'Chơi đố từ ngay',
+          };
+          setChatMessages((prev) => [...prev.slice(-24), fallbackMsg]);
+          setMinimized(false);
+          setExpanded(true);
+          setActiveTab('chat');
+          triggerEmoteAction('think', { sound: 'think', durationMs: 1800 });
+        }
+        return;
+      }
+      if (action === 'show-example') {
+        const activeWord = currentItem || liveActivity?.word || miniQuestion?.target || null;
+        if (activeWord?.example) {
+          onSpeakWord(activeWord.example);
+          const exMsg: ChatMessage = {
+            id: `a-ex-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            sender: 'assistant',
+            text: `Câu ví dụ cho "${activeWord.en}" (${activeWord.vi}):`,
+            englishPhrase: activeWord.example,
+          };
+          setChatMessages((prev) => [...prev.slice(-24), exMsg]);
+          setMinimized(false);
+          setExpanded(true);
+          setActiveTab('chat');
+          triggerEmoteAction('talk', { durationMs: 2200 });
+          return;
+        }
+        if (activeWord) {
+          onSpeakWord(activeWord.en);
+          const wordMsg: ChatMessage = {
+            id: `a-ex-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            sender: 'assistant',
+            text: `Từ đang học là "${activeWord.en}" (${activeWord.vi}). Cậu thử đặt 1 câu Flyers với từ này nhé!`,
+            englishPhrase: activeWord.en,
+          };
+          setChatMessages((prev) => [...prev.slice(-24), wordMsg]);
+          setMinimized(false);
+          setExpanded(true);
+          setActiveTab('chat');
+          triggerEmoteAction('talk', { durationMs: 2000 });
+          return;
+        }
+        if (onNavigateAction) {
+          onNavigateAction('flashcards');
+        } else {
+          onTriggerGuidanceAction();
+        }
+        return;
+      }
+      if (action === 'daily-briefing') {
+        const memory = readCompanionMemory(user?.uid);
+        const briefing = buildBriefing({ companion, guidance, memory, user });
+        const briefingMsg: ChatMessage = {
+          id: `a-brief-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          sender: 'assistant',
+          text: `${briefing.headline}\n${briefing.line}`,
+          englishPhrase: briefing.spokenLine,
+          suggestedAction: 'next-quest',
+          suggestedActionLabel: 'Làm nhiệm vụ ngay',
+        };
+        setChatMessages((prev) => [...prev.slice(-24), briefingMsg]);
+        setMinimized(false);
+        setExpanded(true);
+        setActiveTab('chat');
+        onSpeakWord(briefing.spokenLine);
+        triggerEmoteAction('wave', { jumpSpin: true, sound: 'greet', durationMs: 2400 });
+        return;
+      }
+      if (action === 'pronounce-check') {
+        const latestPhrase = [...chatMessages].reverse().find((m) => m.englishPhrase)?.englishPhrase || '';
+        const target =
+          currentItem?.en || liveActivity?.word?.en || miniQuestion?.target.en || latestPhrase;
+        setMinimized(false);
+        setExpanded(true);
+        setActiveTab('chat');
+        if (!target) {
+          const askMsg: ChatMessage = {
+            id: `a-pron-empty-${Date.now()}`,
+            sender: 'assistant',
+            text: 'Chưa có từ tiếng Anh nào đang mở để kiểm tra phát âm — cậu thử mở Thẻ ghi nhớ hoặc Đố nhanh nhé!',
+            suggestedAction: 'mini-quiz-chat',
+            suggestedActionLabel: 'Đố nhanh 1 câu',
+          };
+          setChatMessages((prev) => [...prev.slice(-24), askMsg]);
+          triggerEmoteAction('think', { sound: 'think', durationMs: 1800 });
+          return;
+        }
+        startPronounceCheckRef.current(target);
+        return;
+      }
+      if (action === 'mini-quiz-chat') {
+        const targetItem =
+          currentItem ||
+          (liveActivity?.word
+            ? {
+                id: 'live-word',
+                en: liveActivity.word.en,
+                vi: liveActivity.word.vi,
+                example: liveActivity.word.example,
+              }
+            : null) ||
+          miniQuestion?.target ||
+          null;
+        const quiz = buildChatMiniQuiz({ targetItem, pool: vocabPool });
+        if (quiz) {
+          const quizMsg: ChatMessage = {
+            id: `a-quiz-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            sender: 'assistant',
+            text: quiz.prompt,
+            englishPhrase: quiz.targetEn,
+            inlineQuiz: quiz,
+          };
+          setChatMessages((prev) => [...prev.slice(-24), quizMsg]);
+          setMinimized(false);
+          setExpanded(true);
+          setActiveTab('chat');
+          triggerEmoteAction('think', { sound: 'think', durationMs: 2000 });
+          return;
+        }
+        setMinimized(false);
+        setActiveTab('play');
+        setExpanded(true);
+        triggerEmoteAction('happy', { jumpSpin: true, sound: 'happy' });
+        return;
+      }
+      if (action === 'bookmark-word') {
+        const latestPhrase = [...chatMessages].reverse().find((m) => m.englishPhrase)?.englishPhrase;
+        const candidate = currentItem
+          ? { id: currentItem.id, en: currentItem.en, vi: currentItem.vi, example: currentItem.example }
+          : liveActivity?.word
+          ? { en: liveActivity.word.en, vi: liveActivity.word.vi, example: liveActivity.word.example }
+          : latestPhrase
+          ? { en: latestPhrase }
+          : null;
+        setMinimized(false);
+        setExpanded(true);
+        setActiveTab('chat');
+        if (!candidate) {
+          const emptyMsg: ChatMessage = {
+            id: `a-bm-empty-${Date.now()}`,
+            sender: 'assistant',
+            text: 'Chưa có từ nào đang chọn để lưu vào lịch ôn SRS nhé!',
+          };
+          setChatMessages((prev) => [...prev.slice(-24), emptyMsg]);
+          triggerEmoteAction('think', { sound: 'think', durationMs: 1600 });
+          return;
+        }
+        const { added, card } = bookmarkWordIntoSrs(user?.uid, candidate);
+        const savedMsg: ChatMessage = {
+          id: `a-bm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          sender: 'assistant',
+          text: card
+            ? added
+              ? `Đã lưu "${card.item.en}" vào lịch ôn tập SRS! Khi cần cậu có thể bấm ôn ngay.`
+              : `Đã đưa "${card.item.en}" lên đầu hàng đợi ôn tập SRS hôm nay!`
+            : `Không thể lưu từ "${candidate.en}".`,
+          englishPhrase: candidate.en,
+          bookmarkedPhrase: true,
+          suggestedAction: 'srs-review',
+          suggestedActionLabel: 'Ôn từ SRS ngay',
+        };
+        setChatMessages((prev) => [...prev.slice(-24), savedMsg]);
+        triggerEmoteAction('nod', { sound: 'reward', durationMs: 2000 });
+        return;
+      }
+      if (action === 'coach-powerup') {
+        if (liveActivity?.phase === 'playing') {
+          dispatchAssistantCoachCommand('powerup');
+          triggerEmoteAction('spin_flip', {
+            jumpSpin: true,
+            sound: 'celebrate',
+            durationMs: 2600,
+          });
+          return;
+        }
+        setExpanded(false);
+        if (onNavigateAction) {
+          onNavigateAction('minigame');
+        } else {
+          launchMinigame('memory');
+        }
+        return;
+      }
+      if (action === 'streak-challenge') {
+        if (inVocabPractice && currentItem) {
+          const remaining = Math.max(1, 5 - (streak % 5));
+          const challengeMsg: ChatMessage = {
+            id: `a-streak-${Date.now()}`,
+            sender: 'assistant',
+            text: `Thử thách chuỗi 5 đúng! Chuỗi hiện tại của cậu là ${streak} — làm đúng thêm ${remaining} câu nữa để nổ pháo hoa nhé!`,
+          };
+          setChatMessages((prev) => [...prev.slice(-24), challengeMsg]);
+          setMinimized(false);
+          setExpanded(true);
+          setActiveTab('chat');
+          triggerEmoteAction('cheer', { jumpSpin: true, sound: 'celebrate', durationMs: 2600 });
+          return;
+        }
+        setExpanded(false);
+        triggerEmoteAction('cheer', { jumpSpin: true, sound: 'celebrate', durationMs: 2400 });
+        if (onNavigateAction) {
+          onNavigateAction('streak-challenge');
+        } else {
+          onTriggerGuidanceAction();
+        }
+        return;
+      }
+      if (action === 'earn-treat-quest') {
+        setMinimized(false);
+        setActiveTab('play');
+        setExpanded(true);
+        startNextMiniQuiz();
+        triggerEmoteAction('happy', {
+          jumpSpin: true,
+          sound: 'happy',
+          line: 'Đoán đúng 3 từ để nhận +1 Bánh sao nhé!',
+        });
+        return;
+      }
+      if (action === 'break-celebration') {
+        const memory = readCompanionMemory(user?.uid);
+        const nickname = resolveNickname(memory, user);
+        const nextEmote: Assistant3DEmote = breakToggleRef.current ? 'sing' : 'spin_flip';
+        breakToggleRef.current = !breakToggleRef.current;
+        const nextHappiness = Math.min(100, liveStatusRef.current.happiness + 6);
+        setHappiness(nextHappiness);
+        writePetStatus({
+          happiness: nextHappiness,
+          satiety: liveStatusRef.current.satiety,
+          lastAction: 'dance',
+          emote: nextEmote,
+          jumpSpin: true,
+          caption: `Giải lao 10 giây cùng ${companion.companionName}!`,
+          source: 'floating',
+        });
+        const breakMsg: ChatMessage = {
+          id: `a-break-${Date.now()}`,
+          sender: 'assistant',
+          text: `Giải lao 10 giây cùng ${companion.companionName} nào ${nickname}! Vươn vai một cái rồi học tiếp thật sung nhé!`,
+          englishPhrase: 'Take a deep breath — you are doing great!',
+        };
+        setChatMessages((prev) => [...prev.slice(-24), breakMsg]);
+        setMinimized(false);
+        setExpanded(true);
+        setActiveTab('chat');
+        triggerEmoteAction(nextEmote, {
+          jumpSpin: true,
+          durationMs: 3600,
+          sound: nextEmote === 'sing' ? 'dance' : 'celebrate',
+        });
+        return;
+      }
+      if (action === 'feynman-teach') {
+        const picked = pickFeynmanTarget({ currentItem, pool: vocabPool });
+        setMinimized(false);
+        setExpanded(true);
+        setActiveTab('chat');
+        setRoleplayState(null);
+        if (!picked) {
+          const emptyMsg: ChatMessage = {
+            id: `a-feyn-empty-${Date.now()}`,
+            sender: 'assistant',
+            text: 'Chưa có từ nào trong bộ để cậu giảng lại cho mình! Mở 1 bộ từ rồi gọi mình nhé.',
+            suggestedAction: 'next-quest',
+          };
+          setChatMessages((prev) => [...prev.slice(-24), emptyMsg]);
+          triggerEmoteAction('think', { sound: 'think', durationMs: 1800 });
+          return;
+        }
+        setFeynmanState({ target: picked, attempts: 0, completed: false });
+        const inviteMsg: ChatMessage = {
+          id: `a-feyn-start-${Date.now()}`,
+          sender: 'assistant',
+          text: `Vai thầy/cô nhí bắt đầu! Cậu hãy giải thích từ "${picked.en}" nghĩa là gì hoặc dùng khi nào để ${companion.companionName} hiểu với nhé!`,
+          englishPhrase: picked.en,
+        };
+        setChatMessages((prev) => [...prev.slice(-24), inviteMsg]);
+        onSpeakWord(picked.en);
+        triggerEmoteAction('think', { jumpSpin: true, sound: 'greet', durationMs: 2200 });
+        return;
+      }
+      if (action === 'roleplay-mini') {
+        const started = startRoleplaySession();
+        const firstTurn = started.scenario.turns[0];
+        setFeynmanState(null);
+        setShowRoleplayHint(false);
+        setRoleplayState(started);
+        setMinimized(false);
+        setExpanded(true);
+        setActiveTab('chat');
+        const rpIntro: ChatMessage = {
+          id: `a-rp-start-${Date.now()}`,
+          sender: 'assistant',
+          text: `Nhập vai 3 lượt: ${started.scenario.titleVi}\n${started.scenario.settingVi}\nLượt 1: ${firstTurn.assistantVi}`,
+          englishPhrase: firstTurn.assistantEn,
+        };
+        setChatMessages((prev) => [...prev.slice(-24), rpIntro]);
+        onSpeakWord(firstTurn.assistantEn);
+        triggerEmoteAction('wave', { jumpSpin: true, sound: 'greet', durationMs: 2400 });
+        return;
+      }
+      if (action === 'mood-check') {
+        const moodAsk: ChatMessage = {
+          id: `a-mood-ask-${Date.now()}`,
+          sender: 'assistant',
+          text: `Hôm nay năng lượng và tâm trạng của cậu thế nào? Chọn nhanh để ${companion.companionName} chỉnh bài phù hợp nhé!`,
+          moodChips: true,
+        };
+        setChatMessages((prev) => [...prev.slice(-24), moodAsk]);
+        setMinimized(false);
+        setExpanded(true);
+        setActiveTab('chat');
+        triggerEmoteAction('wave', { sound: 'greet', durationMs: 1800 });
+        return;
+      }
+      if (action === 'session-recap') {
+        const title = activeDeck?.title || liveActivity?.title || 'Phiên học hôm nay';
+        pushSessionRecap(title, score > 0 ? score : undefined, activeDeck?.items.length, true);
+        return;
+      }
+      if (action === 'leaderboard-nudge') {
+        setMinimized(false);
+        setExpanded(true);
+        setActiveTab('chat');
+        if (leaderboardNudge) {
+          const isTop1 = leaderboardNudge.gapToAbove === null || leaderboardNudge.gapToAbove <= 0;
+          const rankMsg: ChatMessage = {
+            id: `a-lb-${Date.now()}`,
+            sender: 'assistant',
+            text: isTop1
+              ? `Cậu đang giữ Hạng #${leaderboardNudge.rank}/${leaderboardNudge.total} trên bảng xếp hạng lớp! Tiếp tục giữ vững ngôi đầu nhé!`
+              : `Cậu đang ở Hạng #${leaderboardNudge.rank}/${leaderboardNudge.total} — chỉ còn thiếu ${leaderboardNudge.gapToAbove} XP nữa là vượt ${leaderboardNudge.aboveStudentName || 'bạn xếp trên'}!`,
+            englishPhrase: isTop1
+              ? 'You are at the top of the class!'
+              : 'Just a little more XP to climb up!',
+            suggestedAction: 'next-quest',
+            suggestedActionLabel: 'Cày thêm XP ngay',
+            secondaryAction: 'pet-play',
+            secondaryActionLabel: 'Đố từ (+5 XP)',
+          };
+          setChatMessages((prev) => [...prev.slice(-24), rankMsg]);
+          triggerEmoteAction('cheer', { jumpSpin: true, sound: 'celebrate', durationMs: 2400 });
+          return;
+        }
+        if (onNavigateAction) {
+          onNavigateAction('leaderboard-nudge');
+        }
+        return;
+      }
       if (action === 'pet-play') {
         setMinimized(false);
         setActiveTab('play');
@@ -1759,13 +2555,43 @@ export function VirtualAssistant3D({
         onTriggerGuidanceAction();
       }
     },
-    [currentItem, onNavigateAction, onSpeakWord, onTriggerGuidanceAction, triggerEmoteAction]
+    [
+      activeDeck?.items.length,
+      activeDeck?.title,
+      chatMessages,
+      companion,
+      currentItem,
+      guidance,
+      inVocabPractice,
+      leaderboardNudge,
+      liveActivity,
+      miniQuestion,
+      onNavigateAction,
+      onSpeakWord,
+      onTriggerGuidanceAction,
+      pushSessionRecap,
+      score,
+      startNextMiniQuiz,
+      streak,
+      triggerEmoteAction,
+      user,
+      vocabPool,
+    ]
   );
 
   const sendChatMessage = useCallback(
     async (rawText: string, options?: { isRetry?: boolean }) => {
       const trimmed = rawText.trim().slice(0, 600);
       if (!trimmed || chatLoading) return;
+
+      if (!options?.isRetry && feynmanState && !feynmanState.completed) {
+        handleFeynmanReply(trimmed);
+        return;
+      }
+      if (!options?.isRetry && roleplayState && !roleplayState.completed) {
+        handleRoleplayReply(trimmed);
+        return;
+      }
 
       chatAbortRef.current?.abort();
       const controller = new AbortController();
@@ -1776,11 +2602,25 @@ export function VirtualAssistant3D({
         text: m.text,
       }));
 
+      const preMemory = readCompanionMemory(user?.uid);
+      let autoMemoryBadge: string | undefined;
       if (!options?.isRetry) {
+        const extracted = extractAutoMemoryFromMessage(trimmed, preMemory);
+        if (extracted.patch) {
+          writeCompanionMemory(extracted.patch, { uid: user?.uid });
+          const parts = [
+            extracted.nickname ? `biệt danh "${extracted.nickname}"` : '',
+            ...extracted.addedPreferences,
+          ].filter(Boolean);
+          if (parts.length > 0) {
+            autoMemoryBadge = `Đã tự ghi nhớ: ${parts.join(' · ')}`;
+          }
+        }
         const userMsg: ChatMessage = {
           id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           sender: 'user',
           text: trimmed,
+          autoMemoryBadge,
         };
         setChatMessages((prev) => [...prev.slice(-24), userMsg]);
         setChatInput('');
@@ -1807,7 +2647,6 @@ export function VirtualAssistant3D({
           body: JSON.stringify({
             message: trimmed,
             history: historyPayload,
-            ...(claudeCodeMode ? { useClaudeCode: true } : {}),
             context: {
               companionName: companion.companionName,
               companionType: companion.companionType,
@@ -1817,9 +2656,11 @@ export function VirtualAssistant3D({
               happiness: snap.happiness,
               satiety: snap.satiety,
               currentMood: nextMoodLabel,
+              learnerMood: learnerMood || undefined,
               role,
               learnerNickname,
               learnerPreferences: memory.preferences,
+              errorHints: buildErrorPatternContext(5),
               screen: routeView === 'home' ? `home:${homeTab}` : `${routeView}:${mode}`,
               deckTitle: activeDeck?.title,
               guidanceHeadline: guidance.headline,
@@ -1858,22 +2699,24 @@ export function VirtualAssistant3D({
         const nextHappiness = Math.max(0, Math.min(100, liveStatusRef.current.happiness + delta));
         const shouldJump =
           nextEmote === 'celebrate' ||
+          nextEmote === 'cheer' ||
           nextEmote === 'dance' ||
+          nextEmote === 'spin_flip' ||
           nextEmote === 'happy' ||
           nextEmote === 'wave';
+        const durationMs =
+          nextEmote === 'dance' ||
+          nextEmote === 'sing' ||
+          nextEmote === 'spin_flip' ||
+          nextEmote === 'sulky'
+            ? 3600
+            : nextEmote === 'cheer' || nextEmote === 'cuddle' || nextEmote === 'celebrate'
+            ? 3000
+            : 2800;
         const suggestedAction =
           data.suggestedAction && data.suggestedAction !== 'none'
             ? (data.suggestedAction as AssistantNavTarget)
             : 'none';
-
-        const safeResources = Array.isArray(data.resources)
-          ? data.resources.filter(
-              (r) =>
-                r &&
-                typeof r.url === 'string' &&
-                (r.url.startsWith('https://') || r.url.startsWith('http://'))
-            )
-          : undefined;
 
         const assistantMsg: ChatMessage = {
           id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1882,9 +2725,6 @@ export function VirtualAssistant3D({
           englishPhrase: data.englishPhrase?.trim() || undefined,
           suggestedAction,
           suggestedActionLabel: data.suggestedActionLabel?.trim() || undefined,
-          resources: safeResources && safeResources.length > 0 ? safeResources : undefined,
-          brainMode: data.brainMode,
-          usedTools: Array.isArray(data.usedTools) ? data.usedTools : undefined,
         };
         setChatMessages((prev) => [...prev.slice(-24), assistantMsg]);
         setHappiness(nextHappiness);
@@ -1905,7 +2745,7 @@ export function VirtualAssistant3D({
         });
 
         triggerEmoteAction(nextEmote, {
-          durationMs: nextEmote === 'dance' || nextEmote === 'sulky' ? 3600 : 2800,
+          durationMs,
           jumpSpin: shouldJump,
           sound: mapEmoteToSound(nextEmote),
           line: replyText,
@@ -1927,18 +2767,22 @@ export function VirtualAssistant3D({
       activeDeck?.title,
       chatLoading,
       chatMessages,
-      claudeCodeMode,
       companion.companionName,
       companion.companionType,
       companion.streak,
       companion.xp,
       currentItem,
+      feynmanState,
       guidance.headline,
+      handleFeynmanReply,
+      handleRoleplayReply,
       homeTab,
+      learnerMood,
       liveActivity?.title,
       mode,
       resolveRestEmote,
       role,
+      roleplayState,
       routeView,
       stageInfo.stage.level,
       triggerEmoteAction,
@@ -1951,9 +2795,7 @@ export function VirtualAssistant3D({
     const question = pendingPrefillQuestion;
     setPendingPrefillQuestion(null);
     setActiveTab('chat');
-    if (getPetStageOwner() !== 'hero') {
-      setExpanded(true);
-    }
+    setExpanded(true);
     if (!chatLoading) {
       void sendChatMessage(question);
     } else {
@@ -1987,10 +2829,150 @@ export function VirtualAssistant3D({
     [triggerEmoteAction]
   );
 
+  const startPronounceCheck = useCallback(
+    (targetPhrase: string) => {
+      const cleanTarget = targetPhrase.trim();
+      if (!cleanTarget) return;
+      if (isListening) {
+        speechRecRef.current?.stop();
+        setIsListening(false);
+        setPronounceTarget(null);
+        return;
+      }
+      if (typeof window === 'undefined') return;
+      type RecInstance = {
+        lang: string;
+        interimResults: boolean;
+        maxAlternatives: number;
+        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+      const w = window as unknown as {
+        SpeechRecognition?: new () => RecInstance;
+        webkitSpeechRecognition?: new () => RecInstance;
+      };
+      const RecCtor = w.SpeechRecognition || w.webkitSpeechRecognition;
+      if (!RecCtor) {
+        speakEnglish(cleanTarget, 0.74);
+        const unsupportedMsg: ChatMessage = {
+          id: `a-pron-nosup-${Date.now()}`,
+          sender: 'assistant',
+          text: `Trình duyệt này chưa hỗ trợ micro tiếng Anh — nghe ${companion.companionName} đọc mẫu "${cleanTarget}" rồi nhẩm theo nhé!`,
+          englishPhrase: cleanTarget,
+        };
+        setChatMessages((prev) => [...prev.slice(-24), unsupportedMsg]);
+        triggerEmoteAction('talk', { durationMs: 2000 });
+        return;
+      }
+
+      try {
+        const rec = new RecCtor();
+        rec.lang = 'en-GB';
+        rec.interimResults = false;
+        rec.maxAlternatives = 2;
+        setPronounceTarget(cleanTarget);
+        setIsListening(true);
+
+        let handledResult = false;
+        rec.onresult = (ev) => {
+          handledResult = true;
+          const transcript = ev.results?.[0]?.[0]?.transcript?.trim() || '';
+          setIsListening(false);
+          setPronounceTarget(null);
+          if (!transcript) return;
+          const res = evaluatePronunciationMatch(transcript, cleanTarget);
+          if (res.matched) {
+            const pct = Math.max(70, Math.round(res.score * 100));
+            const nextHappiness = Math.min(100, liveStatusRef.current.happiness + 6);
+            setHappiness(nextHappiness);
+            onAwardMiniXp?.(15, `pronounce-${Date.now()}`);
+            const okMsg: ChatMessage = {
+              id: `a-pron-ok-${Date.now()}`,
+              sender: 'assistant',
+              text: `Chuẩn lắm! Mình nghe rõ "${transcript}" (${pct}%) cho "${cleanTarget}"! +15 XP`,
+              englishPhrase: cleanTarget,
+            };
+            setChatMessages((prev) => [...prev.slice(-24), okMsg]);
+            triggerEmoteAction('cheer', {
+              jumpSpin: true,
+              sound: 'celebrate',
+              durationMs: 2800,
+            });
+          } else {
+            speakEnglish(cleanTarget, 0.72);
+            const retryMsg: ChatMessage = {
+              id: `a-pron-retry-${Date.now()}`,
+              sender: 'assistant',
+              text: `Mình nghe thành "${transcript}". Nghe lại "${cleanTarget}" chậm hơn rồi thử đọc lại nhé!`,
+              englishPhrase: cleanTarget,
+              suggestedAction: 'pronounce-check',
+              suggestedActionLabel: 'Thử đọc lại',
+            };
+            setChatMessages((prev) => [...prev.slice(-24), retryMsg]);
+            triggerEmoteAction('talk', { durationMs: 2200 });
+          }
+        };
+        rec.onerror = () => {
+          setIsListening(false);
+          setPronounceTarget(null);
+          if (!handledResult) {
+            speakEnglish(cleanTarget, 0.74);
+          }
+        };
+        rec.onend = () => {
+          setIsListening(false);
+          setPronounceTarget(null);
+        };
+        speechRecRef.current = rec;
+        rec.start();
+        triggerEmoteAction('nod', { durationMs: 1800 });
+      } catch {
+        setIsListening(false);
+        setPronounceTarget(null);
+      }
+    },
+    [companion.companionName, isListening, onAwardMiniXp, triggerEmoteAction]
+  );
+
+  const startPronounceCheckRef = useRef(startPronounceCheck);
+  startPronounceCheckRef.current = startPronounceCheck;
+
+  const handleAnswerInlineChatQuiz = useCallback(
+    (msgId: string, optionId: string) => {
+      setChatMessages((prev) =>
+        prev.map((m) => {
+          if (m.id !== msgId || !m.inlineQuiz || m.inlineQuiz.selectedOptionId) return m;
+          const chosen = m.inlineQuiz.options.find((o) => o.id === optionId);
+          if (!chosen) return m;
+          if (chosen.isCorrect) {
+            onAwardMiniXp?.(10, `chat-quiz-${msgId}`);
+            const nextHappiness = Math.min(100, liveStatusRef.current.happiness + 5);
+            setHappiness(nextHappiness);
+            triggerEmoteAction('cheer', { jumpSpin: true, sound: 'celebrate', durationMs: 2400 });
+          } else {
+            triggerEmoteAction('shake_head', { sound: 'think', durationMs: 1800 });
+          }
+          return {
+            ...m,
+            inlineQuiz: {
+              ...m.inlineQuiz,
+              selectedOptionId: optionId,
+            },
+          };
+        })
+      );
+    },
+    [onAwardMiniXp, triggerEmoteAction]
+  );
+
   const handleToggleVoiceInput = useCallback(() => {
     if (isListening) {
       speechRecRef.current?.stop();
       setIsListening(false);
+      setPronounceTarget(null);
       return;
     }
     if (typeof window === 'undefined') return;
@@ -2026,6 +3008,7 @@ export function VirtualAssistant3D({
       rec.onerror = () => setIsListening(false);
       rec.onend = () => setIsListening(false);
       speechRecRef.current = rec;
+      setPronounceTarget(null);
       setIsListening(true);
       rec.start();
     } catch {
@@ -2033,28 +3016,27 @@ export function VirtualAssistant3D({
     }
   }, [isListening]);
 
-  const starterPrompts = useMemo(() => {
-    const name = companion.companionName || 'Bubo';
-    if (isSulky) {
-      return [
-        `Xin lỗi ${name}, đừng giận mình nữa nha!`,
-        'Mình cùng học ngoan để kiếm sao nhé?',
-        `Hôm nay có gì vui không ${name}?`,
-      ];
-    }
-    if (inVocabPractice && currentItem) {
-      return [
-        `Giải thích giúp mình từ "${currentItem.en}"`,
-        `Đặt 1 câu Flyers với "${currentItem.en}"`,
-        `Mẹo nhớ nhanh từ "${currentItem.en}"`,
-      ];
-    }
-    return [
-      'Hôm nay mình nên học phần nào tiếp?',
-      'Dạy mình 1 mẹo nhớ từ vựng Flyers!',
-      `${name} ơi, nhảy ăn mừng cùng mình nào!`,
-    ];
-  }, [companion.companionName, currentItem, inVocabPractice, isSulky]);
+  const guidedNextStep = useMemo(
+    () =>
+      buildGuidedNextStep({
+        srsDueCount: guidance.srsSummary?.dueCount ?? 0,
+        errorCount: buildErrorPatternContext(5).length,
+        completedSessions: readTutorSession().completedSessions,
+        moodCheckedToday: Boolean(learnerMood),
+        inVocabPractice,
+        currentWord: currentItem ? { en: currentItem.en, vi: currentItem.vi } : null,
+        leaderboardGap: leaderboardNudge,
+        lastGuidedAction,
+      }),
+    [
+      currentItem,
+      guidance.srsSummary?.dueCount,
+      inVocabPractice,
+      lastGuidedAction,
+      leaderboardNudge,
+      learnerMood,
+    ]
+  );
 
   // Proactive communication & interactive suggestion engine
   const proactiveCountRef = useRef(0);
@@ -2095,14 +3077,14 @@ export function VirtualAssistant3D({
           text: `${name} buồn ngủ gật rồi (<20%)... ${
             treats > 0 || pats > 0
               ? 'Cho mình ăn hoặc xoa đầu để tỉnh táo nhé!'
-              : 'Thắng 1 câu đố từ để đánh thức mình nhé!'
+              : 'Thắng 3 câu đố từ để kiếm bánh đánh thức mình nhé!'
           }`,
           primary:
             treats > 0
               ? { label: 'Cho ăn ngay', action: 'feed' }
               : pats > 0
               ? { label: 'Xoa đầu ngay', action: 'soothe' }
-              : { label: 'Đố từ (+Quà)', action: 'pet-play' },
+              : { label: 'Kiếm bánh sao', action: 'earn-treat-quest' },
           secondary: pats > 0 && treats > 0 ? { label: 'Xoa đầu', action: 'soothe' } : undefined,
         });
         triggerEmoteAction('nap', { sound: 'think' });
@@ -2115,12 +3097,12 @@ export function VirtualAssistant3D({
           text: `${name} đang dỗi đấy... ${
             pats > 0 || treats > 0
               ? 'Dỗ mình hoặc cho ăn bánh sao đi nào!'
-              : 'Thắng 1 câu đố từ để dỗ mình hết giận nha!'
+              : 'Thắng câu đố từ để dỗ mình hết giận nha!'
           }`,
           primary:
             pats > 0
               ? { label: 'Dỗ hết giận', action: 'soothe' }
-              : { label: 'Đố từ dỗ giận', action: 'pet-play' },
+              : { label: 'Đố từ dỗ giận', action: 'earn-treat-quest' },
           secondary: treats > 0 ? { label: 'Cho ăn bánh', action: 'feed' } : undefined,
         });
         triggerEmoteAction('sulky', { sound: 'sulky', durationMs: 3600 });
@@ -2133,12 +3115,12 @@ export function VirtualAssistant3D({
           text: `Bụng ${name} hơi đói meo rồi! ${
             treats > 0
               ? 'Thưởng mình chiếc bánh sao ngay nhé?'
-              : 'Giải 1 câu đố từ để kiếm Bánh sao nhé?'
+              : 'Giải đố từ để kiếm thêm Bánh sao nhé?'
           }`,
           primary:
             treats > 0
               ? { label: 'Cho ăn ngay', action: 'feed' }
-              : { label: 'Thách đố (+Bánh)', action: 'pet-play' },
+              : { label: 'Kiếm bánh sao', action: 'earn-treat-quest' },
           secondary: { label: 'Đố từ (+XP)', action: 'pet-play' },
         });
         triggerEmoteAction('sad', { sound: 'think', durationMs: 3000 });
@@ -2219,19 +3201,248 @@ export function VirtualAssistant3D({
     ]
   );
 
-  // Dismiss stale proactive prompt when switching tabs/routes or auth state; only run periodic check-ins on Pet tab
+  const proactivityStateRef = useRef({
+    companion,
+    guidance,
+    happiness,
+    satiety,
+    treats,
+    pats,
+    expanded,
+    activeTab,
+    minimized,
+    routeView,
+    homeTab,
+    liveActivity,
+    leaderboardNudge,
+    launchProactiveSuggestion,
+  });
+  proactivityStateRef.current = {
+    companion,
+    guidance,
+    happiness,
+    satiety,
+    treats,
+    pats,
+    expanded,
+    activeTab,
+    minimized,
+    routeView,
+    homeTab,
+    liveActivity,
+    leaderboardNudge,
+    launchProactiveSuggestion,
+  };
+
+  const syncProactivitySnapshot = useCallback((engine: ProactivityEngine) => {
+    const s = proactivityStateRef.current;
+    const now = Date.now();
+    const tutor = readTutorSession();
+    const streakInfo = getEffectiveStreakInfo(s.companion);
+    const remainingSteps = tutor.plan ? Math.max(1, STEP_COUNT - tutor.stepIndex) : 0;
+    const topConfusion = buildErrorPatternContext(1)[0];
+
+    engine.setSnapshot({
+      srsDueCount: s.guidance.srsSummary?.dueCount ?? 0,
+      happiness: s.happiness,
+      satiety: s.satiety,
+      streak: streakInfo.displayStreak,
+      duelDebtOwed: checkDuelDebt(tutor),
+      planInProgress: Boolean(tutor.plan),
+      remainingSteps,
+      minutesIdle: Math.max(0, (now - lastUserActivityAtRef.current) / 60_000),
+      minutesAway: initialMinutesAwayRef.current,
+      studiedToday: streakInfo.activeToday,
+      chatPanelOpen: s.expanded && s.activeTab === 'chat',
+      topConfusion,
+      leaderboardNudge:
+        s.leaderboardNudge &&
+        s.leaderboardNudge.gapToAbove !== null &&
+        s.leaderboardNudge.gapToAbove > 0
+          ? {
+              rank: s.leaderboardNudge.rank,
+              gapToAbove: s.leaderboardNudge.gapToAbove,
+              aboveStudentName: s.leaderboardNudge.aboveStudentName || 'bạn phía trên',
+              metric: s.leaderboardNudge.metric,
+            }
+          : undefined,
+    });
+  }, []);
+
+  const presentEngineProactiveMessage = useCallback(
+    (msg: ProactiveMessage, engine: ProactivityEngine) => {
+      const s = proactivityStateRef.current;
+      if (s.minimized || s.expanded || document.hidden) return false;
+      if (
+        s.liveActivity &&
+        (s.liveActivity.phase === 'playing' ||
+          s.liveActivity.phase === 'paused' ||
+          s.liveActivity.phase === 'round_end')
+      ) {
+        return false;
+      }
+      const activeEl = document.activeElement;
+      if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
+        return false;
+      }
+
+      const now = Date.now();
+      const tutor = readTutorSession();
+      const mapped = mapProactiveMessageToPrompt(msg, {
+        duelDebtOwed: checkDuelDebt(tutor),
+        planInProgress: Boolean(tutor.plan),
+        treats: s.treats,
+        pats: s.pats,
+      });
+
+      engine.markFired(msg.trigger, now);
+      proactiveCooldownRef.current = now;
+      setProactivePrompt({
+        id: `pro-${now}`,
+        text: mapped.text,
+        englishPhrase: mapped.englishPhrase,
+        primary: mapped.primary,
+        secondary: mapped.secondary,
+      });
+      triggerEmoteAction(msg.emote, {
+        jumpSpin: msg.priority === 1,
+        sound: mapEmoteToSound(msg.emote),
+        durationMs: 2800,
+      });
+      return true;
+    },
+    [triggerEmoteAction]
+  );
+
+  // Initialize & run the Spec-A/2.0 Proactivity Engine (welcome-back, streak-save, srs-due, care-nudge, check-in)
+  useEffect(() => {
+    const LAST_SEEN_KEY = 'flyers_assistant_last_seen_at_v1';
+    const now0 = Date.now();
+    try {
+      const prevSeen = Number(localStorage.getItem(LAST_SEEN_KEY) || 0);
+      if (Number.isFinite(prevSeen) && prevSeen > 0) {
+        initialMinutesAwayRef.current = Math.max(0, (now0 - prevSeen) / 60_000);
+      }
+      localStorage.setItem(LAST_SEEN_KEY, String(now0));
+    } catch {
+      initialMinutesAwayRef.current = 0;
+    }
+
+    const engine = createProactivityEngine({
+      llmGenerate: async (prompt: string) => {
+        const res = await fetch('/api/assistant/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ proactivePrompt: prompt }),
+        });
+        if (!res.ok) {
+          throw new Error(`Proactive LLM HTTP ${res.status}`);
+        }
+        const json = (await res.json()) as Record<string, unknown>;
+        return JSON.stringify(json);
+      },
+    });
+    proactivityEngineRef.current = engine;
+
+    const initialFocus = typeof document !== 'undefined' ? document.hasFocus() && !document.hidden : true;
+    engine.setFocus(initialFocus, now0);
+    engine.noteActivity(now0);
+    lastUserActivityAtRef.current = now0;
+    syncProactivitySnapshot(engine);
+
+    let lastActivityPing = now0;
+    const recordActivity = () => {
+      const now = Date.now();
+      if (now - lastActivityPing < 2000) return;
+      lastActivityPing = now;
+      lastUserActivityAtRef.current = now;
+      engine.noteActivity(now);
+    };
+
+    const persistLastSeen = () => {
+      try {
+        localStorage.setItem(LAST_SEEN_KEY, String(Date.now()));
+      } catch {
+        // ignore
+      }
+    };
+
+    const handleFocusChange = () => {
+      const focused = document.hasFocus() && !document.hidden;
+      const now = Date.now();
+      engine.setFocus(focused, now);
+      if (focused) {
+        lastUserActivityAtRef.current = now;
+        syncProactivitySnapshot(engine);
+        void engine.pendingFocusMessage().then((msg) => {
+          if (msg) presentEngineProactiveMessage(msg, engine);
+        });
+      } else {
+        persistLastSeen();
+      }
+    };
+
+    window.addEventListener('focus', handleFocusChange);
+    window.addEventListener('blur', handleFocusChange);
+    document.addEventListener('visibilitychange', handleFocusChange);
+    window.addEventListener('pointerdown', recordActivity, { passive: true });
+    window.addEventListener('keydown', recordActivity, { passive: true });
+    window.addEventListener('scroll', recordActivity, { passive: true });
+    window.addEventListener('beforeunload', persistLastSeen);
+
+    let cancelled = false;
+    const runScheduledTick = async (allowPetFallback: boolean) => {
+      if (cancelled) return;
+      syncProactivitySnapshot(engine);
+      const msg = await engine.evaluateScheduled(Date.now());
+      if (cancelled) return;
+      if (msg) {
+        presentEngineProactiveMessage(msg, engine);
+        return;
+      }
+      const s = proactivityStateRef.current;
+      if (
+        allowPetFallback &&
+        s.routeView === 'home' &&
+        s.homeTab === 'pet' &&
+        Date.now() - proactiveCooldownRef.current >= 32_000
+      ) {
+        s.launchProactiveSuggestion('idle');
+      }
+    };
+
+    const initialTimer = window.setTimeout(() => {
+      void runScheduledTick(false);
+    }, 2500);
+
+    const interval = window.setInterval(() => {
+      void runScheduledTick(true);
+    }, 20_000);
+
+    return () => {
+      cancelled = true;
+      persistLastSeen();
+      window.clearTimeout(initialTimer);
+      window.clearInterval(interval);
+      window.removeEventListener('focus', handleFocusChange);
+      window.removeEventListener('blur', handleFocusChange);
+      document.removeEventListener('visibilitychange', handleFocusChange);
+      window.removeEventListener('pointerdown', recordActivity);
+      window.removeEventListener('keydown', recordActivity);
+      window.removeEventListener('scroll', recordActivity);
+      window.removeEventListener('beforeunload', persistLastSeen);
+    };
+  }, [presentEngineProactiveMessage, syncProactivitySnapshot]);
+
+  // Keep chatPanelOpen synced with proactivity engine
+  useEffect(() => {
+    proactivityEngineRef.current?.setChatPanelOpen(expanded && activeTab === 'chat');
+  }, [expanded, activeTab]);
+
+  // Dismiss stale proactive prompt when switching tabs/routes or auth state
   useEffect(() => {
     setProactivePrompt(null);
-    if (routeView !== 'home' || homeTab !== 'pet') {
-      return;
-    }
-    const interval = window.setInterval(() => {
-      launchProactiveSuggestion('idle');
-    }, 32000);
-    return () => {
-      window.clearInterval(interval);
-    };
-  }, [routeView, homeTab, user?.uid, launchProactiveSuggestion]);
+  }, [routeView, homeTab, user?.uid]);
 
   // Auto-dismiss proactive prompt after 9.5s if untouched
   useEffect(() => {
@@ -2381,21 +3592,196 @@ export function VirtualAssistant3D({
       {activeTab === 'chat' ? (
         <div className="min-h-0 flex-1 flex flex-col gap-2 overflow-hidden">
           {inVocabPractice && currentItem && (
-            <div className="shrink-0 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
-              <span className="font-bold text-[#0F2744] truncate">
-                Từ đang học: <span className="text-[#0284C7]">{currentItem.en}</span> ({currentItem.vi})
+            <div className="shrink-0 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5 space-y-1.5 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-[#0F2744] truncate">
+                  Từ đang học: <span className="text-[#0284C7]">{currentItem.en}</span> ({currentItem.vi})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSpeakWord(currentItem.en);
+                    triggerEmoteAction('talk', { durationMs: 1200 });
+                  }}
+                  aria-label="Nghe từ đang học"
+                  className="p-1 rounded-lg bg-white border border-[#BFDBFE] text-[#0369A1] hover:bg-[#E0F2FE] shrink-0"
+                >
+                  <Volume2 className="w-3 h-3" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => executeNavOrCare('pronounce-slow')}
+                  className="px-2.5 py-0.5 rounded-md bg-white border border-[#BFDBFE] text-[#0369A1] font-semibold hover:bg-[#E0F2FE] transition-colors"
+                >
+                  Đọc chậm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => executeNavOrCare('coach-hint')}
+                  className="px-2.5 py-0.5 rounded-md bg-white border border-amber-200 text-amber-700 font-semibold hover:bg-amber-50 transition-colors"
+                >
+                  Gợi ý
+                </button>
+              </div>
+            </div>
+          )}
+
+          {pronounceTarget && (
+            <div className="shrink-0 flex items-center justify-between gap-2 rounded-xl bg-rose-50 border border-rose-200 px-2.5 py-1.5 text-[11px] text-rose-700 font-bold">
+              <span className="truncate">
+                Đang nghe phát âm: &ldquo;{pronounceTarget}&rdquo;
               </span>
               <button
                 type="button"
                 onClick={() => {
-                  onSpeakWord(currentItem.en);
-                  triggerEmoteAction('talk', { durationMs: 1200 });
+                  speechRecRef.current?.stop();
+                  setIsListening(false);
+                  setPronounceTarget(null);
                 }}
-                aria-label="Nghe từ đang học"
-                className="p-1 rounded-lg bg-white border border-[#BFDBFE] text-[#0369A1] hover:bg-[#E0F2FE] shrink-0"
+                className="px-2 py-0.5 rounded-md bg-white border border-rose-200 text-rose-700 hover:bg-rose-100 shrink-0"
               >
-                <Volume2 className="w-3 h-3" />
+                Dừng
               </button>
+            </div>
+          )}
+
+          <div className="shrink-0 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-2 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[#0369A1]">
+                {companion.companionName} dẫn bài
+              </p>
+              <p className="text-xs font-bold text-[#0F2744] truncate">{guidedNextStep.headline}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => executeNavOrCare(guidedNextStep.action)}
+              className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white text-[11px] font-bold hover:brightness-105 whitespace-nowrap shrink-0 transition-all"
+            >
+              {guidedNextStep.label}
+            </button>
+          </div>
+
+          {feynmanState && !feynmanState.completed && (
+            <div className="shrink-0 rounded-2xl bg-teal-50/90 border border-teal-200 p-2.5 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-extrabold text-teal-800">
+                  Dạy lại cho {companion.companionName}: &ldquo;{feynmanState.target.en}&rdquo;
+                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextTarget = pickFeynmanTarget({ pool: vocabPool });
+                      if (nextTarget) {
+                        setFeynmanState({ target: nextTarget, attempts: 0, completed: false });
+                        onSpeakWord(nextTarget.en);
+                      }
+                    }}
+                    className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-white border border-teal-200 text-teal-700 hover:bg-teal-100"
+                  >
+                    Đổi từ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFeynmanState(null)}
+                    aria-label="Đóng chế độ dạy lại"
+                    className="p-0.5 text-teal-700 hover:text-teal-900"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <p className="text-[11px] text-teal-900 leading-snug">
+                Gõ nghĩa tiếng Việt hoặc ví dụ ngắn bằng tiếng Anh vào ô chat bên dưới để giảng cho{' '}
+                {companion.companionName} hiểu nhé (+15 XP)!
+              </p>
+            </div>
+          )}
+
+          {roleplayState && !roleplayState.completed && (
+            <div className="shrink-0 rounded-2xl bg-indigo-50/90 border border-indigo-200 p-2.5 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-extrabold text-indigo-800 truncate">
+                  {roleplayState.scenario.titleVi} · Lượt {roleplayState.turnIndex + 1}/3
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoleplayState(null);
+                    setShowRoleplayHint(false);
+                  }}
+                  aria-label="Đóng hội thoại 3 lượt"
+                  className="p-0.5 text-indigo-700 hover:text-indigo-900 shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {ROLEPLAY_SCENARIOS.map((sc) => (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    onClick={() => {
+                      const next = startRoleplaySession(sc.id);
+                      setRoleplayState(next);
+                      setShowRoleplayHint(false);
+                      onSpeakWord(next.scenario.turns[0].assistantEn);
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
+                      roleplayState.scenario.id === sc.id
+                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                        : 'bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-100'
+                    }`}
+                  >
+                    {sc.id === 'airport' ? 'Sân bay' : sc.id === 'museum' ? 'Bảo tàng' : 'Quán ăn'}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] font-bold text-indigo-950">
+                &ldquo;{roleplayState.scenario.turns[roleplayState.turnIndex]?.assistantEn}&rdquo;
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSpeakWord(
+                      roleplayState.scenario.turns[roleplayState.turnIndex]?.assistantEn || ''
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100"
+                >
+                  <Volume2 className="w-3 h-3" />
+                  <span>Nghe lại</span>
+                </button>
+                {speechSupported && (
+                  <button
+                    type="button"
+                    onClick={startRoleplayMicTurn}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                      roleplayMicBusy
+                        ? 'bg-rose-500 border-rose-500 text-white'
+                        : 'bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-100'
+                    }`}
+                  >
+                    <Mic className="w-3 h-3" />
+                    <span>{roleplayMicBusy ? 'Đang nghe...' : 'Nói tiếng Anh'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowRoleplayHint((v) => !v)}
+                  className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100"
+                >
+                  {showRoleplayHint ? 'Ẩn gợi ý' : 'Gợi ý câu trả lời'}
+                </button>
+              </div>
+              {showRoleplayHint && (
+                <p className="text-[11px] italic text-indigo-800 bg-white/80 border border-indigo-200 rounded-lg px-2 py-1">
+                  Mẫu gợi ý: {roleplayState.scenario.turns[roleplayState.turnIndex]?.hintReplyEn}
+                </p>
+              )}
             </div>
           )}
 
@@ -2406,28 +3792,22 @@ export function VirtualAssistant3D({
             } overflow-y-auto pr-1 space-y-2`}
           >
             {chatMessages.length === 0 && !chatError && (
-              <div className="space-y-1.5">
-                {!dockedHero && (
-                  <p className="text-xs font-medium text-[#1E293B] leading-relaxed">
-                    Chào {role === 'teacher' ? 'Cô giáo' : 'cậu'}! Mình là{' '}
-                    <span className="font-extrabold text-[#0284C7]">{companion.companionName}</span>.
-                    Hỏi mình về từ vựng, ngữ pháp Flyers, hoặc trò chuyện cùng mình nhé!
-                  </p>
-                )}
-                <div className={dockedHero ? 'flex flex-wrap gap-1.5' : 'flex flex-col gap-1.5'}>
-                  {starterPrompts.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      onClick={() => void sendChatMessage(prompt)}
-                      className={`sanctuary-btn-spring text-left px-3 py-1.5 rounded-full bg-white/44 border border-white/60 hover:bg-white/76 hover:border-white text-[11px] font-semibold text-[#091830] ${
-                        dockedHero ? 'leading-tight' : ''
-                      }`}
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
+              <div className="space-y-2.5 rounded-2xl bg-white/75 border border-[#DCE7F5] p-3">
+                <p className="text-xs font-medium text-[#1E293B] leading-relaxed">
+                  Chào {role === 'teacher' ? 'Cô giáo' : 'cậu'}! Mình là{' '}
+                  <span className="font-extrabold text-[#0284C7]">{companion.companionName}</span>.{' '}
+                  {guidedNextStep.reasonVi}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => executeNavOrCare(guidedNextStep.action)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white text-xs font-bold hover:brightness-105 transition-all"
+                >
+                  <span>{guidedNextStep.label}</span>
+                </button>
+                <p className="text-[11px] text-[#64748B]">
+                  Hoặc gõ / nói câu hỏi bất kỳ ở ô bên dưới để hỏi riêng mình nhé.
+                </p>
               </div>
             )}
 
@@ -2447,64 +3827,149 @@ export function VirtualAssistant3D({
                   >
                     <p className="whitespace-pre-wrap">{msg.text}</p>
 
-                    {!isUser && msg.englishPhrase && (
-                      <div className="mt-2 flex items-center justify-between gap-2 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5">
-                        <span className="font-bold text-[#0369A1] text-[11px]">
-                          {msg.englishPhrase}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSpeakWord(msg.englishPhrase!);
-                            triggerEmoteAction('talk', { durationMs: 1400 });
-                          }}
-                          aria-label="Nghe cụm tiếng Anh"
-                          className="p-1 rounded-lg bg-white border border-[#BFDBFE] text-[#0284C7] hover:bg-[#E0F2FE] shrink-0"
-                        >
-                          <Volume2 className="w-3 h-3" />
-                        </button>
-                      </div>
+                    {isUser && msg.autoMemoryBadge && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('memory')}
+                        className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/20 hover:bg-white/30 text-[10px] font-semibold text-sky-100 transition-colors"
+                      >
+                        <Brain className="w-2.5 h-2.5 shrink-0" />
+                        <span>{msg.autoMemoryBadge}</span>
+                      </button>
                     )}
 
-                    {!isUser && msg.resources && msg.resources.length > 0 && (
-                      <div className="mt-2 space-y-1">
-                        {msg.resources.map((resItem, rIdx) => (
-                          <a
-                            key={`${resItem.url}-${rIdx}`}
-                            href={resItem.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-white border border-[#DCE7F5] hover:border-[#0EA5E9] text-[11px] font-semibold text-[#0F2744] transition-colors"
+                    {!isUser && msg.moodChips && (
+                      <div className="mt-2 grid grid-cols-2 gap-1.5">
+                        {MOOD_PRESETS.map((preset) => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => handlePickMoodPreset(preset.id)}
+                            className={`text-left px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors ${
+                              learnerMood === preset.id
+                                ? 'bg-[#E0F2FE] border-[#0EA5E9] text-[#0369A1]'
+                                : 'bg-white border-[#DCE7F5] text-[#0F2744] hover:border-[#0EA5E9] hover:bg-[#F0F9FF]'
+                            }`}
                           >
-                            <span className="truncate">{resItem.title}</span>
-                            <ExternalLink className="w-3 h-3 text-[#0284C7] shrink-0" />
-                          </a>
+                            <p>{preset.label}</p>
+                            <p className="text-[10px] font-medium text-[#64748B]">
+                              {preset.shortDesc}
+                            </p>
+                          </button>
                         ))}
                       </div>
                     )}
 
-                    {!isUser && msg.suggestedAction && msg.suggestedAction !== 'none' && (
-                      <button
-                        type="button"
-                        onClick={() => executeNavOrCare(msg.suggestedAction as AssistantNavTarget)}
-                        className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white text-[11px] font-bold hover:brightness-105 transition-all"
-                      >
-                        <span>
-                          {msg.suggestedActionLabel ||
-                            NAV_ACTION_DEFAULT_LABEL[msg.suggestedAction as AssistantNavTarget] ||
-                            'Mở ngay'}
+                    {!isUser && msg.englishPhrase && (
+                      <div className="mt-2 flex items-center justify-between gap-1.5 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5">
+                        <span className="font-bold text-[#0369A1] text-[11px] min-w-0">
+                          {msg.englishPhrase}
                         </span>
-                        <span>→</span>
-                      </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSpeakWord(msg.englishPhrase!);
+                              triggerEmoteAction('talk', { durationMs: 1400 });
+                            }}
+                            aria-label="Nghe cụm tiếng Anh"
+                            className="p-1 rounded-lg bg-white border border-[#BFDBFE] text-[#0284C7] hover:bg-[#E0F2FE]"
+                          >
+                            <Volume2 className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => startPronounceCheck(msg.englishPhrase!)}
+                            aria-label="Đọc thử cụm tiếng Anh"
+                            title="Đọc thử bằng Micro"
+                            className="p-1 rounded-lg bg-white border border-[#BFDBFE] text-[#0369A1] hover:bg-[#E0F2FE]"
+                          >
+                            <Mic className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              bookmarkWordIntoSrs(user?.uid, { en: msg.englishPhrase! });
+                              setChatMessages((prev) =>
+                                prev.map((m) =>
+                                  m.id === msg.id ? { ...m, bookmarkedPhrase: true } : m
+                                )
+                              );
+                              triggerEmoteAction('nod', { sound: 'reward', durationMs: 1600 });
+                            }}
+                            aria-label="Lưu từ vào lịch ôn SRS"
+                            title={msg.bookmarkedPhrase ? 'Đã lưu SRS' : 'Lưu vào lịch ôn SRS'}
+                            className={`p-1 rounded-lg border ${
+                              msg.bookmarkedPhrase
+                                ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                                : 'bg-white border-[#BFDBFE] text-violet-700 hover:bg-violet-50'
+                            }`}
+                          >
+                            {msg.bookmarkedPhrase ? (
+                              <Check className="w-3 h-3" />
+                            ) : (
+                              <Bookmark className="w-3 h-3" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
                     )}
 
-                    {!isUser && msg.brainMode === 'claude-code' && (
-                      <p className="mt-1.5 text-[10px] font-semibold text-[#64748B]">
-                        Claude Code
-                        {msg.usedTools && msg.usedTools.length > 0
-                          ? ` · ${msg.usedTools.join(', ')}`
-                          : ''}
-                      </p>
+                    {!isUser && msg.inlineQuiz && (
+                      <div className="mt-2 space-y-1">
+                        {msg.inlineQuiz.options.map((opt) => {
+                          const answered = Boolean(msg.inlineQuiz?.selectedOptionId);
+                          const isSelected = msg.inlineQuiz?.selectedOptionId === opt.id;
+                          const stateClass = !answered
+                            ? 'bg-white border-[#DCE7F5] text-[#0F2744] hover:border-[#0EA5E9] hover:bg-[#F0F9FF]'
+                            : opt.isCorrect
+                            ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
+                            : isSelected
+                            ? 'bg-rose-50 border-rose-400 text-rose-700'
+                            : 'bg-white/60 border-[#E2E8F0] text-[#64748B] opacity-70';
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={answered}
+                              onClick={() => handleAnswerInlineChatQuiz(msg.id, opt.id)}
+                              className={`w-full text-left px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${stateClass}`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                        {msg.inlineQuiz.selectedOptionId && (
+                          <p className="text-[10px] font-bold text-[#0369A1] pt-0.5">
+                            {msg.inlineQuiz.options.find(
+                              (o) => o.id === msg.inlineQuiz?.selectedOptionId
+                            )?.isCorrect
+                              ? 'Chính xác! +10 XP'
+                              : `Đáp án đúng: ${msg.inlineQuiz.targetVi}`}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {!isUser && msg.suggestedAction && msg.suggestedAction !== 'none' && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            executeNavOrCare(msg.suggestedAction as AssistantNavTarget)
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white text-[11px] font-bold hover:brightness-105 transition-all"
+                        >
+                          <span>
+                            {msg.suggestedActionLabel ||
+                              NAV_ACTION_DEFAULT_LABEL[
+                                msg.suggestedAction as AssistantNavTarget
+                              ] ||
+                              'Làm theo ngay'}
+                          </span>
+                          <span>→</span>
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -2514,9 +3979,7 @@ export function VirtualAssistant3D({
             {chatLoading && (
               <div className="flex items-start">
                 <div className="bg-white border border-[#DCE7F5] rounded-2xl rounded-bl-sm px-3 py-2 text-xs font-semibold text-[#64748B]">
-                  {claudeCodeMode
-                    ? `${companion.companionName} đang dùng Claude Code...`
-                    : `${companion.companionName} đang suy nghĩ...`}
+                  {companion.companionName} đang suy nghĩ...
                 </div>
               </div>
             )}
@@ -2554,6 +4017,9 @@ export function VirtualAssistant3D({
                 onClick={() => {
                   setChatMessages([]);
                   setChatError(null);
+                  setFeynmanState(null);
+                  setRoleplayState(null);
+                  setShowRoleplayHint(false);
                 }}
                 title="Cuộc trò chuyện mới"
                 className="sanctuary-btn-spring w-7 h-7 rounded-full flex items-center justify-center bg-white/45 hover:bg-white/75 text-[#334155] hover:text-[#091830] shrink-0"
@@ -2575,24 +4041,6 @@ export function VirtualAssistant3D({
                 {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setClaudeCodeMode((prev) => !prev)}
-              disabled={chatLoading}
-              title={
-                claudeCodeMode
-                  ? 'Claude Code Brain đang bật (bấm để về chế độ tự động)'
-                  : 'Bật Claude Code Brain (tra cứu Internet & dùng skill)'
-              }
-              aria-pressed={claudeCodeMode}
-              className={`sanctuary-btn-spring w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                claudeCodeMode
-                  ? 'bg-[#0EA5E9] text-white'
-                  : 'bg-white/45 hover:bg-white/75 text-[#334155] hover:text-[#091830]'
-              }`}
-            >
-              <Brain className="w-3.5 h-3.5" />
-            </button>
             <div className="min-w-0 flex-1 flex items-center gap-1 rounded-full bg-white/52 focus-within:bg-white/80 border border-white/65 focus-within:border-[#0284C7] pl-3.5 pr-1 py-1 transition-all duration-200">
               <input
                 ref={chatInputRef}
@@ -2601,8 +4049,10 @@ export function VirtualAssistant3D({
                 maxLength={600}
                 onChange={(e) => setChatInput(e.target.value)}
                 placeholder={
-                  claudeCodeMode
-                    ? `Hỏi ${companion.companionName} (Claude Code)...`
+                  feynmanState && !feynmanState.completed
+                    ? `Giải thích từ "${feynmanState.target.en}" cho ${companion.companionName}...`
+                    : roleplayState && !roleplayState.completed
+                    ? 'Nhập câu trả lời tiếng Anh của cậu...'
                     : `Nhắn với ${companion.companionName}...`
                 }
                 disabled={chatLoading}
@@ -2891,16 +4341,6 @@ export function VirtualAssistant3D({
     </>
   );
 
-  if (isHomePetHero) {
-    if (!heroAssistantSlot) {
-      return null;
-    }
-    return createPortal(
-      <div className="flex flex-col gap-2 text-[#0F2744]">{renderTabPanels(true)}</div>,
-      heroAssistantSlot
-    );
-  }
-
   const isDrawerOpenWithoutFloatingPet = stageOwner === 'hero' || minimized;
 
   const renderDrawerContent = () => (
@@ -3091,32 +4531,21 @@ export function VirtualAssistant3D({
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            {(proactivePrompt.primary || proactivePrompt.secondary) && (
+            {proactivePrompt.primary && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                {proactivePrompt.primary && (
-                  <button
-                    type="button"
-                    onClick={() => executeNavOrCare(proactivePrompt.primary!.action)}
-                    className="px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
-                  >
-                    {proactivePrompt.primary.label}
-                  </button>
-                )}
-                {proactivePrompt.secondary && (
-                  <button
-                    type="button"
-                    onClick={() => executeNavOrCare(proactivePrompt.secondary!.action)}
-                    className="px-2.5 py-1 text-[11px] font-bold text-[#0F2744] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-lg transition-colors whitespace-nowrap"
-                  >
-                    {proactivePrompt.secondary.label}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => executeNavOrCare(proactivePrompt.primary!.action)}
+                  className="px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
+                >
+                  {proactivePrompt.primary.label}
+                </button>
               </div>
             )}
           </div>
         )}
 
-        {!expanded && (
+        {!expanded && !(routeView === 'home' && homeTab === 'pet') && (
           <button
             type="button"
             onClick={() => {
@@ -3187,6 +4616,16 @@ export function VirtualAssistant3D({
                   <p className="leading-snug">
                     {proactivePrompt ? proactivePrompt.text : floatingLine}
                   </p>
+                  {proactivePrompt?.englishPhrase && (
+                    <button
+                      type="button"
+                      onClick={() => onSpeakWord(proactivePrompt.englishPhrase!)}
+                      className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold italic text-[#0369A1] hover:underline text-left"
+                    >
+                      <Volume2 className="w-3 h-3 shrink-0" />
+                      <span>{proactivePrompt.englishPhrase}</span>
+                    </button>
+                  )}
                 </div>
                 {proactivePrompt && (
                   <button

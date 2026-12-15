@@ -97,3 +97,42 @@ export function speakEnglishPromise(
 export function isSpeechSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
+
+export function formatWordSpelling(word: string): string {
+  const cleaned = word.trim().replace(/\.\.\./g, '').replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+
+  const segments = cleaned
+    .split(' ')
+    .map((segment) =>
+      segment
+        .split('')
+        .filter((ch) => /[a-z0-9]/i.test(ch))
+        .map((ch) => ch.toUpperCase())
+        .join(' - ')
+    )
+    .filter(Boolean);
+
+  return segments.join('  /  ');
+}
+
+export function spellEnglishWord(word: string, rate = 0.8): string {
+  const cleaned = word.trim().replace(/\.\.\./g, '').replace(/\s+/g, ' ');
+  const display = formatWordSpelling(cleaned);
+  if (!display) return '';
+
+  const spokenLetters = cleaned
+    .split(' ')
+    .map((segment) =>
+      segment
+        .split('')
+        .filter((ch) => /[a-z0-9]/i.test(ch))
+        .join(', ')
+    )
+    .filter(Boolean)
+    .join('. ');
+
+  speakEnglish(`${spokenLetters}. ${cleaned}`, rate);
+  return display;
+}
+

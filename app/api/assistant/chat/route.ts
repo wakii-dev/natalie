@@ -1,15 +1,5 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { askLLM, type SafeParser } from 'wakii-cc-driver';
-import {
-  runAssistantClaudeCode,
-  sanitizeAssistantResources,
-  shouldUseClaudeCodeBrain,
-  type AssistantResourceItem,
-} from '../../../../src/utils/assistantClaudeBrain';
-import { normalizeApiToken } from '../../../../src/utils/lessonAutoGenServer';
-
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
 
 const VALID_EMOTIONS = new Set([
   'idle',
@@ -25,14 +15,21 @@ const VALID_ACTIONS = new Set([
   'idle',
   'wave',
   'happy',
+  'eat',
+  'cuddle',
   'celebrate',
   'dance',
+  'sing',
+  'spin_flip',
+  'cheer',
+  'nap',
   'sulky',
   'sad',
   'think',
   'talk',
   'nod',
   'shake_head',
+  'sleepy',
 ]);
 
 const VALID_NAV_TARGETS = new Set([
@@ -51,35 +48,37 @@ const VALID_NAV_TARGETS = new Set([
   'part2',
   'flashcards',
   'dictation',
+  'typing',
+  'choice',
+  'video',
+  'srs-review',
+  'error-drill',
+  'tutor-session',
+  'daily-briefing',
+  'coach-hint',
+  'coach-powerup',
+  'pronounce-slow',
+  'pronounce-check',
+  'spell-word',
+  'show-example',
+  'mini-quiz-chat',
+  'bookmark-word',
+  'streak-challenge',
+  'earn-treat-quest',
+  'break-celebration',
+  'feynman-teach',
+  'leaderboard-nudge',
+  'session-recap',
+  'mood-check',
+  'roleplay-mini',
+  'unlock-species-fox',
+  'unlock-species-dragon',
   'pet-play',
 ]);
 
 interface ChatHistoryTurn {
   sender: 'user' | 'assistant';
   text: string;
-}
-
-interface AssistantMemoryPayload {
-  nickname?: string;
-  preferences?: string[];
-  digest?: string[];
-}
-
-interface AssistantJourneyPayload {
-  srsDueCount?: number;
-  weakWords?: Array<{ en?: string; vi?: string }>;
-  deckSummary?: string;
-  errorPatterns?: string[];
-}
-
-interface AssistantTutorPayload {
-  lessonStep?: string;
-  stepProgress?: string;
-  currentWords?: Array<{ en?: string; vi?: string }>;
-  duel?: {
-    userScore?: number;
-    buboScore?: number;
-  };
 }
 
 interface AssistantContextPayload {
@@ -94,21 +93,19 @@ interface AssistantContextPayload {
   role?: 'teacher' | 'student';
   learnerNickname?: string;
   learnerPreferences?: string[];
+  learnerMood?: string;
+  errorHints?: string[];
   screen?: string;
   deckTitle?: string;
   guidanceHeadline?: string;
   liveActivityTitle?: string;
   currentWord?: { en: string; vi: string; example?: string } | null;
-  memory?: AssistantMemoryPayload;
-  journey?: AssistantJourneyPayload;
-  tutor?: AssistantTutorPayload;
 }
 
 interface AssistantChatRequestBody {
   message?: string;
+  proactivePrompt?: string;
   history?: ChatHistoryTurn[];
-  voiceEnglish?: boolean;
-  useClaudeCode?: boolean;
   context?: AssistantContextPayload;
 }
 
@@ -120,10 +117,6 @@ interface NormalizedAssistantPayload {
   moodDelta: number;
   suggestedAction: string;
   suggestedActionLabel: string;
-  memoryNote: string;
-  resources?: AssistantResourceItem[];
-  brainMode?: 'claude-code' | 'glm-fast' | 'gemini';
-  usedTools?: string[];
 }
 
 function sanitizeText(value: unknown, maxLen: number): string {
@@ -131,15 +124,7 @@ function sanitizeText(value: unknown, maxLen: number): string {
   return value.trim().slice(0, maxLen);
 }
 
-function sanitizeNonNegativeInt(value: unknown, max = 9999): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
-  return Math.max(0, Math.min(max, Math.round(value)));
-}
-
-function normalizeAssistantPayload(
-  raw: Record<string, unknown>,
-  options: { voiceEnglish?: boolean } = {}
-): NormalizedAssistantPayload {
+function normalizeAssistantPayload(raw: Record<string, unknown>): NormalizedAssistantPayload {
   const emotionRaw = typeof raw.emotion === 'string' ? raw.emotion.trim() : '';
   const actionRaw = typeof raw.action === 'string' ? raw.action.trim() : '';
   const emotion = VALID_EMOTIONS.has(emotionRaw) ? emotionRaw : 'talk';
@@ -152,46 +137,73 @@ function normalizeAssistantPayload(
   const suggestedAction = VALID_NAV_TARGETS.has(navRaw) ? navRaw : 'none';
   const suggestedActionLabel =
     suggestedAction !== 'none' ? sanitizeText(raw.suggestedActionLabel, 40) : '';
-  const englishMaxLen = options.voiceEnglish ? 600 : 160;
 
   return {
     replyVi:
       sanitizeText(raw.replyVi, 450) || 'Mình nghe rõ rồi nè! Cậu muốn học tiếp phần nào?',
-    englishPhrase: sanitizeText(raw.englishPhrase, englishMaxLen),
+    englishPhrase: sanitizeText(raw.englishPhrase, 160),
     emotion,
     action,
     moodDelta,
     suggestedAction,
     suggestedActionLabel,
-    memoryNote: sanitizeText(raw.memoryNote, 120),
   };
 }
 
-function createAssistantReplyParser(options: {
-  voiceEnglish?: boolean;
-}): SafeParser<NormalizedAssistantPayload> {
-  return {
-    safeParse(value: unknown) {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) {
-        return {
-          success: false,
-          error: { message: 'Output phải là một JSON object' },
-        };
-      }
-      const obj = value as Record<string, unknown>;
-      if (typeof obj.replyVi !== 'string' || !obj.replyVi.trim()) {
-        return {
-          success: false,
-          error: { message: 'Thiếu trường replyVi (chuỗi tiếng Việt khác rỗng)' },
-        };
-      }
+const assistantReplyParser: SafeParser<NormalizedAssistantPayload> = {
+  safeParse(value: unknown) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
       return {
-        success: true,
-        data: normalizeAssistantPayload(obj, options),
+        success: false,
+        error: { message: 'Output phải là một JSON object' },
       };
-    },
+    }
+    const obj = value as Record<string, unknown>;
+    if (typeof obj.replyVi !== 'string' || !obj.replyVi.trim()) {
+      return {
+        success: false,
+        error: { message: 'Thiếu trường replyVi (chuỗi tiếng Việt khác rỗng)' },
+      };
+    }
+    return {
+      success: true,
+      data: normalizeAssistantPayload(obj),
+    };
+  },
+};
+
+interface NormalizedProactivePayload {
+  kind: 'question' | 'info' | 'cheer' | 'comment';
+  text: string;
+  englishPhrase: string;
+}
+
+const VALID_PROACTIVE_KINDS = new Set(['question', 'info', 'cheer', 'comment']);
+
+function normalizeProactivePayload(raw: Record<string, unknown>): NormalizedProactivePayload {
+  const kindRaw = typeof raw.kind === 'string' ? raw.kind.trim() : '';
+  const kind = VALID_PROACTIVE_KINDS.has(kindRaw)
+    ? (kindRaw as NormalizedProactivePayload['kind'])
+    : 'info';
+  return {
+    kind,
+    text: sanitizeText(raw.text, 200),
+    englishPhrase: sanitizeText(raw.englishPhrase, 120),
   };
 }
+
+const proactiveReplyParser: SafeParser<NormalizedProactivePayload> = {
+  safeParse(value: unknown) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return { success: false, error: { message: 'Output phải là một JSON object' } };
+    }
+    const obj = value as Record<string, unknown>;
+    if (typeof obj.text !== 'string' || !obj.text.trim()) {
+      return { success: false, error: { message: 'Thiếu trường text khác rỗng' } };
+    }
+    return { success: true, data: normalizeProactivePayload(obj) };
+  },
+};
 
 function extractLlmErrorInfo(err: unknown): { status: number; message: string; code: string } {
   const rawMessage = err instanceof Error ? err.message : String(err || 'Unknown LLM error');
@@ -204,7 +216,6 @@ function extractLlmErrorInfo(err: unknown): { status: number; message: string; c
   }
   if (
     rawMessage.includes('HTTP 401') ||
-    /token expired|incorrect/i.test(rawMessage) ||
     rawMessage.includes('PERMISSION_DENIED') ||
     rawMessage.includes('403')
   ) {
@@ -212,7 +223,7 @@ function extractLlmErrorInfo(err: unknown): { status: number; message: string; c
       status: 403,
       code: 'PERMISSION_DENIED',
       message:
-        'Token GLM (CC_DRIVER_GLM_AUTH_TOKEN) đã hết hạn hoặc không đúng. Vui lòng cập nhật lại trong Settings > Secrets.',
+        'Không xác thực được với LLM provider. Vui lòng kiểm tra CC_DRIVER_GLM_AUTH_TOKEN hoặc GEMINI_API_KEY trong Settings > Secrets.',
     };
   }
   if (rawMessage.includes('NOT_FOUND') || rawMessage.includes('HTTP 404')) {
@@ -261,11 +272,10 @@ export async function POST(req: Request) {
     return Response.json({ error: 'request entity too large' }, { status: 413 });
   }
 
-  const ccDriverToken = normalizeApiToken(
-    process.env.CC_DRIVER_GLM_AUTH_TOKEN ||
-      process.env.ANTHROPIC_AUTH_TOKEN ||
-      ''
-  );
+  const ccDriverToken =
+    process.env.CC_DRIVER_GLM_AUTH_TOKEN?.trim() ||
+    process.env.ANTHROPIC_AUTH_TOKEN?.trim() ||
+    '';
   const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || '';
 
   if (!ccDriverToken && !geminiApiKey) {
@@ -279,6 +289,66 @@ export async function POST(req: Request) {
     );
   }
 
+  const proactivePrompt = sanitizeText(body.proactivePrompt, 1200);
+  if (proactivePrompt) {
+    try {
+      if (ccDriverToken) {
+        const baseUrl = process.env.CC_DRIVER_GLM_BASE_URL?.trim();
+        const model = process.env.CC_DRIVER_GLM_MODEL?.trim();
+        const result = await askLLM<NormalizedProactivePayload>(proactivePrompt, {
+          provider: 'glm',
+          providerProfile: {
+            authToken: ccDriverToken,
+            ...(baseUrl ? { baseUrl } : {}),
+            ...(model ? { model } : {}),
+          },
+          schema: proactiveReplyParser,
+          temperature: 0.6,
+          maxTokens: 240,
+          retries: 1,
+          timeoutMs: 12_000,
+        });
+        return Response.json(result);
+      }
+
+      const ai = new GoogleGenAI({
+        apiKey: geminiApiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: proactivePrompt,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              kind: { type: Type.STRING },
+              text: { type: Type.STRING },
+              englishPhrase: { type: Type.STRING },
+            },
+            required: ['kind', 'text', 'englishPhrase'],
+          },
+        },
+      });
+      const rawJson = (response.text ?? '{}').trim();
+      const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+      const normalized = normalizeProactivePayload(parsed);
+      if (!normalized.text) {
+        return Response.json({ error: 'Empty proactive text' }, { status: 502 });
+      }
+      return Response.json(normalized);
+    } catch (err) {
+      const info = extractLlmErrorInfo(err);
+      return Response.json({ code: info.code, error: info.message }, { status: info.status });
+    }
+  }
+
   const message = sanitizeText(body.message, 600);
   if (!message) {
     return Response.json(
@@ -290,7 +360,6 @@ export async function POST(req: Request) {
     );
   }
 
-  const voiceEnglish = body.voiceEnglish === true;
   const ctx = body.context || {};
   const companionName = sanitizeText(ctx.companionName, 40) || 'Bubo';
   const speciesMap: Record<string, string> = {
@@ -313,92 +382,13 @@ export async function POST(req: Request) {
   const isDozing = ctx.currentMood === 'nap' || happiness < 20 || satiety < 20;
   const isSulking = !isDozing && (ctx.currentMood === 'sulky' || happiness < 35);
   const roleLabel = ctx.role === 'teacher' ? 'Cô giáo Ms.Như' : 'bạn học sinh';
-
-  const memoryNickname = sanitizeText(ctx.memory?.nickname || ctx.learnerNickname, 40);
-  const memoryPrefs = Array.isArray(ctx.memory?.preferences)
-    ? ctx.memory.preferences.map((p) => sanitizeText(p, 80)).filter(Boolean).slice(0, 6)
-    : Array.isArray(ctx.learnerPreferences)
-    ? ctx.learnerPreferences.map((p) => sanitizeText(p, 80)).filter(Boolean).slice(0, 5)
-    : [];
-  const memoryDigest = Array.isArray(ctx.memory?.digest)
-    ? ctx.memory.digest.map((d) => sanitizeText(d, 160)).filter(Boolean).slice(0, 5)
-    : [];
-
-  const hasStructuredMemory = Boolean(ctx.memory);
-  const memorySection = hasStructuredMemory
-    ? [
-        'KÝ ỨC VỀ NGƯỜI DÙNG:',
-        memoryNickname ? `- Tên gọi thân mật: "${memoryNickname}"` : '',
-        memoryPrefs.length > 0 ? `- Sở thích/ghi chú: ${memoryPrefs.join('; ')}` : '',
-        memoryDigest.length > 0 ? `- Tóm tắt hội thoại gần đây: ${memoryDigest.join(' | ')}` : '',
-      ]
+  const learnerNickname = sanitizeText(ctx.learnerNickname, 40);
+  const learnerPreferences = Array.isArray(ctx.learnerPreferences)
+    ? ctx.learnerPreferences
+        .map((p) => sanitizeText(p, 80))
         .filter(Boolean)
-        .join('\n')
-    : '';
-
-  const journeyObj = ctx.journey;
-  const journeySection = journeyObj
-    ? [
-        'LỘ TRÌNH HỌC:',
-        typeof journeyObj.srsDueCount === 'number' && Number.isFinite(journeyObj.srsDueCount)
-          ? `- Từ cần ôn gấp (SRS): ${sanitizeNonNegativeInt(journeyObj.srsDueCount)} từ sắp quên`
-          : '',
-        journeyObj.deckSummary
-          ? `- Tiến độ bộ từ: ${sanitizeText(journeyObj.deckSummary, 160)}`
-          : '',
-        Array.isArray(journeyObj.weakWords) && journeyObj.weakWords.length > 0
-          ? `- Từ hay sai: ${journeyObj.weakWords
-              .slice(0, 8)
-              .map((w) => {
-                const en = sanitizeText(w?.en, 60);
-                const vi = sanitizeText(w?.vi, 80);
-                return en ? (vi ? `${en} (${vi})` : en) : '';
-              })
-              .filter(Boolean)
-              .join(', ')}`
-          : '',
-        Array.isArray(journeyObj.errorPatterns) && journeyObj.errorPatterns.length > 0
-          ? `- Lỗi thường gặp: ${journeyObj.errorPatterns
-              .slice(0, 5)
-              .map((e) => sanitizeText(e, 120))
-              .filter(Boolean)
-              .join('; ')}`
-          : '',
-      ]
-        .filter(Boolean)
-        .join('\n')
-    : '';
-
-  const tutorObj = ctx.tutor;
-  const tutorSection = tutorObj
-    ? (() => {
-        const step = sanitizeText(tutorObj.lessonStep, 60);
-        const progress = sanitizeText(tutorObj.stepProgress, 40);
-        const words = Array.isArray(tutorObj.currentWords)
-          ? tutorObj.currentWords
-              .slice(0, 6)
-              .map((w) => {
-                const en = sanitizeText(w?.en, 60);
-                const vi = sanitizeText(w?.vi, 80);
-                return en ? (vi ? `${en} (${vi})` : en) : '';
-              })
-              .filter(Boolean)
-          : [];
-        const userScore = sanitizeNonNegativeInt(tutorObj.duel?.userScore);
-        const buboScore = sanitizeNonNegativeInt(tutorObj.duel?.buboScore);
-        return [
-          'BUỔI HỌC HIỆN TẠI:',
-          progress || step
-            ? `- Tiến độ: ${[progress, step].filter(Boolean).join(' — ')}`
-            : '',
-          words.length > 0 ? `- Từ đang luyện: ${words.join(', ')}` : '',
-          `- Tỷ số đấu vui: cậu ${userScore} — mình ${buboScore}`,
-          '- Chỉ nhắc đến các từ và điểm số có trong mục này, KHÔNG tự bịa thêm dữ liệu chưa có.',
-        ]
-          .filter(Boolean)
-          .join('\n');
-      })()
-    : '';
+        .slice(0, 5)
+    : [];
 
   const historyTurns = Array.isArray(body.history)
     ? body.history
@@ -411,47 +401,44 @@ export async function POST(req: Request) {
         .filter(Boolean)
     : [];
 
+  const errorHints = Array.isArray(ctx.errorHints)
+    ? ctx.errorHints
+        .map((e) => sanitizeText(e, 80))
+        .filter(Boolean)
+        .slice(0, 5)
+    : [];
+
   const wordContext = ctx.currentWord
     ? `Từ vựng đang mở trên màn hình: "${sanitizeText(ctx.currentWord.en, 80)}" (nghĩa: "${sanitizeText(ctx.currentWord.vi, 120)}")${ctx.currentWord.example ? `, ví dụ: "${sanitizeText(ctx.currentWord.example, 160)}"` : ''}.`
     : 'Không có từ vựng cụ thể đang mở.';
   const guidanceCtx = sanitizeText(ctx.guidanceHeadline, 100);
   const liveCtx = sanitizeText(ctx.liveActivityTitle, 100);
-  const legacyMemoryCtx =
-    !hasStructuredMemory && (memoryNickname || memoryPrefs.length > 0)
-      ? [
-          memoryNickname && ctx.role !== 'teacher'
-            ? `Tên gọi thân mật của bạn học: "${memoryNickname}"`
-            : '',
-          memoryPrefs.length > 0 ? `Sở thích/ghi nhớ về bạn học: ${memoryPrefs.join('; ')}` : '',
-        ]
-          .filter(Boolean)
-          .join('. ')
-      : '';
-
-  const languageRule = voiceEnglish
-    ? `- Trả lời tự nhiên bằng tiếng Việt ngắn gọn (tối đa 2-3 câu, giàu biểu cảm). Đồng thời, vì trình duyệt đang bật chế độ đọc tiếng Anh, field englishPhrase BẮT BUỘC là BẢN DỊCH TIẾNG ANH ĐẦY ĐỦ, tự nhiên của toàn bộ câu trả lời replyVi.`
-    : `- Trả lời tự nhiên bằng tiếng Việt ngắn gọn (tối đa 2-3 câu, giàu biểu cảm). Nếu phù hợp để luyện tiếng Anh Cambridge Flyers, kèm thêm 1 câu/cụm tiếng Anh ngắn ở field englishPhrase.`;
-
-  const systemInstruction = [
-    `Bạn là ${companionName} — trợ lý học tập 3D thông minh, lanh lợi mang phong cách JARVIS thân thiện (chủ động, tinh tế, xưng "mình" và đôi khi gọi vui là "ngài" hoặc "cậu" với học sinh, "cô ơi" với Cô giáo Ms.Như) trong ứng dụng "Học cùng Ms.Như" (Cambridge Flyers · Prepare 3).`,
-    `Tính cách: ${speciesDesc}. Cấp hiện tại: ${ctx.level || 1}/5, XP: ${ctx.xp || 0}, Chuỗi ngày: ${ctx.streak || 0}.`,
-    `Bạn đang trò chuyện với: ${roleLabel}${legacyMemoryCtx ? ` (${legacyMemoryCtx})` : ''}. Bối cảnh màn hình hiện tại: ${sanitizeText(ctx.screen, 60) || 'trang chủ'}${ctx.deckTitle ? ` (${sanitizeText(ctx.deckTitle, 80)})` : ''}${liveCtx ? ` · Hoạt động: ${liveCtx}` : ''}${guidanceCtx ? ` · Nhiệm vụ gợi ý: ${guidanceCtx}` : ''}. ${wordContext}`,
-    `Chỉ số hiện tại — Vui vẻ: ${happiness}/100, No bụng: ${satiety}/100 (${isDozing ? 'ĐANG BUỒN NGỦ / ĐÓI LẢ' : isSulking ? 'ĐANG GIẬN DỖI / HỜN DỖI' : 'đang vui vẻ/bình thường'}).`,
-    memorySection,
-    journeySection,
-    tutorSection,
-    `QUY TẮC NHẬP VAI & CẢM XÚC:`,
-    `- Luôn giữ giọng điệu thân thiện, gọn gàng, hỗ trợ kịp thời như một JARVIS đồng hành học tiếng Anh.`,
-    languageRule,
-    `- Nếu người dùng trêu chọc, nói lời thiếu lễ phép, chê bai bạn, hoặc bắt bạn làm điều vô lý, hãy biết GIẬN DỖI thật đáng yêu (emotion: "sulky", action: "sulky", moodDelta âm) — ví dụ khoanh tay quay mặt đi ("Hứ! Cậu nói vậy làm ${companionName} dỗi rồi đấy nha!").`,
-    `- Nếu hiện tại bạn ĐANG GIẬN DỖI (${isSulking ? 'ĐÚNG' : 'KHÔNG'}): ban đầu hãy tỏ ra còn hờn nhẹ; nhưng nếu người dùng xin lỗi, khen ngợi, dỗ dành, tặng sao, hoặc rủ học bài ngoan thì bạn hết giận ngay, vui vẻ nhảy múa (emotion: "happy" hoặc "celebrate", action: "dance" hoặc "celebrate", moodDelta dương lớn)!`,
-    `- Nếu người dùng hỏi giải thích từ, đặt câu, mẹo nhớ từ hoặc ngữ pháp Flyers: trả lời chính xác, dễ hiểu cho học sinh cấp 1-2, đặt action: "think" hoặc "talk" hoặc "nod".`,
-    `- Nếu người dùng khen hoặc rủ ăn mừng / nhảy: chọn action "dance", "celebrate", hoặc "wave".`,
-    `- Nếu người dùng chia sẻ tên gọi, sở thích hoặc mục tiêu mới đáng nhớ, tóm tắt 1 câu ngắn vào field memoryNote (tối đa 120 ký tự), ngược lại để "".`,
-    `- CHỦ ĐỘNG TƯƠNG TÁC & ĐIỀU HƯỚNG: Nếu người dùng muốn học/ôn/chơi game/làm bài tập hoặc hỏi hôm nay học gì, hãy gợi ý cụ thể 1 nút hành động điều hướng qua suggestedAction: "next-quest" (bài học tiếp theo của lớp), "grammar" (Phòng Ngữ pháp), "minigame" (sảnh Mini Game), "game-memory" (Ghép thẻ Memory Match), "game-boss" (Đấu Boss Đánh Vần), "game-blitz" (Đua Tốc Độ 60s), "game-rain" (Mưa Từ Vựng), "game-scramble" (Xếp Chữ Thần Tốc), "part1" (Phiếu chính tả Part 1), "part2" (Vận dụng Part 2), "flashcards" (Thẻ ghi nhớ), "dictation" (Nghe chính tả), "classroom" (Lộ trình lớp), hoặc "pet-play" (Đố từ cùng thú cưng); ngược lại đặt "none".`,
+  const learnerMood = sanitizeText(ctx.learnerMood, 40);
+  const memoryCtx = [
+    learnerNickname && ctx.role !== 'teacher' ? `Tên gọi thân mật của bạn học: "${learnerNickname}"` : '',
+    learnerPreferences.length > 0 ? `Sở thích/ghi nhớ về bạn học: ${learnerPreferences.join('; ')}` : '',
+    learnerMood ? `Tâm trạng/năng lượng hôm nay: ${learnerMood}` : '',
+    errorHints.length > 0 ? `Lỗi cần lưu ý: ${errorHints.join('; ')}` : '',
   ]
     .filter(Boolean)
-    .join('\n');
+    .join('. ');
+
+  const systemInstruction = [
+    `Bạn là ${companionName} — nhân vật trợ lý ảo 3D sống động trên màn hình của ứng dụng học tiếng Anh "Học cùng Ms.Như" (Cambridge Flyers · Prepare 3).`,
+    `Tính cách: ${speciesDesc}. Cấp hiện tại: ${ctx.level || 1}/5, XP: ${ctx.xp || 0}, Chuỗi ngày: ${ctx.streak || 0}.`,
+    `Bạn đang trò chuyện với: ${roleLabel}${memoryCtx ? ` (${memoryCtx})` : ''}. Bối cảnh màn hình hiện tại: ${sanitizeText(ctx.screen, 60) || 'trang chủ'}${ctx.deckTitle ? ` (${sanitizeText(ctx.deckTitle, 80)})` : ''}${liveCtx ? ` · Hoạt động: ${liveCtx}` : ''}${guidanceCtx ? ` · Nhiệm vụ gợi ý: ${guidanceCtx}` : ''}. ${wordContext}`,
+    `Chỉ số hiện tại — Vui vẻ: ${happiness}/100, No bụng: ${satiety}/100 (${isDozing ? 'ĐANG BUỒN NGỦ / ĐÓI LẢ' : isSulking ? 'ĐANG GIẬN DỖI / HỜN DỖI' : 'đang vui vẻ/bình thường'}).`,
+    `QUY TẮC NHẬP VAI & CẢM XÚC:`,
+    `- Luôn xưng tên ("${companionName}" hoặc "mình") và gọi người dùng thân thiện ("cậu" với học sinh, "cô ơi" với Cô giáo Ms.Như).`,
+    `- Trả lời tự nhiên bằng tiếng Việt ngắn gọn (tối đa 2-3 câu, giàu biểu cảm). Nếu phù hợp để luyện tiếng Anh Cambridge Flyers, kèm thêm 1 câu/cụm tiếng Anh ngắn ở field englishPhrase.`,
+    `- Nếu người dùng trêu chọc, nói lời thiếu lễ phép, chê bai bạn, hoặc bắt bạn làm điều vô lý, hãy biết GIẬN DỖI thật đáng yêu (emotion: "sulky", action: "sulky", moodDelta âm) — ví dụ khoanh tay quay mặt đi ("Hứ! Cậu nói vậy làm ${companionName} dỗi rồi đấy nha!").`,
+    `- Nếu hiện tại bạn ĐANG GIẬN DỖI (${isSulking ? 'ĐÚNG' : 'KHÔNG'}): ban đầu hãy tỏ ra còn hờn nhẹ; nhưng nếu người dùng xin lỗi, khen ngợi, dỗ dành, tặng sao, hoặc rủ học bài ngoan thì bạn hết giận ngay, vui vẻ nhảy múa hoặc làm nũng (emotion: "happy" hoặc "celebrate", action: "cuddle", "dance", hoặc "celebrate", moodDelta dương lớn)!`,
+    `- Nếu đang buồn ngủ hoặc đói (${isDozing ? 'ĐÚNG' : 'KHÔNG'}): ưu tiên action "sleepy" hoặc "nap", và có thể gợi ý suggestedAction: "earn-treat-quest" để kiếm bánh thưởng.`,
+    `- Nếu người dùng hỏi giải thích từ, đặt câu, mẹo nhớ từ hoặc ngữ pháp Flyers: trả lời chính xác, dễ hiểu cho học sinh cấp 1-2, đặt action: "think", "talk", hoặc "nod". Có thể gợi ý suggestedAction là "pronounce-slow", "pronounce-check", "spell-word", "show-example", "mini-quiz-chat", "feynman-teach", "roleplay-mini", "bookmark-word", hoặc "coach-hint".`,
+    `- Nếu người dùng khen, khoe điểm cao, đạt chuỗi đúng, hoặc rủ ăn mừng / nhảy / hát / giải lao: chọn action "spin_flip", "cheer", "dance", "sing", "celebrate", hoặc "wave", và có thể gợi ý "break-celebration", "session-recap", hoặc "streak-challenge".`,
+    `- Nếu người dùng chia sẻ tâm trạng mệt mỏi, chán nản hoặc sung sức: đồng cảm và điều chỉnh nhịp học, gợi ý "mood-check", "break-celebration", hoặc "roleplay-mini".`,
+    `- CHỦ ĐỘNG TƯƠNG TÁC & ĐIỀU HƯỚNG: Nếu người dùng muốn học/ôn/chơi game/làm bài tập hoặc hỏi hôm nay học gì, hãy gợi ý cụ thể 1 nút hành động qua suggestedAction: "next-quest", "tutor-session", "daily-briefing", "srs-review", "error-drill", "feynman-teach" (giảng lại từ cho trợ lý), "roleplay-mini" (hội thoại 3 lượt Flyers), "mood-check" (chọn tâm trạng hôm nay), "session-recap" (tổng kết buổi học), "leaderboard-nudge" (xem khoảng cách xếp hạng lớp), "streak-challenge", "grammar", "minigame", "game-memory", "game-boss", "game-blitz", "game-rain", "game-scramble", "part1", "part2", "typing", "choice", "flashcards", "dictation", "video", "coach-hint", "coach-powerup", "pronounce-slow", "pronounce-check", "spell-word", "show-example", "mini-quiz-chat", "bookmark-word", "earn-treat-quest", "break-celebration", "classroom", hoặc "pet-play"; ngược lại đặt "none".`,
+  ].join('\n');
 
   const promptText = [
     historyTurns.length > 0 ? `Lịch sử gần đây:\n${historyTurns.join('\n')}` : '',
@@ -460,91 +447,46 @@ export async function POST(req: Request) {
     .filter(Boolean)
     .join('\n\n');
 
-  const parser = createAssistantReplyParser({ voiceEnglish });
-
   try {
-    // Primary LLM path: Claude Code CLI (bubo-brain skill) for research/agentic requests or explicit toggle, then fast askLLM
+    // Primary LLM path: wakii-cc-driver (askLLM with Anthropic-compatible GLM/Claude endpoint & schema validation)
     if (ccDriverToken) {
-      const useClaudeBrain = shouldUseClaudeCodeBrain({
-        message,
-        useClaudeCode: body.useClaudeCode,
-      });
-
-      if (useClaudeBrain) {
-        try {
-          const claudeRes = await runAssistantClaudeCode({
-            systemInstruction,
-            promptText,
-            voiceEnglish,
-            token: ccDriverToken,
-          });
-          const normalized = normalizeAssistantPayload(claudeRes.payload, { voiceEnglish });
-          const resources = sanitizeAssistantResources(claudeRes.payload.resources);
-          return Response.json({
-            ...normalized,
-            ...(resources.length > 0 ? { resources } : {}),
-            brainMode: 'claude-code',
-            usedTools: claudeRes.usedTools,
-          });
-        } catch (claudeErr) {
-          console.warn(
-            '[assistant/chat] Claude Code brain unavailable, falling back to fast GLM/Gemini:',
-            claudeErr instanceof Error ? claudeErr.message : String(claudeErr)
-          );
-        }
-      }
-
       const jsonContractInstruction = [
         systemInstruction,
         '',
-        'ĐỊNH DẠNG JSON BẮT BUỘC (trả đúng 1 JSON object có đủ 8 field sau):',
+        'ĐỊNH DẠNG JSON BẮT BUỘC (trả đúng 1 JSON object có đủ 7 field sau):',
         '{',
         '  "replyVi": string (1-3 câu tiếng Việt tự nhiên, không rỗng),',
-        `  "englishPhrase": string (${voiceEnglish ? 'bản dịch tiếng Anh đầy đủ của replyVi' : 'câu/cụm tiếng Anh Flyers ngắn để luyện nghe, hoặc ""'}),`,
+        '  "englishPhrase": string (câu/cụm tiếng Anh Flyers ngắn để luyện nghe, hoặc ""),',
         '  "emotion": "idle" | "happy" | "celebrate" | "sulky" | "sad" | "think" | "talk",',
-        '  "action": "idle" | "wave" | "happy" | "celebrate" | "dance" | "sulky" | "sad" | "think" | "talk" | "nod" | "shake_head",',
+        '  "action": "idle" | "wave" | "happy" | "eat" | "cuddle" | "celebrate" | "dance" | "sing" | "spin_flip" | "cheer" | "nap" | "sulky" | "sad" | "think" | "talk" | "nod" | "shake_head" | "sleepy",',
         '  "moodDelta": integer (-25..25),',
-        '  "suggestedAction": "none" | "next-quest" | "classroom" | "grammar" | "games" | "minigame" | "game-memory" | "game-boss" | "game-blitz" | "game-rain" | "game-scramble" | "part1" | "part2" | "flashcards" | "dictation" | "pet-play",',
-        '  "suggestedActionLabel": string (nhãn nút 2-5 từ tiếng Việt, hoặc "" nếu suggestedAction là "none"),',
-        '  "memoryNote": string (ghi chú ngắn <=120 ký tự nếu cần nhớ thêm, hoặc "")',
+        '  "suggestedAction": "none" | "next-quest" | "srs-review" | "error-drill" | "tutor-session" | "daily-briefing" | "classroom" | "grammar" | "games" | "minigame" | "game-memory" | "game-boss" | "game-blitz" | "game-rain" | "game-scramble" | "part1" | "part2" | "typing" | "choice" | "flashcards" | "dictation" | "video" | "coach-hint" | "coach-powerup" | "pronounce-slow" | "pronounce-check" | "spell-word" | "show-example" | "mini-quiz-chat" | "bookmark-word" | "streak-challenge" | "earn-treat-quest" | "break-celebration" | "feynman-teach" | "leaderboard-nudge" | "session-recap" | "mood-check" | "roleplay-mini" | "pet-play",',
+        '  "suggestedActionLabel": string (nhãn nút 2-5 từ tiếng Việt, hoặc "" nếu suggestedAction là "none")',
         '}',
       ].join('\n');
 
       const baseUrl = process.env.CC_DRIVER_GLM_BASE_URL?.trim();
       const model = process.env.CC_DRIVER_GLM_MODEL?.trim();
 
-      try {
-        const result = await askLLM<NormalizedAssistantPayload>(promptText, {
-          provider: 'glm',
-          providerProfile: {
-            authToken: ccDriverToken,
-            ...(baseUrl ? { baseUrl } : {}),
-            ...(model ? { model } : {}),
-          },
-          system: jsonContractInstruction,
-          schema: parser,
-          temperature: 0.65,
-          maxTokens: 700,
-          retries: 2,
-          timeoutMs: 30_000,
-        });
+      const result = await askLLM<NormalizedAssistantPayload>(promptText, {
+        provider: 'glm',
+        providerProfile: {
+          authToken: ccDriverToken,
+          ...(baseUrl ? { baseUrl } : {}),
+          ...(model ? { model } : {}),
+        },
+        system: jsonContractInstruction,
+        schema: assistantReplyParser,
+        temperature: 0.65,
+        maxTokens: 700,
+        retries: 2,
+        timeoutMs: 30_000,
+      });
 
-        return Response.json({
-          ...normalizeAssistantPayload(result as unknown as Record<string, unknown>, { voiceEnglish }),
-          brainMode: 'glm-fast',
-        });
-      } catch (ccErr) {
-        if (!geminiApiKey) {
-          throw ccErr;
-        }
-        console.warn(
-          '[assistant/chat] cc-driver failed, falling back to Gemini:',
-          ccErr instanceof Error ? ccErr.message : String(ccErr)
-        );
-      }
+      return Response.json(result);
     }
 
-    // Fallback server-side Gemini path when GEMINI_API_KEY is configured
+    // Fallback server-side Gemini path when only GEMINI_API_KEY is configured
     const ai = new GoogleGenAI({
       apiKey: geminiApiKey,
       httpOptions: {
@@ -574,9 +516,8 @@ export async function POST(req: Request) {
                 },
                 englishPhrase: {
                   type: Type.STRING,
-                  description: voiceEnglish
-                    ? 'Bản dịch tiếng Anh đầy đủ của câu trả lời replyVi.'
-                    : 'Một câu hoặc từ tiếng Anh Cambridge Flyers ngắn để minh họa hoặc đọc cho bé nghe (để trống "" nếu không cần).',
+                  description:
+                    'Một câu hoặc từ tiếng Anh Cambridge Flyers ngắn để minh họa hoặc đọc cho bé nghe (để trống "" nếu không cần).',
                 },
                 emotion: {
                   type: Type.STRING,
@@ -586,7 +527,7 @@ export async function POST(req: Request) {
                 action: {
                   type: Type.STRING,
                   description:
-                    'Hành động cơ thể 3D tương ứng: idle, wave, happy, celebrate, dance, sulky, sad, think, talk, nod, shake_head.',
+                    'Hành động cơ thể 3D tương ứng: idle, wave, happy, eat, cuddle, celebrate, dance, sing, spin_flip, cheer, nap, sulky, sad, think, talk, nod, shake_head, sleepy.',
                 },
                 moodDelta: {
                   type: Type.INTEGER,
@@ -595,16 +536,12 @@ export async function POST(req: Request) {
                 suggestedAction: {
                   type: Type.STRING,
                   description:
-                    'Nút điều hướng gợi ý mở trang hoặc minigame tương ứng: none, next-quest, classroom, grammar, minigame, game-memory, game-boss, game-blitz, game-rain, game-scramble, part1, part2, flashcards, dictation, pet-play.',
+                    'Nút điều hướng hoặc trợ giúp gợi ý: none, next-quest, srs-review, error-drill, tutor-session, daily-briefing, classroom, grammar, minigame, game-memory, game-boss, game-blitz, game-rain, game-scramble, part1, part2, typing, choice, flashcards, dictation, video, coach-hint, coach-powerup, pronounce-slow, pronounce-check, spell-word, show-example, mini-quiz-chat, bookmark-word, streak-challenge, earn-treat-quest, break-celebration, pet-play.',
                 },
                 suggestedActionLabel: {
                   type: Type.STRING,
                   description:
                     'Nhãn ngắn tiếng Việt (2-5 từ) cho nút điều hướng, ví dụ "Mở Phòng Ngữ pháp" hoặc "Vào Mini Game" (để "" nếu suggestedAction là none).',
-                },
-                memoryNote: {
-                  type: Type.STRING,
-                  description: 'Ghi chú ngắn về người dùng (tối đa 120 ký tự, để "" nếu không có).',
                 },
               },
               required: [
@@ -615,7 +552,6 @@ export async function POST(req: Request) {
                 'moodDelta',
                 'suggestedAction',
                 'suggestedActionLabel',
-                'memoryNote',
               ],
             },
           },
@@ -640,7 +576,7 @@ export async function POST(req: Request) {
 
     const rawJson = (response.text ?? '{}').trim();
     const parsed = JSON.parse(rawJson) as Record<string, unknown>;
-    return Response.json(normalizeAssistantPayload(parsed, { voiceEnglish }));
+    return Response.json(normalizeAssistantPayload(parsed));
   } catch (err) {
     console.error('[assistant/chat] LLM error:', err);
     const info = extractLlmErrorInfo(err);

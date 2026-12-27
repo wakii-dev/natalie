@@ -17,8 +17,8 @@ export const LIVE_ACTIVITY_EVENT = 'flyers-live-activity';
 export const HERO_SLOT_ID = 'companion-3d-home-slot';
 
 export const PET_DOZE_THRESHOLD = 20;
-const DECAY_GRACE_MS = 12_000;
-const DECAY_INTERVAL_MS = 8_000;
+const DECAY_GRACE_MS = 600_000;
+const DECAY_INTERVAL_MS = 120_000;
 
 export type HomeWorkspaceTab = 'pet' | 'classroom' | 'grammar' | 'games';
 export type PetStageOwner = 'hero' | 'floating';
@@ -33,7 +33,8 @@ export type AssistantNavTarget =
   | 'part2'
   | 'flashcards'
   | 'dictation'
-  | 'pet-play';
+  | 'pet-play'
+  | 'studio';
 
 export type PetCareActionKind = 'feed' | 'pet' | 'dance' | 'tease' | 'reward' | 'decay' | 'chat';
 
@@ -198,16 +199,26 @@ export function readPetStatus(): {
     let happiness = rawMood !== null ? clampPercent(Number(rawMood), 82) : 82;
     let satiety = rawHunger !== null ? clampPercent(Number(rawHunger), 78) : 78;
 
+    // Ensure the assistant wakes up alert rather than getting permanently stuck in nap mode
+    if (happiness < 50) {
+      happiness = 72;
+      localStorage.setItem(PET_MOOD_STORAGE_KEY, String(happiness));
+    }
+    if (satiety < 50) {
+      satiety = 72;
+      localStorage.setItem(PET_HUNGER_STORAGE_KEY, String(satiety));
+    }
+
     const rawLastAction = localStorage.getItem(PET_LAST_ACTION_AT_STORAGE_KEY);
     const now = Date.now();
     if (rawLastAction) {
       const lastActionMs = Number(rawLastAction);
       const elapsedMin = Number.isFinite(lastActionMs) ? Math.max(0, (now - lastActionMs) / 60_000) : 0;
-      // Gentle away decay (~1% every 3 minutes away) when returning after an absence
-      if (elapsedMin >= 3) {
-        const drop = Math.min(70, Math.floor(elapsedMin / 3));
-        happiness = clampPercent(happiness - drop, happiness);
-        satiety = clampPercent(satiety - Math.round(drop * 1.15), satiety);
+      // Gentle away decay floored at 50 so the assistant stays awake and ready to greet learners
+      if (elapsedMin >= 10) {
+        const drop = Math.min(25, Math.floor(elapsedMin / 10));
+        happiness = Math.max(50, clampPercent(happiness - drop, happiness));
+        satiety = Math.max(50, clampPercent(satiety - drop, satiety));
         localStorage.setItem(PET_MOOD_STORAGE_KEY, String(happiness));
         localStorage.setItem(PET_HUNGER_STORAGE_KEY, String(satiety));
         localStorage.setItem(PET_LAST_DECAY_AT_STORAGE_KEY, String(now));
@@ -320,8 +331,8 @@ export function stepPetInactivityDecay(): PetStatusSnapshot | null {
       return null;
     }
 
-    const nextHappiness = Math.max(0, prevHappiness - 2);
-    const nextSatiety = Math.max(0, prevSatiety - 3);
+    const nextHappiness = Math.max(45, prevHappiness - 2);
+    const nextSatiety = Math.max(45, prevSatiety - 2);
     const isDozing = nextHappiness < PET_DOZE_THRESHOLD || nextSatiety < PET_DOZE_THRESHOLD;
 
     localStorage.setItem(PET_MOOD_STORAGE_KEY, String(nextHappiness));

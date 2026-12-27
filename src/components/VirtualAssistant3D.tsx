@@ -119,9 +119,9 @@ interface StoredPrefs {
 function loadPrefs(): StoredPrefs {
   const defaults: StoredPrefs = {
     minimized: false,
-    roamEnabled: false,
+    roamEnabled: true,
     muted: false,
-    voiceReply: false,
+    voiceReply: true,
     posXRatio: 0.97,
     posYRatio: 0.96,
   };
@@ -130,10 +130,11 @@ function loadPrefs(): StoredPrefs {
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<StoredPrefs>;
     return {
-      minimized: Boolean(parsed.minimized),
-      roamEnabled: Boolean(parsed.roamEnabled),
+      // Default open & active so the assistant proactively engages right away
+      minimized: false,
+      roamEnabled: true,
       muted: Boolean(parsed.muted),
-      voiceReply: Boolean(parsed.voiceReply),
+      voiceReply: typeof parsed.voiceReply === 'boolean' ? parsed.voiceReply : true,
       posXRatio: 0.97,
       posYRatio: 0.96,
     };
@@ -223,6 +224,7 @@ const NAV_ACTION_DEFAULT_LABEL: Record<AssistantNavTarget, string> = {
   flashcards: 'Mở Thẻ ghi nhớ',
   dictation: 'Luyện Nghe chính tả',
   'pet-play': 'Chơi đố từ (+XP)',
+  studio: 'Mở Bảng giảng Studio 3D',
 };
 
 function mapEmoteToSound(nextEmote: Assistant3DEmote): AssistantSoundKind {
@@ -1051,7 +1053,7 @@ export function VirtualAssistant3D({
         }
       };
       stepRaf = window.requestAnimationFrame(animateMove);
-    }, 15000);
+    }, 9500);
 
     return () => {
       cancelled = true;
@@ -1578,6 +1580,12 @@ export function VirtualAssistant3D({
         }
         return;
       }
+      if (action === 'studio') {
+        setExpanded(false);
+        triggerEmoteAction('celebrate', { jumpSpin: true, sound: 'greet', durationMs: 1800 });
+        window.location.assign('/studio');
+        return;
+      }
       if (action === 'pet-play') {
         setMinimized(false);
         setActiveTab('play');
@@ -1926,16 +1934,13 @@ export function VirtualAssistant3D({
         return;
       }
 
-      if (routeView === 'home') {
-        if (homeTab !== 'pet') {
-          return;
-        }
+      if (routeView === 'home' && homeTab === 'pet') {
         if (role === 'student' && idx % 3 === 0) {
           setProactivePrompt({
             id: `pro-${now}`,
             text: `Cùng ${name} mở "${guidance.headline}" ngay nhé?`,
             primary: { label: `${guidance.ctaLabel} →`, action: 'next-quest' },
-            secondary: { label: 'Chơi đố từ', action: 'pet-play' },
+            secondary: { label: 'Mở Bảng giảng', action: 'studio' },
           });
           triggerEmoteAction('wave', { jumpSpin: true, sound: 'greet', durationMs: 2800 });
           return;
@@ -1943,9 +1948,9 @@ export function VirtualAssistant3D({
         if (idx % 3 === 1) {
           setProactivePrompt({
             id: `pro-${now}`,
-            text: `Đổi gió làm 1 ván Mini Game hay ôn Ngữ pháp Flyers cùng ${name} nào!`,
-            primary: { label: 'Mini Game', action: 'minigame' },
-            secondary: { label: 'Ngữ pháp', action: 'grammar' },
+            text: `Mình có Bảng giảng tương tác mới (Lego, mặt đồng hồ after/to, Rewrite 3 lớp). Thử ngay cùng ${name} nhé!`,
+            primary: { label: 'Mở Studio 3D', action: 'studio' },
+            secondary: { label: 'Mini Game', action: 'minigame' },
           });
           triggerEmoteAction('dance', { jumpSpin: true, sound: 'happy', durationMs: 2800 });
           return;
@@ -1960,13 +1965,39 @@ export function VirtualAssistant3D({
         return;
       }
 
+      if (idx % 3 === 0) {
+        const text = `${name} gợi ý bước tiếp theo: mở Bảng giảng tương tác để học ngay nhé!`;
+        setProactivePrompt({
+          id: `pro-${now}`,
+          text,
+          primary: { label: 'Mở Studio 3D →', action: 'studio' },
+          secondary: { label: 'Đố từ (+XP)', action: 'pet-play' },
+        });
+        triggerEmoteAction('wave', { jumpSpin: true, sound: 'greet', durationMs: 2800 });
+        speakVietnameseOrMixed(text, { muted: liveStatusRef.current.muted });
+        return;
+      }
+      if (idx % 3 === 1) {
+        const text = `Đang ở đây mình dẫn bạn sang luyện Ngữ pháp hoặc Nghe chính tả để chắc nền hơn nhé?`;
+        setProactivePrompt({
+          id: `pro-${now}`,
+          text,
+          primary: { label: 'Luyện Ngữ pháp', action: 'grammar' },
+          secondary: { label: 'Chính tả Part 1', action: 'part1' },
+        });
+        triggerEmoteAction('dance', { jumpSpin: true, sound: 'happy', durationMs: 2800 });
+        speakVietnameseOrMixed(text, { muted: liveStatusRef.current.muted });
+        return;
+      }
+      const text = `Bạn muốn ${name} đưa vào bài học chính trên bảng hay thử nhanh 1 câu đố từ vựng?`;
       setProactivePrompt({
         id: `pro-${now}`,
-        text: `${name} đang cổ vũ cậu nè! Cần gợi ý hay chơi nhanh 1 câu không?`,
+        text,
         primary: { label: 'Đố từ (+XP)', action: 'pet-play' },
-        secondary: { label: 'Về lớp học', action: 'classroom' },
+        secondary: { label: 'Mở Studio 3D', action: 'studio' },
       });
-      triggerEmoteAction('wave', { jumpSpin: true, sound: 'greet', durationMs: 2400 });
+      triggerEmoteAction('happy', { jumpSpin: true, sound: 'happy', durationMs: 2600 });
+      speakVietnameseOrMixed(text, { muted: liveStatusRef.current.muted });
     },
     [
       companion.companionName,
@@ -1989,26 +2020,27 @@ export function VirtualAssistant3D({
     ]
   );
 
-  // Dismiss stale proactive prompt when switching tabs/routes or auth state; only run periodic check-ins on Pet tab
+  // Greet proactively shortly after landing and keep periodic check-ins alive across screens
   useEffect(() => {
     setProactivePrompt(null);
-    if (routeView !== 'home' || homeTab !== 'pet') {
-      return;
-    }
+    const introTimer = window.setTimeout(() => {
+      launchProactiveSuggestion('idle');
+    }, 1200);
     const interval = window.setInterval(() => {
       launchProactiveSuggestion('idle');
-    }, 32000);
+    }, 26000);
     return () => {
+      window.clearTimeout(introTimer);
       window.clearInterval(interval);
     };
   }, [routeView, homeTab, user?.uid, launchProactiveSuggestion]);
 
-  // Auto-dismiss proactive prompt after 9.5s if untouched
+  // Keep proactive prompt visible long enough for learners to read and click
   useEffect(() => {
     if (!proactivePrompt) return;
     const t = window.setTimeout(() => {
       setProactivePrompt((curr) => (curr?.id === proactivePrompt.id ? null : curr));
-    }, 9500);
+    }, 45000);
     return () => window.clearTimeout(t);
   }, [proactivePrompt]);
 
@@ -2037,17 +2069,15 @@ export function VirtualAssistant3D({
 
   const isDrawerOpenWithoutFloatingPet = stageOwner === 'hero' || minimized;
 
-  const renderDrawerContent = () => (
+  const renderDrawerContent = (maxWidthPx?: number, maxHeightPx?: number) => (
     <div
       role="dialog"
       aria-label={`Trợ lý 3D và đố từ cùng ${companion.companionName}`}
-      className={
-        isDrawerOpenWithoutFloatingPet
-          ? 'w-[min(390px,calc(100vw-24px))] max-h-[min(580px,calc(100vh-96px))] bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-xl p-4 flex flex-col gap-2.5 overflow-hidden text-[#0F2744]'
-          : `absolute bottom-2 w-[min(390px,calc(100vw-24px))] max-h-[min(580px,calc(100vh-96px))] bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-xl p-4 flex flex-col gap-2.5 overflow-hidden text-[#0F2744] ${
-              isOnRightHalf ? 'right-[calc(100%+10px)]' : 'left-[calc(100%+10px)]'
-            } max-sm:fixed max-sm:bottom-32 max-sm:right-3 max-sm:left-3 max-sm:w-auto max-sm:max-h-[calc(100vh-150px)]`
-      }
+      style={{
+        width: maxWidthPx ? `${maxWidthPx}px` : undefined,
+        maxHeight: maxHeightPx ? `${maxHeightPx}px` : undefined,
+      }}
+      className="box-border max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-3xl shadow-xl p-3.5 flex flex-col gap-2 overflow-hidden text-[#0F2744]"
     >
       {/* Header + Pet Care Meters (Happiness & Satiety) */}
       <div className="shrink-0 pb-2 border-b border-[#DCE7F5] space-y-2">
@@ -2274,6 +2304,31 @@ export function VirtualAssistant3D({
 
       {activeTab === 'chat' ? (
         <div className="min-h-0 flex-1 flex flex-col gap-2 overflow-hidden">
+          {/* Quick Learning Navigation Strip */}
+          <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <button
+              type="button"
+              onClick={() => executeNavOrCare('studio')}
+              className="px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0F2744] to-[#1D4ED8] hover:brightness-110 rounded-lg transition-all whitespace-nowrap shrink-0"
+            >
+              Mở Studio 3D →
+            </button>
+            <button
+              type="button"
+              onClick={() => executeNavOrCare('grammar')}
+              className="px-2.5 py-1 text-[11px] font-bold text-[#0369A1] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              Ngữ pháp
+            </button>
+            <button
+              type="button"
+              onClick={() => executeNavOrCare('dictation')}
+              className="px-2.5 py-1 text-[11px] font-bold text-[#0F2744] bg-white border border-[#DCE7F5] hover:border-[#0EA5E9] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              Chính tả
+            </button>
+          </div>
+
           {/* Active Study Context Strip */}
           {inVocabPractice && currentItem && (
             <div className="shrink-0 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
@@ -2297,7 +2352,7 @@ export function VirtualAssistant3D({
           {/* Conversation Scroll Area */}
           <div
             ref={chatScrollRef}
-            className="min-h-[160px] flex-1 overflow-y-auto pr-1 space-y-2.5"
+            className="min-h-0 flex-1 overflow-y-auto pr-1 space-y-2.5"
           >
             {chatMessages.length === 0 && !chatError && (
               <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-3 space-y-2.5">
@@ -2625,83 +2680,338 @@ export function VirtualAssistant3D({
     </div>
   );
 
-  if (isDrawerOpenWithoutFloatingPet) {
-    return (
-      <div className="no-print fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2">
-        {!minimized && expanded && renderDrawerContent()}
+  const latestAssistantReply = useMemo(() => {
+    for (let i = chatMessages.length - 1; i >= 0; i -= 1) {
+      if (chatMessages[i].sender === 'assistant') return chatMessages[i].text;
+    }
+    return '';
+  }, [chatMessages]);
 
-        {!minimized && !expanded && proactivePrompt && (
-          <div className="w-64 bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-2xl p-3 text-xs text-[#0F2744] shadow-lg atelier-card-enter">
-            <div className="flex items-start justify-between gap-2">
-              <p className="font-medium leading-snug">{proactivePrompt.text}</p>
-              <button
-                type="button"
-                onClick={() => setProactivePrompt(null)}
-                aria-label="Đóng gợi ý"
-                className="text-[#94A3B8] hover:text-[#0F2744] shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            {(proactivePrompt.primary || proactivePrompt.secondary) && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                {proactivePrompt.primary && (
-                  <button
-                    type="button"
-                    onClick={() => executeNavOrCare(proactivePrompt.primary!.action)}
-                    className="px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
-                  >
-                    {proactivePrompt.primary.label}
-                  </button>
-                )}
-                {proactivePrompt.secondary && (
-                  <button
-                    type="button"
-                    onClick={() => executeNavOrCare(proactivePrompt.secondary!.action)}
-                    className="px-2.5 py-1 text-[11px] font-bold text-[#0F2744] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-lg transition-colors whitespace-nowrap"
-                  >
-                    {proactivePrompt.secondary.label}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+  const overheadText = chatLoading
+    ? `${companion.companionName} đang nghĩ câu trả lời cho bạn...`
+    : latestAssistantReply ||
+      proactivePrompt?.text ||
+      floatingLine ||
+      `Chào bạn! Mình là ${companion.companionName}. Nhắn ngay trên đầu mình hoặc chọn bài học để bắt đầu nhé!`;
 
-        {!expanded && (
+  const [heroAnchor, setHeroAnchor] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isDrawerOpenWithoutFloatingPet || typeof window === 'undefined') {
+      setHeroAnchor(null);
+      return;
+    }
+    let observedEl: HTMLElement | null = null;
+    const measure = () => {
+      const el = document.getElementById(HERO_SLOT_ID);
+      if (!el) {
+        setHeroAnchor(null);
+        return;
+      }
+      if (resizeObserver && el !== observedEl) {
+        if (observedEl) resizeObserver.unobserve(observedEl);
+        observedEl = el;
+        resizeObserver.observe(el);
+      }
+      const rect = el.getBoundingClientRect();
+      const viewportH = document.documentElement.clientHeight || window.innerHeight;
+      if (rect.width === 0 || rect.height === 0 || rect.bottom <= 0 || rect.top >= viewportH) {
+        setHeroAnchor(null);
+        return;
+      }
+      setHeroAnchor({
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+      });
+    };
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    measure();
+    const raf = window.requestAnimationFrame(measure);
+    const t = window.setTimeout(measure, 180);
+    window.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+      window.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+      resizeObserver?.disconnect();
+    };
+  }, [isDrawerOpenWithoutFloatingPet, routeView, homeTab, expanded, minimized]);
+
+  const computeOverheadGeometry = (
+    anchorLeft: number,
+    anchorTop: number,
+    anchorWidth: number,
+    preferredMaxW: number
+  ) => {
+    const viewportW =
+      typeof window === 'undefined'
+        ? 1024
+        : document.documentElement.clientWidth || window.innerWidth;
+    const viewportH =
+      typeof window === 'undefined'
+        ? 768
+        : document.documentElement.clientHeight || window.innerHeight;
+    const safeMargin = 12;
+    const gapAboveHead = 10;
+    const dialogW = Math.min(preferredMaxW, Math.max(200, viewportW - safeMargin * 2));
+    const charCenterX = anchorLeft + anchorWidth / 2;
+    const clampedLeft = Math.max(
+      safeMargin,
+      Math.min(viewportW - dialogW - safeMargin, charCenterX - dialogW / 2)
+    );
+    const tailLeft = Math.max(22, Math.min(dialogW - 22, charCenterX - clampedLeft));
+    const bottomOffset = Math.max(safeMargin, viewportH - anchorTop + gapAboveHead);
+    const spaceAbove = Math.max(0, anchorTop - gapAboveHead - safeMargin);
+    return {
+      dialogW,
+      clampedLeft,
+      tailLeft,
+      bottomOffset,
+      spaceAbove,
+      viewportW,
+      viewportH,
+    };
+  };
+
+  const renderOverheadDialog = (opts: {
+    widthPx: number;
+    maxHeightPx: number;
+    tailLeftPx?: number;
+  }) => (
+    <div
+      style={{
+        width: `${opts.widthPx}px`,
+        maxHeight: `${opts.maxHeightPx}px`,
+      }}
+      className="relative box-border flex flex-col bg-white border border-sky-200 rounded-2xl p-2.5 text-xs text-[#0F2744] shadow-lg pointer-events-auto overflow-visible atelier-card-enter"
+    >
+      {/* Top quiet header */}
+      <div className="shrink-0 flex items-center justify-between gap-2 mb-1">
+        <button
+          type="button"
+          onClick={() => {
+            setExpanded(true);
+            setActiveTab('chat');
+          }}
+          className="min-w-0 text-[11px] font-bold text-[#0284C7] hover:underline truncate"
+        >
+          {companion.companionName} · Mở lịch sử &amp; đố từ
+        </button>
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={() => {
-              setMinimized(false);
-              setExpanded(true);
-              setProactivePrompt(null);
-              triggerEmoteAction(isSulky ? 'sulky' : 'wave', {
-                sound: isSulky ? 'sulky' : 'greet',
-                durationMs: 2600,
-              });
-            }}
-            className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border-2 shadow-md transition-colors whitespace-nowrap shrink-0 ${
-              isSulky
-                ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
-                : 'bg-white border-[#BFDBFE] hover:border-[#0EA5E9] text-[#0F2744]'
-            }`}
-            title={`Mở trợ lý ${companion.companionName}`}
+            onClick={() => setMuted((m) => !m)}
+            aria-label={muted ? 'Bật tiếng trợ lý' : 'Tắt tiếng trợ lý'}
+            className="p-1 text-slate-400 hover:text-[#0F2744] rounded-md"
           >
-            {isSulky ? (
-              <Smile className="w-4 h-4 shrink-0" />
-            ) : (
-              <MessageCircle className="w-4 h-4 text-[#0284C7] shrink-0" />
-            )}
-            <span className="text-xs font-bold">
-              {isSulky
-                ? `${companion.companionName} đang dỗi`
-                : `Trợ lý ${companion.companionName}`}
-            </span>
+            {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+          </button>
+          {proactivePrompt && (
+            <button
+              type="button"
+              onClick={() => setProactivePrompt(null)}
+              aria-label="Ẩn gợi ý này"
+              className="p-1 text-slate-400 hover:text-[#0F2744] rounded-md"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Spoken message (scrolls cleanly inside constrained height so header/chips/input never overflow) */}
+      <button
+        type="button"
+        onClick={() => speakVietnameseOrMixed(overheadText, { muted: false })}
+        className="min-h-0 w-full text-left font-medium leading-snug text-[#0F2744] hover:text-[#0369A1] overflow-y-auto overflow-x-hidden break-words pr-0.5 transition-colors"
+        title="Bấm để nghe trợ lý đọc câu này"
+      >
+        {overheadText}
+      </button>
+
+      {/* Proactive navigation / action chips */}
+      <div className="shrink-0 mt-1.5 flex flex-wrap items-center gap-1">
+        {proactivePrompt?.primary ? (
+          <button
+            type="button"
+            onClick={() => executeNavOrCare(proactivePrompt.primary!.action)}
+            className="max-w-full truncate px-2 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all"
+          >
+            {proactivePrompt.primary.label}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => executeNavOrCare('studio')}
+            className="px-2 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0F2744] to-[#1D4ED8] hover:brightness-110 rounded-lg transition-all whitespace-nowrap"
+          >
+            Mở Studio 3D →
           </button>
         )}
+        {proactivePrompt?.secondary ? (
+          <button
+            type="button"
+            onClick={() => executeNavOrCare(proactivePrompt.secondary!.action)}
+            className="max-w-full truncate px-2 py-1 text-[11px] font-bold text-[#0F2744] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-lg transition-colors"
+          >
+            {proactivePrompt.secondary.label}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => executeNavOrCare('grammar')}
+            className="px-2 py-1 text-[11px] font-bold text-[#0F2744] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-lg transition-colors whitespace-nowrap"
+          >
+            Ngữ pháp
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => executeNavOrCare('pet-play')}
+          className="px-2 py-1 text-[11px] font-semibold text-[#0369A1] hover:bg-[#EFF6FF] rounded-lg transition-colors whitespace-nowrap"
+        >
+          Đố từ
+        </button>
+      </div>
+
+      {/* Direct inline reply input right inside the dialog above the assistant's head */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const trimmed = chatInput.trim();
+          if (!trimmed || chatLoading) return;
+          void sendChatMessage(trimmed);
+        }}
+        className="shrink-0 mt-1.5 pt-1.5 border-t border-slate-100 flex items-center gap-1.5"
+      >
+        <input
+          type="text"
+          value={chatInput}
+          onChange={(e) => setChatInput(e.target.value)}
+          placeholder={`Nhắn cho ${companion.companionName}...`}
+          className="flex-1 min-w-0 rounded-lg border border-[#DCE7F5] bg-[#F8FAFC] px-2.5 py-1 text-xs text-[#0F2744] focus:border-[#0EA5E9] focus:bg-white focus:outline-none"
+        />
+        <button
+          type="button"
+          onClick={handleToggleVoiceInput}
+          aria-label="Nói bằng micro"
+          className={`p-1.5 rounded-lg border shrink-0 transition-colors ${
+            isListening
+              ? 'border-rose-400 bg-rose-50 text-rose-600'
+              : 'border-[#DCE7F5] bg-white text-[#334155] hover:bg-[#EFF6FF]'
+          }`}
+        >
+          {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+        </button>
+        <button
+          type="submit"
+          disabled={chatLoading || !chatInput.trim()}
+          aria-label="Gửi tin nhắn"
+          className="p-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white disabled:opacity-45 shrink-0 transition-colors"
+        >
+          <Send className="w-3.5 h-3.5" />
+        </button>
+      </form>
+
+      {/* Speech tail pointing straight down at the assistant's head */}
+      {typeof opts.tailLeftPx === 'number' && (
+        <span
+          aria-hidden="true"
+          style={{ left: `${opts.tailLeftPx}px` }}
+          className="pointer-events-none absolute -bottom-2 w-3.5 h-3.5 bg-white border-r border-b border-sky-200 rotate-45 -translate-x-1/2"
+        />
+      )}
+    </div>
+  );
+
+  if (isDrawerOpenWithoutFloatingPet) {
+    if (minimized || !heroAnchor || typeof window === 'undefined') {
+      return null;
+    }
+
+    if (expanded) {
+      const geo = computeOverheadGeometry(
+        heroAnchor.left,
+        heroAnchor.top,
+        heroAnchor.width,
+        390
+      );
+      const canFitAbove = geo.spaceAbove >= 260;
+      const drawerMaxH = canFitAbove
+        ? Math.min(540, geo.spaceAbove)
+        : Math.min(540, Math.max(220, geo.viewportH - 24));
+      return (
+        <div
+          className="no-print fixed z-40 overflow-visible"
+          style={
+            canFitAbove
+              ? { left: `${geo.clampedLeft}px`, bottom: `${geo.bottomOffset}px` }
+              : { left: `${geo.clampedLeft}px`, top: '12px' }
+          }
+        >
+          <div className="relative overflow-visible">
+            {renderDrawerContent(geo.dialogW, drawerMaxH)}
+            {canFitAbove && (
+              <span
+                aria-hidden="true"
+                style={{ left: `${geo.tailLeft}px` }}
+                className="pointer-events-none absolute -bottom-[9px] w-4 h-4 bg-[#FFFDF4] border-r-2 border-b-2 border-[#BFDBFE] rotate-45 -translate-x-1/2"
+              />
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    const geo = computeOverheadGeometry(
+      heroAnchor.left,
+      heroAnchor.top,
+      heroAnchor.width,
+      320
+    );
+    const canFitAbove = geo.spaceAbove >= 150;
+    const overheadMaxH = canFitAbove
+      ? Math.min(260, geo.spaceAbove)
+      : Math.min(260, Math.max(150, geo.viewportH - 24));
+    return (
+      <div
+        className="no-print fixed z-40 pointer-events-none"
+        style={
+          canFitAbove
+            ? { left: `${geo.clampedLeft}px`, bottom: `${geo.bottomOffset}px` }
+            : { left: `${geo.clampedLeft}px`, top: '12px' }
+        }
+      >
+        {renderOverheadDialog({
+          widthPx: geo.dialogW,
+          maxHeightPx: overheadMaxH,
+          tailLeftPx: canFitAbove ? geo.tailLeft : undefined,
+        })}
       </div>
     );
   }
+
+  const floatingDrawerGeo = computeOverheadGeometry(position.x, position.y, charSize, 390);
+  const floatingDrawerFitsAbove = floatingDrawerGeo.spaceAbove >= 260;
+  const floatingDrawerMaxH = floatingDrawerFitsAbove
+    ? Math.min(540, floatingDrawerGeo.spaceAbove)
+    : Math.min(540, Math.max(220, floatingDrawerGeo.viewportH - 24));
+
+  const floatingOverheadGeo = computeOverheadGeometry(position.x, position.y, charSize, 320);
+  const floatingOverheadFitsAbove = floatingOverheadGeo.spaceAbove >= 150;
+  const floatingOverheadMaxH = floatingOverheadFitsAbove
+    ? Math.min(260, floatingOverheadGeo.spaceAbove)
+    : Math.min(260, Math.max(150, floatingOverheadGeo.viewportH - 24));
 
   return (
     <div
@@ -2713,79 +3023,63 @@ export function VirtualAssistant3D({
         height: `${charSize}px`,
       }}
     >
-      {expanded && renderDrawerContent()}
-
-      {/* Floating Compact Speech Toast / Proactive Prompt above 3D Character when Dialog is closed */}
-      {!expanded && !isWalkingHome && (floatingLine || proactivePrompt) && (
+      {/* Expanded Dialog anchored straight above the 3D Assistant's head */}
+      {expanded && (
         <div
-          className={`absolute bottom-[calc(100%+2px)] w-64 bg-gradient-to-br from-[#FFFFFF] via-[#F4FAFF] to-[#FFFDF4] border-2 border-[#BFDBFE] rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[#0F2744] shadow-md pointer-events-auto atelier-card-enter ${
-            isOnRightHalf ? 'right-0' : 'left-0'
-          }`}
+          className="fixed z-50 overflow-visible"
+          style={
+            floatingDrawerFitsAbove
+              ? {
+                  left: `${floatingDrawerGeo.clampedLeft}px`,
+                  bottom: `${floatingDrawerGeo.bottomOffset}px`,
+                }
+              : {
+                  left: `${floatingDrawerGeo.clampedLeft}px`,
+                  top: '12px',
+                }
+          }
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              {!proactivePrompt && liveActivity && (
-                <p className="text-[10px] font-bold text-[#0284C7] truncate mb-0.5 tabular-nums">
-                  {liveActivity.title}
-                  {liveActivity.progressLabel ? ` · ${liveActivity.progressLabel}` : ''}
-                </p>
-              )}
-              <p className="leading-snug">
-                {proactivePrompt ? proactivePrompt.text : floatingLine}
-              </p>
-            </div>
-            {proactivePrompt && (
-              <button
-                type="button"
-                onClick={() => setProactivePrompt(null)}
-                aria-label="Đóng gợi ý"
-                className="text-[#94A3B8] hover:text-[#0F2744] shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+          <div className="relative overflow-visible">
+            {renderDrawerContent(floatingDrawerGeo.dialogW, floatingDrawerMaxH)}
+            {floatingDrawerFitsAbove && (
+              <span
+                aria-hidden="true"
+                style={{ left: `${floatingDrawerGeo.tailLeft}px` }}
+                className="pointer-events-none absolute -bottom-[9px] w-4 h-4 bg-[#FFFDF4] border-r-2 border-b-2 border-[#BFDBFE] rotate-45 -translate-x-1/2"
+              />
             )}
           </div>
-          {proactivePrompt && (proactivePrompt.primary || proactivePrompt.secondary) ? (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {proactivePrompt.primary && (
-                <button
-                  type="button"
-                  onClick={() => executeNavOrCare(proactivePrompt.primary!.action)}
-                  className="px-2.5 py-1 text-[11px] font-bold text-white bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:brightness-105 rounded-lg transition-all whitespace-nowrap"
-                >
-                  {proactivePrompt.primary.label}
-                </button>
-              )}
-              {proactivePrompt.secondary && (
-                <button
-                  type="button"
-                  onClick={() => executeNavOrCare(proactivePrompt.secondary!.action)}
-                  className="px-2.5 py-1 text-[11px] font-bold text-[#0F2744] bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-lg transition-colors whitespace-nowrap"
-                >
-                  {proactivePrompt.secondary.label}
-                </button>
-              )}
-            </div>
-          ) : (
-            isSulky && (
-              <button
-                type="button"
-                onClick={handleSootheOrPet}
-                className="mt-1.5 text-[11px] font-bold text-[#059669] hover:underline"
-              >
-                {pats > 0
-                  ? `Nhấn để dỗ ${companion.companionName} hết giận →`
-                  : `Thắng thử thách để dỗ ${companion.companionName} →`}
-              </button>
-            )
-          )}
+        </div>
+      )}
+
+      {/* Direct Interactive Speech Dialog pinned right above the 3D Assistant's head (no floating button) */}
+      {!expanded && !isWalkingHome && (
+        <div
+          className="fixed z-40 pointer-events-none"
+          style={
+            floatingOverheadFitsAbove
+              ? {
+                  left: `${floatingOverheadGeo.clampedLeft}px`,
+                  bottom: `${floatingOverheadGeo.bottomOffset}px`,
+                }
+              : {
+                  left: `${floatingOverheadGeo.clampedLeft}px`,
+                  top: '12px',
+                }
+          }
+        >
+          {renderOverheadDialog({
+            widthPx: floatingOverheadGeo.dialogW,
+            maxHeightPx: floatingOverheadMaxH,
+            tailLeftPx: floatingOverheadFitsAbove ? floatingOverheadGeo.tailLeft : undefined,
+          })}
         </div>
       )}
 
       {/* Direct 3D Character Avatar Stage (Transparent over viewport, draggable) */}
       <div
         onPointerDown={handlePointerDown}
-        title={`Kéo để di chuyển · Nhấn để chăm sóc & đố từ cùng ${companion.companionName}`}
+        title={`Kéo để di chuyển · Nhấn để tương tác trực tiếp với ${companion.companionName}`}
         className="relative w-full h-full cursor-grab active:cursor-grabbing"
       >
         <Companion3DCanvas
@@ -2797,29 +3091,10 @@ export function VirtualAssistant3D({
           trackGlobalPointer={true}
           paused={minimized}
           fallbackSize="md"
-          ariaLabel={`Thú cưng trợ lý 3D ${companion.companionName}`}
+          ariaLabel={`Trợ lý 3D ${companion.companionName}`}
           onCharacterClick={handleCharacterClick}
           onCharacterDoubleClick={handleSootheOrPet}
         />
-
-        {!isWalkingHome && (
-          <button
-            type="button"
-            onClick={handleCharacterClick}
-            className={`absolute -bottom-1 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-bold shadow-xs transition-colors whitespace-nowrap ${
-              isSulky
-                ? 'bg-rose-50 border-rose-200 text-rose-700'
-                : 'bg-white border-[#BFDBFE] text-[#0F2744] hover:border-[#0EA5E9] hover:text-[#0284C7]'
-            }`}
-          >
-            {isSulky ? (
-              <Smile className="w-3 h-3" />
-            ) : (
-              <MessageCircle className="w-3 h-3 text-[#0284C7]" />
-            )}
-            <span>{isSulky ? 'Đang dỗi...' : 'Trợ lý 3D'}</span>
-          </button>
-        )}
       </div>
     </div>
   );

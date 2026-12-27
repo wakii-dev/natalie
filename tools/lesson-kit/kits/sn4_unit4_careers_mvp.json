@@ -1,0 +1,241 @@
+{
+  "kit_id": "sn4_unit4_careers_mvp",
+  "title": "Speak Now 4 — Unit 4: Careers & Alex's Presentation (MVP)",
+  "target_level": "Pre-Intermediate to Intermediate (with Lego Grammar Bridge)",
+  "ui_mode": "minimal_assistant_first",
+  "lessons_covered": [
+    "Lesson 13: My short-term goal is...",
+    "Lesson 16: I'm here to talk about...",
+    "Review Unit 4: English in Action — Alex's Presentation"
+  ],
+  "board_steps": [
+    {
+      "step_id": "sn4_l13_step1_vocab_lego",
+      "lesson_step": "1_vocabulary_and_lego",
+      "trigger": "WRITE_WHITEBOARD_STEP",
+      "asset_priority": 2,
+      "asset_path": "public/assets/lessons/sn4/l13_vocabulary_careers.png",
+      "board_display": {
+        "headline": "Lesson 13 — Career Ambitions (Lego S + V + O/C)",
+        "target_vocabulary": [
+          "career path",
+          "dream job",
+          "entry-level job",
+          "short-term goal",
+          "long-term goal",
+          "position",
+          "promotion"
+        ],
+        "rephrasing_hints": [
+          {
+            "term": "entry-level job",
+            "english_clue": "the first job you take when you are new to a field"
+          },
+          {
+            "term": "short-term goal",
+            "english_clue": "something you want to finish in the next few months"
+          },
+          {
+            "term": "long-term goal",
+            "english_clue": "a big career target 3–5 years from now"
+          }
+        ],
+        "lego_segments": {
+          "sentence": "My long-term goal is to become a film director.",
+          "S": "My long-term goal",
+          "V": "is",
+          "C": "to become a film director",
+          "modifier_note": "long-term (adj) + goal (noun)",
+          "modifiers": [
+            { "label": "Tính từ ghép", "text": "long-term", "color": "sky" },
+            { "label": "Cụm mục đích", "text": "to become a film director", "color": "amber" }
+          ]
+        },
+        "board_cue_cards": [
+          {
+            "written": "entry-level job",
+            "spoken_cue": "EN-try · level job",
+            "note": "Nhấn trọng âm ở tính từ đứng trước danh từ ghép",
+            "audio_text": "entry-level job"
+          },
+          {
+            "written": "short-term goal",
+            "spoken_cue": "SHORT-term · goal",
+            "note": "Nhấn rõ SHORT-term để đối lập với LONG-term",
+            "audio_text": "short-term goal"
+          }
+        ],
+        "board_cues": [
+          "Adjective Stress in compound nouns: DREAM job, ENTRY-level job, SHORT-term goal, LONG-term goal"
+        ]
+      },
+      "assistant_turn": {
+        "speech": "Nhìn lên bảng nhé: giữa 'entry-level job' và 'dream job', bạn đoán cụm nào là công việc đầu tiên khi mới ra trường?",
+        "mood": "curious_encouraging",
+        "quick_replies": [
+          "entry-level job",
+          "dream job",
+          "Đọc mẫu cụm này giúp mình"
+        ],
+        "safety_net_on_2x_error": {
+          "trigger": "HIGHLIGHT_WHITEBOARD_LEGO",
+          "hint_speech": "Mình tách nhỏ cụm này trên bảng: 'entry' là lối vào, 'level' là cấp độ — vậy đây là vị trí khởi đầu đấy. Thử đặt một câu với 'short-term goal' của bạn xem?"
+        }
+      }
+    },
+    {
+      "step_id": "sn4_l13_step2_conversation_variants",
+      "lesson_step": "2_conversation_variants",
+      "trigger": "SWITCH_CONVERSATION_DRILL",
+      "asset_priority": 2,
+      "asset_path": "public/assets/lessons/sn4/l13_conversation_juliana_dan.png",
+      "board_display": {
+        "headline": "Conversation — Juliana & Dan (Role-Play + Substitutions)",
+        "dialogue_base": [
+          "Juliana: Well, I'm interviewing for the position of production assistant, but my long-term goal is to become a film director.",
+          "Dan: Wow, that's exciting. I didn't know you wanted to work in the movies.",
+          "Juliana: How about you?",
+          "Dan: I hope to get a job working with people. I'd like to work in the medical field. I want to be a nurse."
+        ],
+        "substitution_slots": [
+          "production assistant -> graphic designer / marketing assistant",
+          "film director -> creative director / software engineer",
+          "medical field / nurse -> education field / teacher"
+        ],
+        "dialogue_additions": [
+          "because I love solving real problems with a team.",
+          "and my short-term goal is to gain hands-on experience this year."
+        ]
+      },
+      "assistant_turn": {
+        "speech": "Mình đóng vai Juliana trước nhé! Sau lượt này chúng ta sẽ đổi vai và thử thay nghề nghiệp của chính bạn vào chỗ gạch chân.",
+        "mood": "excited",
+        "quick_replies": [
+          "Bắt đầu nhập vai",
+          "Nghe đọc mẫu trước"
+        ]
+      }
+    },
+    {
+      "step_id": "sn4_l13_step3_booster_grammar_bridge",
+      "lesson_step": "3_language_booster_and_grammar",
+      "trigger": "OPEN_LANGUAGE_BOOSTER",
+      "asset_priority": 3,
+      "asset_path": "public/assets/lessons/egiu/unit60_preposition_ing.png",
+      "board_display": {
+        "headline": "Language Booster & Vá Ngữ pháp tại chỗ",
+        "qa_pairs": [
+          {
+            "ask": "What field would you like to get into?",
+            "answer": "I'd like to work in the (medical) field."
+          },
+          {
+            "ask": "What kind of job are you hoping to get?",
+            "answer": "My short-term goal is to get an entry-level job."
+          }
+        ],
+        "just_in_time_grammar": {
+          "source": "English Grammar in Use — Unit 60 (Preposition + -ing) & Unit 131 (Adjective + at)",
+          "example_from_story": "I'm pretty good AT motivating people.",
+          "lego_rule": "Adjective (good) + Preposition (at) + V-ing (motivating)"
+        }
+      },
+      "assistant_turn": {
+        "speech": "Trong kịch bản, Maria nói 'I'm pretty good at motivating people'. Vì sao sau 'at' lại dùng 'motivating' mà không dùng 'motivate' nhỉ?",
+        "mood": "guiding",
+        "quick_replies": [
+          "Vì 'at' là giới từ nên sau nó dùng V-ing",
+          "Mình chưa chắc, giải thích giúp mình"
+        ],
+        "on_need_more_practice": {
+          "trigger": "RUN_STUDY_GUIDE_DIAGNOSTIC",
+          "target_unit": "EGIU Unit 60 & Unit 131"
+        }
+      }
+    },
+    {
+      "step_id": "sn4_l16_step4_presentation_audio_lab",
+      "lesson_step": "4_listening_pronunciation_lab",
+      "trigger": "OPEN_READALOUD",
+      "asset_priority": 1,
+      "asset_path": "public/assets/lessons/sn4/eia_alex_presentation_preview.png",
+      "board_display": {
+        "headline": "English in Action — Alex's Presentation (Preview & Audio Lab)",
+        "preview_guesses": [
+          "1. Speak more slowly. (Advice given)",
+          "3. Say more about your achievements. (Advice given)",
+          "4. Make eye contact. (Advice given)",
+          "6. Don't say 'um.' (Advice given)"
+        ],
+        "audio_script_source": "Speak Now 4 - Video Script.docx (Unit 4: Alex's Presentation)",
+        "trimmed_segment_for_dictation": "So, the first thing you need to do is take your time. We couldn't really understand most of what you were saying.",
+        "board_cue_cards": [
+          {
+            "written": "take your time",
+            "spoken_cue": "take-your-TIME",
+            "note": "Nhấn cuối cụm, nghĩa là nói chậm và bình tĩnh hơn",
+            "audio_text": "take your time"
+          },
+          {
+            "written": "what you were saying",
+            "spoken_cue": "wuh-choo were SAY-ing",
+            "note": "Nối âm nhanh giữa what + you thành /wʌtʃu/",
+            "audio_text": "We couldn't really understand most of what you were saying."
+          }
+        ],
+        "board_cues": [
+          "take your time = speak more slowly",
+          "make eye contact = look at the people you're talking to"
+        ]
+      },
+      "assistant_turn": {
+        "speech": "Alex sắp phải thuyết trình trước sếp và đang rất run. Theo bạn, Maria và Tom sẽ khuyên Alex điều gì trên bảng — hoặc bấm Mic bảo mình đọc đoạn thoại để bạn nghe nhé!",
+        "mood": "attentive",
+        "quick_replies": [
+          "Đọc đoạn hội thoại",
+          "Nghe chậm & chép chính tả câu này"
+        ],
+        "on_audio_replayed_multiple": {
+          "triggers": ["TRIM_AUDIO_SEGMENT", "OPEN_DICTATION"]
+        }
+      }
+    },
+    {
+      "step_id": "sn4_u4_step5_cloze_rewrite_cando",
+      "lesson_step": "5_confidence_rewrite_cando",
+      "trigger": "LAUNCH_VIDEO_CLOZE",
+      "asset_priority": 1,
+      "asset_path": "public/assets/lessons/sn4/eia_alex_presentation_cloze.png",
+      "board_display": {
+        "headline": "Video Cloze, 5-Min Rewrite & Can-Do Check",
+        "cloze_snippet": [
+          "Alex: No, actually I'm (1) [preparing] for a presentation I have to give at work tomorrow.",
+          "Maria: Well, long term, I hope to have a management job... I'm pretty good at (5) [motivating] people. But my short-term goal is just to get an (6) [entry-level job]..."
+        ],
+        "rewrite_prompt": {
+          "target_collocation": "short-term goal / long-term goal / make eye contact",
+          "table_4_rows": ["Cụm từ", "Từ loại / Cấu trúc", "Câu gốc", "Câu viết lại của bạn"]
+        },
+        "can_do_statements": [
+          "I can ask about career ambitions.",
+          "I can talk about career ambitions.",
+          "I can give presentations and ask follow-up questions."
+        ]
+      },
+      "assistant_turn": {
+        "speech": "Hoàn thành rất tốt! Trước khi khép lại bài, bạn hãy viết 1 câu về mục tiêu ngắn hạn của riêng bạn để mình chấm 3 lớp nhé — và bạn thấy mình đã vững phần này chưa?",
+        "mood": "proud",
+        "quick_replies": [
+          "Very well (Mình vững rồi)",
+          "I need more practice (Luyện thêm chút nữa)"
+        ],
+        "on_rewrite_submitted": {
+          "trigger": "GRADE_REWRITE_3_LAYERS"
+        },
+        "on_need_more_practice": {
+          "triggers": ["OPEN_LANGUAGE_BOOSTER", "OPEN_CONFIDENCE_BOOSTER", "RUN_STUDY_GUIDE_DIAGNOSTIC"]
+        }
+      }
+    }
+  ]
+}

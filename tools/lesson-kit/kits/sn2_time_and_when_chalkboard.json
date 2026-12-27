@@ -1,0 +1,173 @@
+{
+  "kit_id": "sn2_time_and_when_chalkboard",
+  "title": "Speak Now 2 — Cách nói giờ (after / to) & Trục thời gian when",
+  "target_level": "Beginner to Pre-Intermediate (Visual Chalkboard Demo)",
+  "ui_mode": "minimal_assistant_first",
+  "lessons_covered": [
+    "Telling Time: after (12 → 6) & to (12 → 11, 10 → 6)",
+    "Board Cues: 1:40 → 20 2 2 (twenty to two)",
+    "Grammar Timeline: Ongoing action + interrupting when-clause"
+  ],
+  "board_steps": [
+    {
+      "step_id": "sn2_clock_step1_after_to",
+      "lesson_step": "1_vocabulary_and_lego",
+      "trigger": "DRAW_WHITEBOARD_CLOCK",
+      "asset_priority": 2,
+      "board_display": {
+        "headline": "Mặt đồng hồ after / to & Ký hiệu phát âm 1:40 → 20 2 2",
+        "target_vocabulary": [
+          "twenty to two",
+          "quarter after one",
+          "ten to four",
+          "half past six"
+        ],
+        "rephrasing_hints": [
+          {
+            "term": "twenty to two",
+            "english_clue": "20 minutes left before the clock hits 2:00 (1:40)"
+          },
+          {
+            "term": "quarter after one",
+            "english_clue": "15 minutes passed after 1:00 (1:15)"
+          }
+        ],
+        "clock_cue": {
+          "hour": 1,
+          "minute": 40,
+          "mode": "to",
+          "phrase": "twenty to two",
+          "board_cue": "20 2 2",
+          "display_time": "1:40"
+        },
+        "lego_segments": {
+          "sentence": "The train leaves at twenty to two in the afternoon.",
+          "S": "The train",
+          "V": "leaves",
+          "C": "at twenty to two",
+          "modifier_note": "at + time expression + in the afternoon",
+          "modifiers": [
+            { "label": "Giới từ chỉ giờ", "text": "at twenty to two", "color": "sky" },
+            { "label": "Buổi trong ngày", "text": "in the afternoon", "color": "violet" }
+          ]
+        },
+        "board_cue_cards": [
+          {
+            "written": "1:40",
+            "spoken_cue": "20 2 2",
+            "note": "twenty · to · two — đọc lướt chữ 'to' rất nhẹ như số 2",
+            "audio_text": "twenty to two"
+          },
+          {
+            "written": "1:15",
+            "spoken_cue": "KWOR-der after ONE",
+            "note": "Mũi tên đi xuôi từ số 12 sang 3 → dùng after",
+            "audio_text": "quarter after one"
+          }
+        ],
+        "board_cues": [
+          "after: mũi tên từ 12 xuôi xuống 6",
+          "to: mũi tên ngược từ 12 qua 11, 10 về 6"
+        ]
+      },
+      "assistant_turn": {
+        "speech": "Nhìn lên mặt đồng hồ nhé: với 1:40, kim phút đã qua số 6 nên mình đếm ngược về số 12 bằng từ nào — 'after' hay 'to'?",
+        "mood": "curious_encouraging",
+        "quick_replies": [
+          "Dùng 'to' (twenty to two)",
+          "Dùng 'after'",
+          "Đọc nhịp 20 2 2 giúp mình"
+        ],
+        "safety_net_on_2x_error": {
+          "trigger": "DRAW_WHITEBOARD_CLOCK",
+          "hint_speech": "Mình phóng to mũi tên bên trái mặt đồng hồ: từ 12 quay ngược qua 11, 10 về 6 là còn thiếu bao nhiêu phút tới giờ mới → luôn dùng 'to' nhé."
+        }
+      }
+    },
+    {
+      "step_id": "sn2_timeline_step2_when",
+      "lesson_step": "2_conversation_variants",
+      "trigger": "DRAW_WHITEBOARD_TIMELINE",
+      "asset_priority": 3,
+      "board_display": {
+        "headline": "Trục thời gian: Hành động chen ngang (when)",
+        "timeline_mode": "when_interruption",
+        "lego_segments": {
+          "sentence": "I was waiting for the bus when it started to rain.",
+          "S": "I",
+          "V": "was waiting",
+          "C": "when it started to rain",
+          "modifier_note": "nền đang diễn ra (was + V-ing) + mốc cắt ngang (when + V-ed)",
+          "modifiers": [
+            { "label": "Hành động nền", "text": "was waiting for the bus", "color": "sky" },
+            { "label": "Hành động cắt ngang", "text": "when it started to rain", "color": "amber" }
+          ]
+        },
+        "dialogue_base": [
+          "A: Sorry I'm late! What time is it now?",
+          "B: It's twenty to two. Where were you when the meeting started?",
+          "A: I was rushing to the station when the bus stopped."
+        ],
+        "substitution_slots": [
+          "twenty to two -> ten to three / quarter after one",
+          "the meeting started -> the rain began / you called me",
+          "rushing to the station -> walking home / having lunch"
+        ],
+        "dialogue_additions": [
+          "because the traffic was really heavy.",
+          "so I grabbed a quick coffee on the way."
+        ]
+      },
+      "assistant_turn": {
+        "speech": "Nhìn trục thời gian trên bảng: đường sóng dài là việc đang diễn ra, còn điểm cắt dọc là lúc 'when' chen vào. Đổi vai với mình và thử thay một tình huống của riêng bạn nhé!",
+        "mood": "guiding",
+        "quick_replies": [
+          "Bắt đầu nhập vai",
+          "Nghe đọc mẫu trước"
+        ]
+      }
+    },
+    {
+      "step_id": "sn2_lab_step3_dictation_rewrite",
+      "lesson_step": "5_confidence_rewrite_cando",
+      "trigger": "OPEN_DICTATION",
+      "asset_priority": 1,
+      "board_display": {
+        "headline": "Nghe bắt nhịp & Sổ tay Rewrite 5 phút",
+        "trimmed_segment_for_dictation": "The meeting starts at twenty to two, so we should leave now.",
+        "board_cue_cards": [
+          {
+            "written": "at twenty to two",
+            "spoken_cue": "uh-TWEN-nee 2 2",
+            "note": "Nghe nhanh cụm nối âm trước khi gõ chính tả",
+            "audio_text": "at twenty to two"
+          }
+        ],
+        "rewrite_prompt": {
+          "target_collocation": "twenty to two / quarter after",
+          "table_4_rows": ["Cụm từ", "Từ loại / Cấu trúc", "Câu gốc", "Câu viết lại của bạn"]
+        },
+        "can_do_statements": [
+          "I can tell the time using after and to.",
+          "I can hear linked time cues like 1:40 (20 2 2).",
+          "I can describe an interrupted action using when."
+        ]
+      },
+      "assistant_turn": {
+        "speech": "Nghe câu có cụm giờ nối âm và gõ lại trên bảng nhé. Xong thì viết 1 câu có giờ thực tế của bạn để mình gạch chân chấm 3 lớp!",
+        "mood": "proud",
+        "quick_replies": [
+          "Đọc chậm câu này",
+          "Very well (Mình vững rồi)",
+          "I need more practice"
+        ],
+        "on_rewrite_submitted": {
+          "trigger": "GRADE_REWRITE_3_LAYERS"
+        },
+        "on_audio_replayed_multiple": {
+          "triggers": ["TRIM_AUDIO_SEGMENT", "OPEN_DICTATION"]
+        }
+      }
+    }
+  ]
+}

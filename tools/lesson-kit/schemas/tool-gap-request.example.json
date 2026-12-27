@@ -1,0 +1,13 @@
+{
+  "request_id": "tgr_20261227_01",
+  "lesson_context": "speak_now_4_lesson_16",
+  "detected_need": "Học sinh cần kéo-thả sắp xếp thứ tự các bước thuyết trình (Signposting phrases) ngay trên khung trung tâm.",
+  "why_existing_targets_insufficient": "Các action hiện có chỉ hỗ trợ hiển thị BoardStep tĩnh hoặc điền khuyết Dictation, chưa hỗ trợ sắp xếp thứ tự bước.",
+  "proposed_trigger": "OPEN_SEQUENCE_SORTER",
+  "ui_constraints": [
+    "Render bên trong khung Bảng trung tâm của habitat UI",
+    "Không thêm menu hoặc nút điều hướng ngoài luồng chat Assistant",
+    "Hỗ trợ readaloud đọc lại chuỗi câu sau khi sắp xếp đúng"
+  ],
+  "requires_qa_gate": ["vitest", "lint", "build", "security_spec.md", "firestore.rules"]
+}

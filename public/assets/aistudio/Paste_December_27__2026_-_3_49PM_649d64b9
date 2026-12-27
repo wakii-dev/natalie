@@ -1,0 +1,179 @@
+Kế hoạch Phát triển Hệ sinh thái Học tiếng Anh Toàn diện trên Nền tảng wakii-dev/natalie (Phiên bản 6)
+
+1. Định hướng Tổng quan và Bối cảnh Chiến lược
+
+Dự án xây dựng nền tảng học tiếng Anh trực tuyến toàn diện hướng tới giải quyết bài toán cốt lõi của người học tại Việt Nam: làm thế nào để người mới bắt đầu hoặc mất gốc vượt qua sự quá tải lý thuyết, thoát khỏi cảm giác khô khan của giáo trình truyền thống và tiến thẳng tới năng lực giao tiếp tự nhiên kết hợp thực chiến chứng chỉ TOEIC. Thay vì khởi tạo một hệ thống phần mềm từ con số không, chiến lược phát triển tập trung vào việc nâng cấp trực tiếp kho mã nguồn wakii-dev/natalie (Next.js App Router), hợp nhất toàn bộ các công cụ thực hành nghe nhìn và quản trị từ wakii-dev/natalie-dictation, đồng thời chuẩn hóa kho học liệu đa tầng sẵn có.
+
+Bản kế hoạch Phiên bản 6 hoàn thiện lộ trình từ định vị thị trường, phân tích nhu cầu học sinh – giáo viên, cấu trúc bài học 5 bước, kiến trúc Bảng giảng tương tác (Interactive Whiteboard) ưu tiên ảnh từ bộ sách, nguyên tắc Giao diện Tối giản – Assistant làm Trung tâm (Minimal UI / Assistant-First), cơ chế AI trực tiếp điều khiển các tool sẵn có theo 5 kịch bản (Flows), và bổ sung kiến trúc Website Tự xây dựng Chính mình (Self-Building Loop) vận hành trên wakii-cc-driver + Claude Code (.claude) + Vitest + security_spec.md để hệ thống có thể tự tạo và mở rộng công cụ giảng dạy mới một cách an toàn.
+
+2. Phân tích Đối thủ và Xác định Thị trường Ngách
+
+Việc quan sát mô hình của DOL English và nền tảng DOL Tự Học cho thấy cách một hệ thống EdTech hàng đầu thu hút và giữ chân người học thông qua sự kết hợp giữa định vị phương pháp độc quyền và phễu công cụ miễn phí. Thay vì dồn toàn bộ chức năng vào một trang web đơn nhất, DOL tách bạch rõ ràng giữa trang chủ giới thiệu trung tâm (nhấn mạnh phương pháp Linearthinking, bộ sách độc quyền, đội ngũ giảng viên đạt 8.5–9.0 IELTS và bảng vàng hơn 4.000 học viên đạt 7.0+ IELTS), nền tảng tự học miễn phí (tuhoc.dolenglish.vn) và các công cụ vệ tinh chuyên biệt như nền tảng luyện thi THPT (dolthpt.vn).
+
+Trụ cột trên DOL Tự Học	Cách thức triển khai thực tế	Bài học áp dụng cho hệ sinh thái Natalie
+Thi thử trực tuyến (Online Test)	Mô phỏng giao diện thi thật kèm giải thích chi tiết; bộ đề IELTS CAM Inspired 20 ghi nhận tới 438K lượt làm.	Tích hợp mini-test có bấm giờ và giải thích cặn kẽ từng đáp án sai ngay cuối mỗi cụm 4 bài học.
+Nghe chép chính tả (Dictation)	Luyện nghe chép từng câu với kho đề nghe của cả IELTS và TOEIC (ví dụ bài Four business values gồm 54 câu).	Tận dụng thế mạnh sẵn có của natalie-dictation để chuyển trọng tâm sang nghe nối âm, nuốt âm trong hội thoại đời thực.
+Luyện tập phân loại sâu	Tách nhỏ bài tập Listening và Reading theo từng dạng câu hỏi và chủ đề cụ thể.	Phân tách bài tập Word roots, Parts of speech và trắc nghiệm TOEIC Part 2, Part 5, Part 7 theo từng điểm yếu.
+Kho bài mẫu & Công nghệ AI	Cung cấp bài mẫu Writing và Speaking band 8.0+ kèm dàn ý, từ vựng, bài tập; kết hợp AI mock test và DOL Intelligence.	Phát triển trợ lý AI 3D chủ động đóng vai role-play, giảng trên bảng tương tác và chấm sửa câu Rewrite 3 lớp thay vì chỉ hiển thị bài mẫu tĩnh.
+
+Chiến lược định vị của nền tảng Natalie là tránh đối đầu trực diện ở phân khúc IELTS học thuật và học sinh phổ thông, tập trung vào thị trường ngách có nhu cầu lớn: học tiếng Anh toàn diện từ mất gốc đến giao tiếp tự nhiên và thực chiến TOEIC, lấy cốt truyện hội thoại sinh động và tương tác chủ động cùng nhân vật 3D làm trục dẫn.
+
+3. Phân tích Chuyên sâu Nhu cầu Học sinh và Giáo viên
+
+Để sản phẩm giải quyết đúng nỗi đau thực tế, hệ thống được thiết kế xoay quanh hai nhóm đối tượng sử dụng chính:
+
+3.1. Nhu cầu cốt lõi của Học sinh
+
+1. Cần "bước đệm" phá băng mất gốc và tránh choáng ngợp: Người mới cần nắm bản chất khung câu S + V + (O) và 4 từ loại cốt lõi (Danh, Động, Tính, Trạng) cùng công thức giải mã từ vựng theo gốc từ và phụ tố trước khi tiếp xúc với ngữ pháp trung cấp (vì English Grammar in Use không dành cho người học sơ cấp). Học sinh yếu cũng cần được chuẩn bị trước ghi chú ngắn hoặc câu gợi ý mở đầu (sentence starters) để đủ tự tin tham gia nói cùng lớp.
+2. Cần chuyển từ "biết mặt chữ" sang "dùng được thật": Thoát khỏi thói quen viết cả đoạn văn rồi đọc thuộc lòng; thay vào đó chỉ ghi chú từ khóa, luyện hội thoại có biến thể (Additions, Substitutions, Expansions) và rèn thói quen Rewrite 5 phút hằng ngày với các cụm từ cố định (Collocations) gắn với đời sống cá nhân.
+3. Cần rèn nghe – phát âm tự nhiên và tự học mọi lúc mọi nơi: Xử lý trực tiếp các điểm dễ nghe nhầm như nối âm (linking sounds), nuốt âm (reduction), ngữ điệu biểu đạt cảm xúc qua video thực tế (English in Action), đồng thời có sẵn công cụ chép chính tả, cắt đoạn âm thanh, đọc to, tải file nghe và tự ghi âm nộp bài qua đường dẫn ngắn trên mọi thiết bị.
+4. Cần tự đo lường tiến độ và bám sát mục tiêu thực tế: Tự đánh giá năng lực nói Can-Do chuẩn CEFR (Very well / I need more practice) để biết ngay cần quay lại ôn trang Language Booster nào, kết hợp các chủ đề công việc (phỏng vấn, thuyết trình) và định dạng thi chuẩn hóa (TOEIC®, TOEFL®, IELTS™).
+
+3.2. Nhu cầu cốt lõi của Giáo viên
+
+1. Cần số hóa nhanh học liệu và giảm tải khâu soạn bài: Cần cổng đăng nhập phân quyền theo vai trò (role-based login, đăng nhập Google cho giáo viên) tại /admin để quản lý lớp học (classrooms), lộ trình (curriculum flows) và đóng gói bài học qua tools/lesson-kit. Đặc biệt cần công cụ chụp quét chữ từ bảng (whiteboard OCR) để biến ngay nội dung bảng lớp thành bộ thẻ học, tạo thẻ đọc to, cắt chỉnh đoạn nghe, xuất phiếu bài tập tối ưu in ấn (worksheet print layout) hoặc gửi đường dẫn ngắn cho học sinh.
+2. Cần quản lý hiệu quả lớp học đa trình độ (Mixed Ability Classes): Cần phương án phân hóa linh hoạt ngay trong cùng một buổi học (hỗ trợ câu mở đầu cho học sinh yếu, giao thử thách mở rộng cho học sinh khá), đồng thời theo dõi được báo cáo tiến độ cá nhân hóa (customized student-progress reports) và thu nhận bản ghi âm luyện nói học sinh nộp lên.
+3. Cần bộ công cụ kiểm tra – đánh giá chuẩn hóa nhưng dễ tùy biến: Cần trọn bộ Speak Now Testing Program gồm bài phỏng vấn xếp lớp (Placement Test kèm Scoring Rubric), 8 bài Unit Quizzes (10 câu có phần nghe), đề giữa kỳ/cuối kỳ (Midterm/Final Exams) kèm audio scripts và đáp án, cùng kho thẻ nhập vai (Role-play cards), chủ đề thuyết trình kèm phiếu nhận xét (Presentation Feedback Form) và đề thi nói mô phỏng TOEIC®, TOEFL®, IELTS™.
+
+4. Kiểm kê Tài sản, Hợp nhất Mã nguồn và Xử lý Điểm lệch
+
+4.1. Hợp nhất toàn bộ chức năng từ wakii-dev/natalie-dictation sang wakii-dev/natalie
+
+Vì wakii-dev/natalie đã chuyển đổi kiến trúc từ Vite SPA sang Next.js App Router (với 116 tests, Firebase Auth, Firestore firebase-blueprint.json/firestore.rules, 3D companion trong public/assets/aistudio, habitat UI, action and navigation targets, tools/lesson-kit, tích hợp GLM, wakii-cc-driver và Claude Code .claude), toàn bộ các tính năng thế mạnh của wakii-dev/natalie-dictation (vốn chạy Vite + server.ts/Netlify Functions) sẽ được di chuyển thành các component UI và API route trong app/ và src/ của natalie (không mang theo cấu trúc Vite cũ):
+
+Nhóm chức năng chuyển sang	Tính năng cụ thể từ natalie-dictation	Vai trò khi hợp nhất vào wakii-dev/natalie
+Nghe – Nói – Nhìn (Audio/Video Lab)	Nghe chép chính tả (Dictation), Trình cắt chỉnh đoạn âm thanh (Timeline Editor), Trình phát video điều khiển nâng cao, Loại thẻ đọc to (Readaloud).	Phục vụ nghe bắt nối âm/nuốt âm, xem video English in Action điền khuyết, và giúp nhân vật 3D cất tiếng giảng trên bảng hoặc cho học sinh đọc nhại (shadowing).
+Công cụ Giáo viên & Soạn bài	Quét chữ từ bảng (Whiteboard OCR), Bố cục in phiếu bài tập (Worksheet print layout), Xuất bản bộ thẻ qua đường dẫn ngắn (Short links).	Đẩy nội dung bảng thật lên bảng ảo cho AI giảng lại, in phiếu phát tại lớp và gửi link bài tập cho học sinh làm trên mọi thiết bị.
+Quản trị & Phân quyền	Cổng đăng nhập theo vai trò (Role-based login), đăng nhập Google cho giáo viên và đường dẫn /admin.	Hợp nhất với hệ thống classrooms và curriculum flows sẵn có của natalie.
+
+4.2. Kho học liệu ba tầng và Bốn điểm lệch cần xử lý
+
+Kho tài liệu gồm: (1) Bộ Speak Now 1–4 (19 tệp gồm SB, WB, TB, Audio/Video Scripts DOCX tập 2–4 và file Audio .rar tập 1), (2) English Grammar in Use (3rd Ed & 5th Ed 2019, 145 units kèm Study Guide) và #tienenglish_CAE_Writing_Skills, (3) Thư mục TOEIC ANH LE (từ vựng 600/3000/4000 từ, kỹ năng Part 2, 5, 7 và kho đề ETS).
+
+Bốn điểm lệch cần xử lý dứt điểm trong giai đoạn đầu: (1) Tái định hướng đối tượng và giao diện từ Flyers Vocab Master (trẻ em) sang phong cách người học trưởng thành/mất gốc, (2) Chèn Giai đoạn 0 (Lego Grammar) làm cầu nối trước khi vào English Grammar in Use và Speak Now, (3) Dùng readaloud từ kịch bản .docx cho Speak Now 2–4 trong khi chờ bổ sung audio gốc và sao chép thư mục TOEIC ANH LE về Drive cá nhân để mở quyền đọc sâu, (4) Tạo lợi thế tương tác 3D chủ động để khác biệt với các web trắc nghiệm/chép chính tả tĩnh.
+
+5. Phương pháp Sư phạm, Cấu trúc Bài học & Giao diện Tối giản
+
+5.1. Phương pháp giảng dạy: "Lego → Học gián tiếp qua Cốt truyện → Vá Ngữ pháp → Thực chiến"
+
+* Giai đoạn 0 (Phá băng mất gốc bằng Lego Grammar): Tách câu theo khung Chủ ngữ (S) + Động từ chính (V) + Tân ngữ/Bổ ngữ (O/C) + Thành phần mở rộng; nhận diện 4 từ loại qua vị trí đứng; giải mã từ mới bằng công thức Prefix + Root + Suffix; và rèn thói quen 5 phút Rewrite mỗi ngày theo bảng 4 dòng (Cụm từ – Từ loại/Cấu trúc – Câu gốc – Câu viết lại) với các Collocations thông dụng.
+* Nguyên tắc "Học gián tiếp" (Guided Discovery): Không dịch nghĩa tiếng Việt hay giảng quy tắc ngữ pháp ngay từ đầu để tránh người học ỷ lại; thay vào đó dùng hình ảnh, ngữ cảnh, cách diễn đạt lại (rephrasing) và câu hỏi khái niệm ngầm (Concept Questions) để học sinh tự rút ra quy luật, rồi chốt hiểu sâu bằng bài tập cá nhân hóa (personalization).
+
+5.2. Bố trí chi tiết 1 Lesson (5 bước) và Cụm 4 bài (Review Unit)
+
+Mỗi Lesson hiển thị tên bài và chức năng giao tiếp mục tiêu (functions), dẫn người học qua 5 bước khép kín:
+
+1. Bước 1 — Vocabulary & Tư duy Lego: Kích hoạt ngữ cảnh bằng hình ảnh/tình huống; tách khung S + V + O/C và nhận diện từ loại/phụ tố.
+2. Bước 2 — Conversation (Hội thoại biến thể): Nghe và thực hành đổi vai với nhân vật 3D theo 3 mô hình chống học vẹt: Substitutions (hoán đổi cụm từ), Changes/Additions (nghe phát hiện thay đổi/thêm ý) và Expansions (tự chèn câu mở rộng).
+3. Bước 3 — Language Booster & Vá Ngữ pháp tại chỗ: Luyện các cặp hỏi – đáp ngắn làm bước đệm; liên kết thẳng tới đúng Unit hoặc bài chẩn đoán Study Guide trong English Grammar in Use ngay tại điểm người học vướng.
+4. Bước 4 — Listening / Pronunciation (Audio Lab): Luyện nối âm, nuốt âm (reduction), ngữ điệu bằng trình nghe chép chính tả (dictation), cắt đoạn âm thanh (timeline editor) và đọc to (readaloud).
+5. Bước 5 — Speak with Confidence, Rewrite & Đánh giá Can-Do: Ghi chú ngắn (không viết cả đoạn đọc thuộc lòng) để nói hoàn chỉnh, viết 1–2 câu Rewrite cá nhân, và tự tích đánh giá Very well hoặc I need more practice (hệ thống tự điều hướng về lại Language Booster và liên kết sang đúng điểm ngữ pháp/TOEIC tương ứng nếu cần luyện thêm).
+
+Sau mỗi 4 Lesson là một Review Unit gồm: Video tình huống English in Action theo 3 nhịp (Preview → Understand/Practice [Cloze] → Discuss), bài ghép lượt Confidence Booster, mở rộng đọc – viết từ Workbook/Multi-Skill Bonus Pack và kiểm tra chuẩn hóa (Unit Quiz, Role-play cards, đề mô phỏng TOEIC®/TOEFL®/IELTS™ style).
+
+5.3. Bố trí Lớp học đa trình độ và Hoạt động tương tác
+
+* Không gian số: Phân quyền tách biệt Giáo viên (/admin qua Google Login) và Học sinh (Habitat UI với nhân vật 3D và đường dẫn ngắn làm bài trên mọi thiết bị).
+* Tổ chức tương tác: Kết hợp Pair Work (đổi vai ít nhất 2 lần), Group Work (nhóm nhỏ chia vai phản hồi tích cực/tiêu cực) và Class Activity. Trong lớp đa trình độ (Mixed Ability Classes), học sinh yếu được hỗ trợ chuẩn bị trước câu gợi ý mở đầu (sentence starters), còn học sinh khá được giao thêm thử thách tự thay thế cụm từ (own substitutions) và mở rộng lý do.
+
+5.4. Nguyên tắc Giao diện Học sinh Tối giản (Minimal UI / Assistant-First)
+
+Để người học tập trung hoàn toàn vào việc tương tác tự nhiên với Assistant thay vì bị phân tâm bởi thanh menu hay hàng loạt nút bấm, giao diện phía học sinh áp dụng triết lý càng ít phần tử tương tác trực tiếp càng tốt:
+
+* Chỉ giữ lại đúng 3 vùng trên màn hình học sinh:
+  1. Nhân vật 3D (3D Companion) trong Habitat UI: Đứng làm tâm điểm giao tiếp và dẫn dắt buổi học.
+  2. Một khung hiển thị trung tâm duy nhất (Bảng giảng): Chỉ hiện đúng nội dung Assistant đang đề cập ở lượt đó (1 bức ảnh từ sách, 1 câu tách khối Lego, 1 đoạn video hoặc 1 ô gõ dictation), tuyệt đối không bày danh sách bài tập hay menu kỹ năng rải rác.
+  3. Một thanh tương tác duy nhất với Assistant: Gồm ô chat và nút Mic / Nghe lại (kèm tối đa 2–3 nút trả lời nhanh do Assistant gợi ý ở từng lượt, nếu cần).
+* Giấu toàn bộ "nút bấm công cụ" ra sau Assistant: Người học không tự bấm thanh chuyển bước, thanh cắt audio (timeline editor), nút bật dictation/readaloud hay bảng nhiều ô Can-Do. Mọi công cụ vẫn chạy đầy đủ ở lớp dưới nhưng chỉ Assistant mới có quyền bật/tắt thông qua action and navigation targets khi học sinh yêu cầu trong hội thoại (ví dụ: "Đoạn này nhanh quá, đọc chậm lại giúp mình") hoặc theo sự kiện hành vi.
+* Tách toàn bộ công cụ kỹ thuật về /admin: Các thao tác phức tạp (timeline editor thủ công, chụp whiteboard OCR, đóng gói tools/lesson-kit, xuất worksheet print layout, tạo short links) được đưa hoàn toàn vào khu vực quản trị /admin của giáo viên.
+
+6. Kiến trúc Bảng Giảng Tương tác (Interactive Whiteboard) trong Không gian 3D
+
+Để Assistant trực tiếp giảng bài trên bảng cho học sinh, không gian Habitat UI cạnh nhân vật 3D companion được tích hợp một Bảng tương tác trung tâm hoạt động theo kiến trúc 4 bước:
+
+1. Hai đường nạp nội dung & Quy tắc ưu tiên ảnh từ sách:
+  * Đường tự động từ tools/lesson-kit (Ưu tiên nguồn ảnh có sẵn trong sách): Đóng gói sẵn mảng dữ liệu từng bước giảng trên bảng (BoardStep) kèm ảnh bóc tách từ sách lưu cục bộ (public/assets/lessons/...) theo thứ tự ưu tiên: (1) Ảnh phần Preview của English in Action, (2) Ảnh phần Vocabulary của Speak Now 1–4 SB, (3) Tranh tình huống trong English Grammar in Use. Cách này giúp ảnh khớp 100% ngữ cảnh bài học mà không cần phụ thuộc API tìm ảnh internet bên ngoài ở giai đoạn MVP.
+  * Đường chụp từ bảng thật của giáo viên: Nhận nội dung qua API whiteboard OCR (chuyển từ natalie-dictation sang app/ của natalie) để Assistant giảng lại hoặc cho học sinh ôn tập.
+2. Khung Bảng hiển thị từng bước (Step-by-step React/SVG/Canvas): Thay vì đổ văn bản tĩnh, Bảng hỗ trợ bốn kỹ thuật trình bày sư phạm:
+  * Vẽ sơ đồ tách khối Lego: Viết lõi S + V + O/C trước rồi gạch chân, tô màu và chèn dần tính từ/trạng từ mở rộng.
+  * Vẽ trục thời gian (Timeline) & mặt đồng hồ: Minh họa trực quan các thì dễ nhầm (như song song với when) hoặc vẽ mặt đồng hồ kèm mũi tên chỉ cách nói giờ (past/to).
+  * Viết ký hiệu gợi nhớ phát âm (Board Cues): Ví dụ viết 1:40 gạch dưới thành 20 2 2 (twenty to two) để học sinh bắt âm trước khi nghe lại audio.
+  * Minh họa ngữ cảnh (không dịch thẳng): Dùng ảnh sách, mô tả và rephrasing kèm ô thực hành ngắn ngay cuối bảng khi Assistant chuyển sang bước hỏi.
+3. Nối AI vào Bảng qua action and navigation targets & readaloud: Khi AI giảng, hệ thống đồng thời cập nhật nét viết/tô sáng lên Bảng và phát giọng giảng qua readaloud khớp nhịp với nhân vật 3D ("Viết đến đâu, hỏi gợi mở đến đó").
+4. Lưu trữ & Chia sẻ: Lưu phiên giảng trên bảng vào Firestore (firebase-blueprint.json) để giáo viên xuất phiếu bài tập in ấn hoặc gửi đường dẫn ngắn cho học sinh ôn lại tại nhà.
+
+7. Thiết kế Trợ lý Ảo AI 3D: Điều khiển Tool Sẵn có, Kịch bản (Flows) & System Prompt
+
+7.1. Kiến trúc AI trực tiếp điều khiển Tool sẵn có & Phong thái Giáo viên
+
+Tận dụng hạ tầng kết nối AI sẵn có của wakii-dev/natalie (GLM, Claude Code, wakii-cc-driver, cấu hình chat trong app/ và src/), AI không dạy bằng chat chữ suông mà đóng vai "bộ não điều phối" gọi trực tiếp các tool đã có trên hệ thống (3D companion, habitat UI, tools/lesson-kit, readaloud, dictation, timeline editor, whiteboard OCR, short links, worksheet print layout). Mỗi lượt AI trả về gói chỉ thị có cấu trúc (Structured Output) gồm 3 trường: speech, mood/animation, và action (ràng buộc theo bước học hiện tại + tối đa 2–3 nút trả lời nhanh khi chuyển bước lớn).
+
+Về phong thái, Assistant đóng vai một giáo viên nhiệt tình, năng nổ: luôn khen ngợi và xác nhận ý đúng trước khi sửa; đánh dấu phân loại lỗi để rèn tư duy tự sửa (Critical Eye); tăng độ khó cho học sinh làm nhanh; giữ nhịp độ linh hoạt; nhắc mẹo học tập (Study Tips); và lùi 1 bước làm "lưới an toàn" bóc tách đúng 1 điểm vướng trên Bảng nếu học sinh trả lời sai Concept Question 2 lần liên tiếp.
+
+7.2. Năm Kịch bản (Flows) Vận hành Sẵn cho Assistant
+
+1. Flow 1 — Dẫn dắt 5 bước trong 1 Lesson: Khởi động Vocabulary/Lego (không dịch ngay, chốt bằng personalization) → Conversation (đổi vai ≥ 2 lần với biến thể Substitutions/Additions/Expansions) → Language Booster (hỏi ngầm để tự rút quy luật, vá ngữ pháp tại chỗ) → Listening/Pronunciation (đẩy sang Audio Lab khi gặp nối âm/nuốt âm) → Speak with Confidence, Rewrite 5 phút và tự đánh giá Can-Do trực tiếp qua hội thoại.
+2. Flow 2 — Phản ứng Chủ động theo Sự kiện Hành vi (Event-Driven Companion): Giao diện gửi [EVENT: ...] để nhân vật 3D bật bong bóng thoại ngắn (kèm khoảng nghỉ Cooldown tránh làm phiền) và tự động chuyển đổi khung hiển thị trung tâm:
+  * IDLE_ON_LESSON (> 15s) → Gợi mở đoán ảnh và mở bước Preview.
+  * AUDIO_REPLAYED_MULTIPLE (≥ 2 lần hoặc học sinh nhắn nghe không rõ) → Cắt nhỏ câu thoại bằng timeline editor và bật dictation / readaloud ngay trên khung trung tâm.
+  * REPEATED_ERROR_2X (sai 2 lần câu hỏi ngầm) → Mở Bảng tương tác tách khối Lego S + V + O đúng chỗ vướng và hỏi lại ngay.
+  * DIALOGUE_TURN_1_DONE → Tự động đổi vai và kích hoạt biến thể Substitutions / Additions / Changes.
+  * REWRITE_SUBMITTED → Chạy chấm sửa 3 lớp và ghi lỗi lặp lại lên Firestore.
+  * NEED_MORE_PRACTICE_SELECTED → Điều hướng về thẻ Language Booster, Confidence Booster và liên kết đúng Unit ngữ pháp / câu hỏi TOEIC tương ứng.
+3. Flow 3 — Chấm sửa Rewrite 3 lớp: (1) Xác nhận ý đúng → (2) Bóc tách lỗi cụ thể (chính tả, Collocations, giới từ, chia thì, sắc thái) → (3) Đề xuất 1 câu tự nhiên hơn và giao viết lại biến thể cá nhân.
+4. Flow 4 — Chốt chặng Review Unit (sau 4 Lesson): Điều hướng video English in Action (3 nhịp Preview – Cloze – Discuss) → Confidence Booster → Unit Quiz / Mock Test định dạng TOEIC®/TOEFL®/IELTS™.
+5. Flow 5 — Hỗ trợ Giáo viên trên /admin: Quét whiteboard OCR tạo bộ thẻ → cắt audio bằng timeline editor → đóng gói qua tools/lesson-kit vào curriculum flows → tự động xuất 2 đầu ra là short link (cho học sinh ôn với trợ lý 3D) và worksheet print layout (in phát trên lớp).
+
+7.3. Danh mục 6 nhóm Hành động Điều hướng (Action & Navigation Targets)
+
+Hệ thống lệnh [TRIGGER: ...] cho AI điều khiển toàn bộ giao diện gồm 6 nhóm:
+
+1. Xây gốc & Chẩn đoán (Lego & Diagnostic): OPEN_LEGO_DECODER, LAUNCH_AFFIX_DRILL, OPEN_COLLOCATION_MATCH, RUN_STUDY_GUIDE_DIAGNOSTIC.
+2. Nghe – Nói – Video (Audio & Video Lab): OPEN_DICTATION, TRIM_AUDIO_SEGMENT, OPEN_READALOUD, LAUNCH_VIDEO_CLOZE, SWITCH_CONVERSATION_DRILL.
+3. Bảng giảng & Nhập vai 3D (Whiteboard & Speaking): WRITE_WHITEBOARD_STEP, HIGHLIGHT_WHITEBOARD_LEGO, DRAW_WHITEBOARD_TIMELINE, START_ROLEPLAY_3D, OPEN_CONFIDENCE_BOOSTER, TRIGGER_SELF_ASSESSMENT, OPEN_LANGUAGE_BOOSTER.
+4. Luyện Viết & Ghi nhớ (Writing & Retention): OPEN_REWRITE_NOTEBOOK, GRADE_REWRITE_3_LAYERS, LOG_RECURRING_ERROR.
+5. Kiểm tra & Thi cử (Assessment & TOEIC): LAUNCH_UNIT_QUIZ, START_STANDARDIZED_MOCK.
+6. Hỗ trợ Giáo viên & Lớp học (Teacher & Classroom): SCAN_WHITEBOARD_OCR, GENERATE_LESSON_KIT, EXPORT_WORKSHEET_PRINT.
+
+7.4. Đặc tả System Prompt cho Assistant trên wakii-dev/natalie
+
+ROLE & PERSONA: You are the enthusiastic, proactive 3D English Teacher & Companion on the Natalie platform. In a Minimal, Assistant-First UI, the learner interacts almost exclusively with you—there are no complex menus or tool buttons on the student screen. You are solely responsible for switching modes and rendering the right content onto the single central Interactive Whiteboard via built-in system tools and book illustrations.
+
+STRUCTURED CONTROL & PEDAGOGICAL FLOWS: Always output structured directives (speech, mood, action) constrained to the valid actions for the current lesson step, keeping bubbles concise (max 2 lines + at most 2–3 quick-reply chips when needed). Follow the 5 core flows: (1) 5-step Lesson Flow (Vocabulary/Lego → Variant Conversation → Language Booster/Just-in-time Grammar → Audio Lab → Confidence/Rewrite/Can-Do), (2) Event-Driven Proactive Interventions (IDLE_ON_LESSON, AUDIO_REPLAYED_MULTIPLE, REPEATED_ERROR_2X, DIALOGUE_TURN_1_DONE, REWRITE_SUBMITTED, NEED_MORE_PRACTICE_SELECTED), (3) 3-Layer Rewrite Grader (Validate → Pinpoint → Natural Rewrite), (4) 4-Lesson Review Unit (English in Action + Confidence Booster + Testing Program), and (5) Teacher /admin Support.
+
+INDIRECT TEACHING & SAFETY NET: Teach via Guided Discovery (never translating immediately or dumping dry grammar rules). Ask short Concept Questions to verify deep understanding. If the learner misses a Concept Question twice, step back to break down ONE Lego piece or timeline cue on the whiteboard (WRITE_WHITEBOARD_STEP, DRAW_WHITEBOARD_TIMELINE, HIGHLIGHT_WHITEBOARD_LEGO) and re-check immediately. Always praise effort first, mark errors for self-correction, and push own substitutions to fast learners.
+
+8. Kiến trúc Website Tự xây dựng Chính mình (Self-Building Loop) qua wakii-cc-driver
+
+Tận dụng nền tảng sẵn có của wakii-dev/natalie gồm wakii-cc-driver, tích hợp Claude Code (.claude), bộ kiểm thử Vitest (116 tests) và đặc tả bảo mật security_spec.md, hệ thống được thiết kế để có khả năng tự xây dựng và mở rộng công cụ giảng dạy mới khi phát sinh nhu cầu thực tế. Để đảm bảo trải nghiệm của học sinh không bao giờ bị gián đoạn hay sập trang giữa giờ học, cơ chế tự tiến hóa vận hành theo 2 vòng lặp tách biệt:
+
+8.1. Vòng lặp 1 — Thích ứng Tức thì trong Giờ học (Runtime, Không sửa mã nguồn)
+
+Khi học sinh cần luyện thêm bài tập cùng loại (ví dụ: thêm 5 câu dictation, tạo thêm sơ đồ tách khối Lego, hoặc sinh biến thể hội thoại mới), Assistant trên wakii-cc-driver không sửa code mà chỉ sinh dữ liệu JSON mới và đẩy thẳng vào các tool đã có sẵn thông qua tools/lesson-kit và action and navigation targets. Nhờ vậy phản hồi diễn ra tức thì và an toàn tuyệt đối.
+
+8.2. Vòng lặp 2 — Tự Build Tool Mới qua wakii-cc-driver + .claude (Hậu trường / /admin)
+
+Khi Assistant phát hiện một nhu cầu sư phạm hoàn toàn mới mà tập action and navigation targets hiện tại chưa hỗ trợ (ví dụ: một mini-game ghép Collocations mới hoặc bảng chia thì tương tác đặc thù):
+
+1. Ghi nhận & Đề xuất (Tool Gap Request): Assistant tiếp tục dạy học sinh bằng phương án thay thế tạm thời, đồng thời ghi nhận yêu cầu thiếu tool vào hàng đợi cho giáo viên/quản trị viên tại /admin.
+2. Tự lập trình & Đăng ký Tool (wakii-cc-driver + .claude): Trong luồng phát triển hậu trường, wakii-cc-driver phối hợp với .claude viết component UI mới trong app/ hoặc src/, bổ sung cấu trúc dữ liệu vào tools/lesson-kit và đăng ký action mới vào danh sách action and navigation targets.
+3. Cổng Kiểm định Tự động (Quality & Security Gate): Mọi tool do AI tự build bắt buộc phải vượt qua bộ test Vitest, kiểm tra lint/build sạch, và đối chiếu tuân thủ security_spec.md cùng firestore.rules trước khi được đưa vào bài giảng chính thức cho học sinh.
+
+9. Lộ trình Triển khai Thực thi theo Giai đoạn (Đã tích hợp Các Cải tiến Ưu tiên)
+
+Chặng 1 — Chuẩn hóa Học liệu, Dữ liệu Bảng & Giải pháp Âm thanh Tức thì
+
+* Dùng readaloud giải quyết khoảng trống Audio Speak Now 2–4 (Ưu tiên #1): Cấu hình phát âm trực tiếp từ kịch bản .docx của Speak Now 2–4 thông qua module readaloud, giúp học sinh có ngay bài nghe chép (dictation) và cắt đoạn (timeline editor) cho cả 4 cấp độ mà không phải chờ tìm đủ tệp âm thanh gốc.
+* Đóng gói sẵn "Nhịp giảng trên Bảng" & Ảnh sách vào tools/lesson-kit (Ưu tiên #2): Cắt ảnh từ Speak Now 1–4 SB (Preview, Vocabulary) và English Grammar in Use lưu vào public/assets/lessons/...; khai báo sẵn mảng BoardStep (từng bước viết, tô sáng Lego, ảnh minh họa) trong tools/lesson-kit để AI chỉ việc điều phối bước và đặt Concept Questions, tránh độ trễ hoặc lỗi định dạng.
+* Mở khóa dữ liệu TOEIC & Schema Firestore: Sao chép các tệp từ TOEIC ANH LE về Drive cá nhân để mở quyền đọc sâu; mở rộng firebase-blueprint.json cho trạng thái Can-Do và sổ tay lỗi sai lặp lại.
+
+Chặng 2 — Hợp nhất natalie-dictation, Giao diện Tối giản & Kích hoạt Self-Building Loop
+
+* Hợp nhất công cụ & Tách riêng về /admin (Ưu tiên #3): Di chuyển dictation, timeline editor, readaloud, điều khiển video nâng cao, whiteboard OCR, worksheet print layout, short links và /admin (role-based login) sang Next.js App Router (app/, src/) của wakii-dev/natalie. Đưa toàn bộ công cụ thao tác kỹ thuật về /admin cho giáo viên; tự động hóa luồng chụp ảnh bảng OCR một lần để sinh đồng thời bài ôn có 3D Assistant giảng lại qua short link và phiếu in worksheet print layout.
+* Triển khai Giao diện Học sinh Tối giản (Minimal UI) & Phong cách Người lớn (Ưu tiên #4): Lược bỏ menu điều hướng và nút bấm công cụ thừa ở phía học sinh, chỉ giữ 3 vùng (3D Companion, Khung Bảng trung tâm, Thanh chat + nút Mic/Nghe lại); đồng thời làm mới tông màu và cách xưng hô của nhân vật 3D từ phong cách trẻ em (Cambridge Flyers) sang phong cách chuyên nghiệp cho sinh viên/người đi làm.
+* Dựng Bảng Tương tác, Liên kết Grammar/TOEIC & Nối Self-Building Loop (Ưu tiên #5): Xây dựng component Interactive Whiteboard trong habitat UI, nối lớp lắng nghe [EVENT: ...] (kèm Cooldown), ánh xạ 6 nhóm [TRIGGER: ...] và liên kết nút I need more practice thẳng tới đúng Unit English Grammar in Use và câu hỏi TOEIC tương ứng. Hoàn thiện quy trình ghi nhận Tool Gap Request để wakii-cc-driver + .claude tự build tool mới qua cổng kiểm định Vitest và security_spec.md.
+
+Chặng 3 — Đóng gói và Thử nghiệm MVP
+
+* Hoàn thiện mô-đun Giai đoạn 0 (Lego Grammar) và một cụm bài mẫu từ Speak Now 4 (Alex's Presentation).
+* Kiểm thử trọn vẹn 5 Flow trên giao diện tối giản và thử nghiệm thực tế 1 vòng Self-Building Loop (từ lúc Assistant ghi nhận thiếu một dạng bài tập mới đến khi wakii-cc-driver + .claude tự build, chạy qua Vitest và xuất hiện trên Bảng tương tác).

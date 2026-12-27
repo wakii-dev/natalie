@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Trash2,
   Users,
+  Wrench,
 } from 'lucide-react';
 import { VocabDeck, VocabItem } from '../data/flyersDecks';
 import { copyToClipboard } from '../utils/clipboard';
@@ -52,6 +53,7 @@ import { LessonPanelAction, TeacherLessonsPanel } from './TeacherLessonsPanel';
 import { TeacherWorksheetsPanel, WorksheetPanelAction } from './TeacherWorksheetsPanel';
 import { GoogleClassroomHub } from './GoogleClassroomHub';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { TeacherStudioLabPanel } from './TeacherStudioLabPanel';
 
 type AdminTab =
   | 'overview'
@@ -61,6 +63,7 @@ type AdminTab =
   | 'grammar'
   | 'worksheets'
   | 'assignments'
+  | 'studio_lab'
   | 'roles'
   | 'settings';
 
@@ -150,6 +153,11 @@ const TAB_META: Record<AdminTab, { label: string; title: string; subtitle: strin
     label: 'Bài tập Từ vựng',
     title: 'Giao & Theo dõi Bài tập Từ vựng',
     subtitle: 'Giao bài gõ từ, nghe chính tả theo từng Lesson và xem kết quả luyện tập của cả lớp.',
+  },
+  studio_lab: {
+    label: 'Studio Lab & OCR',
+    title: 'Studio Lab, OCR & Hàng đợi Self-Building',
+    subtitle: 'Quét ảnh bảng lớp thành LessonKit, bóc băng audio kèm mốc thời gian và điều phối ToolGapRequest cho wakii-cc-driver.',
   },
   roles: {
     label: 'Phân quyền Trợ giảng',
@@ -642,13 +650,21 @@ export function AdminPage({
             <span className="font-display text-lg font-extrabold tracking-tight text-[#0F2744] whitespace-nowrap shrink-0">
               Cổng Quản lý Giáo viên · Prepare 3
             </span>
-            <button
-              type="button"
-              onClick={onGoHome}
-              className="px-3.5 py-2 text-xs sm:text-sm font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap shrink-0"
-            >
-              Về Cổng Học viên
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href="/studio"
+                className="px-3.5 py-2 text-xs sm:text-sm font-bold text-[#3730A3] bg-[#EEF2FF] hover:bg-[#E0E7FF] rounded-xl transition-colors whitespace-nowrap shrink-0"
+              >
+                Mở Studio 3D
+              </a>
+              <button
+                type="button"
+                onClick={onGoHome}
+                className="px-3.5 py-2 text-xs sm:text-sm font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap shrink-0"
+              >
+                Về Cổng Học viên
+              </button>
+            </div>
           </div>
         </header>
         <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
@@ -751,6 +767,7 @@ export function AdminPage({
     { id: 'grammar', label: 'Ngữ pháp Flyers', icon: BookCheck },
     { id: 'worksheets', label: 'Phiếu Worksheet', icon: FileText },
     { id: 'assignments', label: 'Bài tập Từ vựng', icon: Layers },
+    { id: 'studio_lab', label: 'Studio Lab & OCR', icon: Wrench },
     { id: 'roles', label: 'Phân quyền Trợ giảng', icon: ShieldCheck },
     { id: 'settings', label: 'Cài đặt', icon: Settings },
   ];
@@ -839,6 +856,14 @@ export function AdminPage({
             )}
           </div>
 
+          <a
+            href="/studio"
+            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-[#0F2744] to-[#1D4ED8] hover:from-[#1E3A5F] hover:to-[#2563EB] rounded-xl transition-colors whitespace-nowrap shadow-xs"
+          >
+            <span>Mở Studio 3D</span>
+            <ExternalLink className="w-4 h-4 shrink-0" />
+          </a>
+
           <nav aria-label="Điều hướng giáo viên" className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -911,14 +936,23 @@ export function AdminPage({
                 {activeClass ? activeClass.name : 'Cổng Quản lý Giáo viên'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap shrink-0"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Đăng xuất</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href="/studio"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#0F2744] hover:bg-[#1E3A5F] rounded-xl transition-colors whitespace-nowrap shrink-0"
+              >
+                <span>Studio 3D</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] rounded-xl transition-colors whitespace-nowrap shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Đăng xuất</span>
+              </button>
+            </div>
           </div>
 
           <nav
@@ -2048,6 +2082,12 @@ export function AdminPage({
                   )}
                 </div>
               </div>
+            </section>
+          )}
+
+          {activeTab === 'studio_lab' && (
+            <section className="max-w-4xl">
+              <TeacherStudioLabPanel />
             </section>
           )}
 

@@ -1,8 +1,13 @@
-import { initializeApp } from 'firebase/app';
+import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
+  type Auth,
   GoogleAuthProvider,
   User,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
   getAuth,
+  inMemoryPersistence,
+  initializeAuth,
   onAuthStateChanged,
   signInWithPopup,
   signOut,
@@ -54,11 +59,24 @@ export const SCOPES: string[] = [
   'https://www.googleapis.com/auth/classroom.topics.readonly',
 ];
 
-const app = initializeApp(firebaseConfig);
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const db = firebaseConfig.firestoreDatabaseId
   ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
   : getFirestore(app);
-export const auth = getAuth(app);
+// Prefer localStorage persistence over IndexedDB to avoid DB_TIMEOUT inside preview iframes.
+export const auth: Auth =
+  typeof window !== 'undefined'
+    ? (() => {
+        try {
+          return initializeAuth(app, {
+            persistence: [browserLocalPersistence, inMemoryPersistence],
+            popupRedirectResolver: browserPopupRedirectResolver,
+          });
+        } catch {
+          return getAuth(app);
+        }
+      })()
+    : getAuth(app);
 
 const basicGoogleProvider = new GoogleAuthProvider();
 basicGoogleProvider.setCustomParameters({ prompt: 'select_account' });

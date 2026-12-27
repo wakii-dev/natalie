@@ -605,6 +605,12 @@ export function HomePage({
                 </button>
               );
             })}
+            <a
+              href="/studio"
+              className="px-3 py-1.5 text-sm font-bold text-[#3730A3] hover:text-[#312E81] hover:bg-white/75 rounded-xl transition-colors whitespace-nowrap shrink-0"
+            >
+              Studio 3D
+            </a>
             {(!user || role === 'teacher') && (
               <button
                 type="button"
@@ -679,6 +685,12 @@ export function HomePage({
               </button>
             );
           })}
+          <a
+            href="/studio"
+            className="px-3 py-1.5 text-xs font-bold bg-[#EEF2FF] text-[#3730A3] rounded-xl whitespace-nowrap shrink-0"
+          >
+            Studio 3D
+          </a>
           {(!user || role === 'teacher') && (
             <button
               type="button"

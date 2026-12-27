@@ -29,23 +29,23 @@ export function ArtisticImageFrame({
     { bg: string; accent: string; label: string }
   > = {
     studio: {
-      bg: 'from-[#EFF8FF] via-[#FFFDF7] to-[#ECFDF5]',
-      accent: 'text-[#0284C7]',
+      bg: 'from-[#E8F3FC] via-[#FFF9EC] to-[#EAF7EE]',
+      accent: 'text-[#1769AA]',
       label: 'Góc học tập sáng tạo',
     },
     lesson: {
-      bg: 'from-[#FFFBEB] via-[#FFFDF7] to-[#EFF8FF]',
+      bg: 'from-[#FDF2E3] via-[#FFF9EE] to-[#E9F3FB]',
       accent: 'text-[#B45309]',
       label: 'Sổ tay bài giảng',
     },
     worksheet: {
-      bg: 'from-[#FFFBEB] via-[#FFFDF7] to-[#E0F2FE]',
-      accent: 'text-[#0284C7]',
+      bg: 'from-[#FFF4E5] via-[#FFFDF7] to-[#E6F4FE]',
+      accent: 'text-[#C2410C]',
       label: 'Phiếu khám phá kiến thức',
     },
     vocab: {
-      bg: 'from-[#ECFDF5] via-[#FFFDF7] to-[#EFF8FF]',
-      accent: 'text-[#059669]',
+      bg: 'from-[#E9F7EF] via-[#FFFDF7] to-[#E8F2FC]',
+      accent: 'text-[#0F766E]',
       label: 'Phòng luyện từ vựng & nghe',
     },
   };

@@ -7,7 +7,6 @@ import {
   getDoc,
   getDocs,
   limit,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -27,7 +26,6 @@ import {
   GrammarTransformCell,
 } from '../data/flyersGrammarData';
 import { OperationType, auth, db, handleFirestoreError } from '../firebase';
-import { CompanionMemory, sanitizeCompanionMemory } from './companionMemory';
 
 export type StudyDirection = 'vi-to-en' | 'en-to-vi';
 
@@ -442,7 +440,6 @@ export const PRIMARY_TEACHER_EMAIL = 'minhnhu2610.ntmn@gmail.com';
 export const BOOTSTRAP_TEACHER_EMAILS = [
   'minhnhu2610.ntmn@gmail.com',
   'taikhoan759503@gmail.com',
-  'hoivu7868@gmail.com',
 ];
 
 export interface Classroom {
@@ -2182,22 +2179,7 @@ export async function removeTeacherMember(targetUid: string): Promise<void> {
   }
 }
 
-export type CompanionType = 'owl' | 'fox' | 'dragon' | 'bird' | 'fish' | 'frog';
-
-const VALID_COMPANION_TYPES = new Set<CompanionType>([
-  'owl',
-  'fox',
-  'dragon',
-  'bird',
-  'fish',
-  'frog',
-]);
-
-function normalizeCompanionType(value: unknown): CompanionType {
-  return typeof value === 'string' && VALID_COMPANION_TYPES.has(value as CompanionType)
-    ? (value as CompanionType)
-    : 'owl';
-}
+export type CompanionType = 'owl' | 'fox' | 'dragon';
 
 export interface CloudCompanionState {
   companionType: CompanionType;
@@ -2215,7 +2197,10 @@ export interface CloudCompanionState {
 const VALID_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 function sanitizeCompanionPayload(uid: string, state: CloudCompanionState) {
-  const validType: CompanionType = normalizeCompanionType(state.companionType);
+  const validType: CompanionType =
+    state.companionType === 'fox' || state.companionType === 'dragon'
+      ? state.companionType
+      : 'owl';
   const cleanName = clampString(state.companionName, 40) || 'Bubo';
   const cleanXp = Math.max(0, Math.min(1000000, Math.floor(state.xp || 0)));
   const cleanStreak = Math.max(0, Math.min(3650, Math.floor(state.streak || 0)));
@@ -2285,7 +2270,10 @@ export async function loadCompanionStateFromCloud(
     if (!snap.exists()) return null;
     const data = snap.data();
     return {
-      companionType: normalizeCompanionType(data.companionType),
+      companionType:
+        data.companionType === 'fox' || data.companionType === 'dragon'
+          ? data.companionType
+          : 'owl',
       companionName:
         typeof data.companionName === 'string' && data.companionName.trim()
           ? data.companionName.trim().slice(0, 40)
@@ -2362,89 +2350,6 @@ export async function syncCompanionStateToCloud(
     if (isPermissionDeniedError(error)) {
       companionCloudBlockedUid = uid;
       console.warn('Companion cloud write fell back to local storage:', path);
-      return;
-    }
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
-}
-
-export async function loadCompanionMemoryFromCloud(
-  uid: string
-): Promise<CompanionMemory | null> {
-  if (
-    !auth.currentUser ||
-    auth.currentUser.uid !== uid ||
-    !isValidFirestoreId(uid) ||
-    companionCloudBlockedUid === uid
-  ) {
-    return null;
-  }
-  const path = `users/${uid}/companion/memory`;
-  try {
-    const snap = await getDoc(doc(db, 'users', uid, 'companion', 'memory'));
-    if (!snap.exists()) return null;
-    const data = snap.data();
-    return sanitizeCompanionMemory({
-      nickname: data.nickname,
-      preferences: data.preferences,
-      chatTurns: data.chatTurns,
-      updatedAt:
-        typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : 0,
-    });
-  } catch (error) {
-    if (isPermissionDeniedError(error)) {
-      companionCloudBlockedUid = uid;
-      console.warn('Companion memory cloud sync fell back to local storage:', path);
-      return null;
-    }
-    handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
-export async function syncCompanionMemoryToCloud(
-  uid: string,
-  memory: CompanionMemory
-): Promise<void> {
-  if (
-    !auth.currentUser ||
-    auth.currentUser.uid !== uid ||
-    !auth.currentUser.emailVerified ||
-    !isValidFirestoreId(uid) ||
-    companionCloudBlockedUid === uid
-  ) {
-    return;
-  }
-
-  const path = `users/${uid}/companion/memory`;
-  const ref = doc(db, 'users', uid, 'companion', 'memory');
-  const clean = sanitizeCompanionMemory(memory);
-
-  try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, {
-        userId: uid,
-        nickname: clean.nickname,
-        preferences: clean.preferences,
-        chatTurns: clean.chatTurns,
-        clientUpdatedAt: clean.updatedAt,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      return;
-    }
-
-    await updateDoc(ref, {
-      nickname: clean.nickname,
-      preferences: clean.preferences,
-      chatTurns: clean.chatTurns,
-      clientUpdatedAt: clean.updatedAt,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    if (isPermissionDeniedError(error)) {
-      companionCloudBlockedUid = uid;
-      console.warn('Companion memory cloud write fell back to local storage:', path);
       return;
     }
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -3043,175 +2948,6 @@ export function buildGrammarWorksheetQuestions(topic: GrammarTopic): WorksheetQu
       };
     });
 }
-
-export interface ClassLeaderboardEntry {
-  classId: string;
-  studentId: string;
-  studentName: string;
-  companionType: CompanionType;
-  companionName: string;
-  xp: number;
-  level: number;
-  streak: number;
-  bestStreak: number;
-  masteredWordsCount: number;
-  updatedAt?: Timestamp;
-}
-
-const blockedLeaderboardClassIds = new Set<string>();
-
-function parseLeaderboardEntryDoc(
-  docId: string,
-  classId: string,
-  data: Record<string, unknown>
-): ClassLeaderboardEntry | null {
-  const studentId = typeof data.studentId === 'string' ? data.studentId : docId;
-  if (!isValidFirestoreId(studentId)) return null;
-  const streak = clampInt(data.streak, 0, 3650, 0);
-  const bestStreak = Math.max(streak, clampInt(data.bestStreak, 0, 3650, streak));
-  return {
-    classId: typeof data.classId === 'string' ? data.classId : classId,
-    studentId,
-    studentName: clampString(data.studentName, 100) || 'Học sinh',
-    companionType: normalizeCompanionType(data.companionType),
-    companionName: clampString(data.companionName, 40) || 'Bubo',
-    xp: clampInt(data.xp, 0, 1000000, 0),
-    level: clampInt(data.level, 1, 50, 1),
-    streak,
-    bestStreak,
-    masteredWordsCount: clampInt(data.masteredWordsCount, 0, 5000, 0),
-    updatedAt: data.updatedAt instanceof Timestamp ? data.updatedAt : undefined,
-  };
-}
-
-export async function loadClassLeaderboard(classId: string): Promise<{
-  entries: ClassLeaderboardEntry[];
-  permissionDenied: boolean;
-}> {
-  if (!auth.currentUser || !isValidFirestoreId(classId)) {
-    return { entries: [], permissionDenied: false };
-  }
-  if (blockedLeaderboardClassIds.has(classId)) {
-    return { entries: [], permissionDenied: true };
-  }
-
-  const path = `classes/${classId}/leaderboard`;
-  try {
-    const q = query(collection(db, path), orderBy('xp', 'desc'), limit(50));
-    const snap = await getDocs(q);
-    const entries = snap.docs
-      .map((d) => parseLeaderboardEntryDoc(d.id, classId, d.data() as Record<string, unknown>))
-      .filter((entry): entry is ClassLeaderboardEntry => entry !== null);
-    return { entries, permissionDenied: false };
-  } catch (error) {
-    if (isPermissionDeniedError(error)) {
-      blockedLeaderboardClassIds.add(classId);
-      console.warn('Class leaderboard read fell back cleanly (rules pending deploy):', path);
-      return { entries: [], permissionDenied: true };
-    }
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function syncStudentClassLeaderboard(
-  studentUser: User,
-  classIds: string[],
-  payload: {
-    studentName: string;
-    companionType: CompanionType;
-    companionName: string;
-    xp: number;
-    level: number;
-    streak: number;
-    bestStreak: number;
-    masteredWordsCount: number;
-  }
-): Promise<void> {
-  if (
-    !auth.currentUser ||
-    auth.currentUser.uid !== studentUser.uid ||
-    !studentUser.emailVerified ||
-    !isValidFirestoreId(studentUser.uid)
-  ) {
-    return;
-  }
-
-  const validClassIds = Array.from(new Set(classIds.filter((id) => isValidFirestoreId(id)))).slice(
-    0,
-    12
-  );
-  if (validClassIds.length === 0) return;
-
-  const cleanStudentName =
-    clampString(payload.studentName || studentUser.displayName || 'Học sinh', 100) || 'Học sinh';
-  const cleanCompanionType = normalizeCompanionType(payload.companionType);
-  const cleanCompanionName = clampString(payload.companionName, 40) || 'Bubo';
-  const cleanXp = clampInt(payload.xp, 0, 1000000, 0);
-  const cleanLevel = clampInt(payload.level, 1, 50, 1);
-  const cleanStreak = clampInt(payload.streak, 0, 3650, 0);
-  const cleanBestStreak = Math.max(cleanStreak, clampInt(payload.bestStreak, 0, 3650, cleanStreak));
-  const cleanMastered = clampInt(payload.masteredWordsCount, 0, 5000, 0);
-
-  await Promise.all(
-    validClassIds.map(async (classId) => {
-      if (blockedLeaderboardClassIds.has(classId)) return;
-      const docPath = `classes/${classId}/leaderboard/${studentUser.uid}`;
-      const ref = doc(db, 'classes', classId, 'leaderboard', studentUser.uid);
-      try {
-        const snap = await getDoc(ref);
-        if (!snap.exists()) {
-          await setDoc(ref, {
-            classId,
-            studentId: studentUser.uid,
-            studentName: cleanStudentName,
-            companionType: cleanCompanionType,
-            companionName: cleanCompanionName,
-            xp: cleanXp,
-            level: cleanLevel,
-            streak: cleanStreak,
-            bestStreak: cleanBestStreak,
-            masteredWordsCount: cleanMastered,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          return;
-        }
-
-        const existing = snap.data();
-        const isUnchanged =
-          existing.studentName === cleanStudentName &&
-          existing.companionType === cleanCompanionType &&
-          existing.companionName === cleanCompanionName &&
-          existing.xp === cleanXp &&
-          existing.level === cleanLevel &&
-          existing.streak === cleanStreak &&
-          existing.bestStreak === cleanBestStreak &&
-          existing.masteredWordsCount === cleanMastered;
-        if (isUnchanged) return;
-
-        await updateDoc(ref, {
-          studentName: cleanStudentName,
-          companionType: cleanCompanionType,
-          companionName: cleanCompanionName,
-          xp: cleanXp,
-          level: cleanLevel,
-          streak: cleanStreak,
-          bestStreak: cleanBestStreak,
-          masteredWordsCount: cleanMastered,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        if (isPermissionDeniedError(error)) {
-          blockedLeaderboardClassIds.add(classId);
-          console.warn('Class leaderboard write skipped (rules pending deploy or non-member):', docPath);
-          return;
-        }
-        handleFirestoreError(error, OperationType.WRITE, docPath);
-      }
-    })
-  );
-}
-
 
 
 

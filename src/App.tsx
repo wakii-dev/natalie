@@ -17,7 +17,6 @@ import { WorksheetRunner } from './components/WorksheetRunner';
 import { FlyersReviewStudio } from './components/FlyersReviewStudio';
 import { Part1AssignmentSheet } from './components/Part1AssignmentSheet';
 import { GrammarProgressRecord, GrammarStudio } from './components/GrammarStudio';
-import { FireworksCelebration } from './components/FireworksCelebration';
 import {
   ClassGrammarTopic,
   FLYERS_GRAMMAR_TOPICS,
@@ -33,7 +32,6 @@ import { auth, googleSignIn, signInWithGoogle, signOutUser, subscribeAccessToken
 import {
   AssignmentMode,
   ClassInvitePreview,
-  ClassLeaderboardEntry,
   ClassLesson,
   ClassMembership,
   ClassWorksheet,
@@ -51,12 +49,10 @@ import {
   loadAssignmentById,
   loadAssignmentsForRole,
   loadClassGrammarTopics,
-  loadClassLeaderboard,
   loadClassLessonById,
   loadClassLessons,
   loadClassWorksheetById,
   loadClassWorksheets,
-  loadCompanionMemoryFromCloud,
   loadCompanionStateFromCloud,
   loadMyClassWorksheetSubmissions,
   loadStudentMemberships,
@@ -70,10 +66,8 @@ import {
   saveAssignmentToCloud,
   saveCustomDeckToCloud,
   syncAssignmentSubmissionToCloud,
-  syncCompanionMemoryToCloud,
   syncCompanionStateToCloud,
   syncDeckProgressToCloud,
-  syncStudentClassLeaderboard,
   syncUserPreferencesToCloud,
 } from './utils/firestoreSync';
 import {
@@ -90,44 +84,19 @@ import {
   DEFAULT_COMPANION_STATE,
   applyStudyReward,
   computeLearningPathGuidance,
-  getCompanionStage,
-  getEffectiveStreakInfo,
   getLocalDateKey,
   mergeCompanionStates,
   recordVocabSignal,
 } from './utils/companion';
 import {
-  mergeCompanionMemory,
-  readCompanionMemory,
-  writeCompanionMemory,
-} from './utils/companionMemory';
-import {
   VOCAB_SRS_UPDATED_EVENT,
-  normalizeSrsWordKey,
-  pickSrsPrioritizedPool,
   recordSrsReview,
   seedLessonVocabIntoSrs,
 } from './utils/vocabSrs';
-import { getErrorDrillItems, topErrorPatternBoosts } from './utils/companionErrorMemory';
-import { collectPlanInputs, readTutorSession, startSession, writeTutorSession } from './utils/companionTutor';
-import {
-  detectUnnotifiedSpeciesUnlock,
-  emitSpeciesUnlockMilestone,
-  markSpeciesUnlockNotified,
-} from './utils/companionUnlock';
-import { buildLeaderboardSummary } from './utils/leaderboard';
 import { Assistant3DEmote } from './three/companionBuilder';
 import { AssistantPulseEvent, VirtualAssistant3D } from './components/VirtualAssistant3D';
-import { AssistantSoundKind } from './utils/assistantAudio';
 import { speakEnglish } from './utils/speech';
-import {
-  AssistantNavTarget,
-  MINIGAME_SELECT_EVENT,
-  SelectedMinigameId,
-  emitDeckCelebration,
-  emitPetLevelUp,
-  grantPetCareRewards,
-} from './utils/petBridge';
+import { grantPetCareRewards } from './utils/petBridge';
 import {
   AppRoute,
   buildAdminUrl,
@@ -220,10 +189,6 @@ export default function App() {
   >({});
   const [classContentLoading, setClassContentLoading] = useState<boolean>(false);
   const [seedingClassCurriculum, setSeedingClassCurriculum] = useState<boolean>(false);
-  const [leaderboardEntries, setLeaderboardEntries] = useState<ClassLeaderboardEntry[]>([]);
-  const [leaderboardLoading, setLeaderboardLoading] = useState<boolean>(false);
-  const [leaderboardPermissionDenied, setLeaderboardPermissionDenied] = useState<boolean>(false);
-  const lastSyncedLeaderboardSigRef = useRef<string>('');
 
   const [companion, setCompanion] = useState<CloudCompanionState>(() =>
     readStorage<CloudCompanionState>(STORAGE_KEYS.companion, DEFAULT_COMPANION_STATE)
@@ -270,26 +235,16 @@ export default function App() {
   const [answeredIds, setAnsweredIds] = useState<Record<string, 'correct' | 'wrong'>>({});
   const [assistantPulse, setAssistantPulse] = useState<AssistantPulseEvent | null>(null);
   const [srsRevision, setSrsRevision] = useState(0);
-  const [requestedMinigame, setRequestedMinigame] = useState<{
-    id: SelectedMinigameId;
-    nonce: number;
-  } | null>(null);
   const pulseCounterRef = useRef<number>(0);
 
   const emitAssistantPulse = useCallback(
-    (
-      emote: Assistant3DEmote,
-      message?: string,
-      moodDelta?: number,
-      sound?: AssistantSoundKind
-    ) => {
+    (emote: Assistant3DEmote, message?: string, moodDelta?: number) => {
       pulseCounterRef.current += 1;
       setAssistantPulse({
         nonce: pulseCounterRef.current,
         emote,
         message,
         moodDelta,
-        sound,
       });
     },
     []
@@ -356,9 +311,6 @@ export default function App() {
         setClassLessons([]);
         setClassWorksheets([]);
         setWorksheetSubmissions({});
-        setLeaderboardEntries([]);
-        setLeaderboardPermissionDenied(false);
-        lastSyncedLeaderboardSigRef.current = '';
         setAssignments([]);
         setLinkedAssignment(null);
         setLinkedLesson(null);
@@ -446,36 +398,19 @@ export default function App() {
           );
         }
 
-        const [
-          { progressList, customDecks: cloudDecks },
-          cloudAssignments,
-          cloudCompanion,
-          cloudCompanionMemory,
-        ] = await Promise.all([
-          loadUserCloudData(nextUser.uid),
-          loadAssignmentsForRole(resolvedRole === 'teacher', scopedClassIds),
-          loadCompanionStateFromCloud(nextUser.uid).catch((companionErr) => {
-            console.warn('Companion load skipped:', companionErr);
-            return null;
-          }),
-          loadCompanionMemoryFromCloud(nextUser.uid).catch((memErr) => {
-            console.warn('Companion memory load skipped:', memErr);
-            return null;
-          }),
-        ]);
+        const [{ progressList, customDecks: cloudDecks }, cloudAssignments, cloudCompanion] =
+          await Promise.all([
+            loadUserCloudData(nextUser.uid),
+            loadAssignmentsForRole(resolvedRole === 'teacher', scopedClassIds),
+            loadCompanionStateFromCloud(nextUser.uid).catch((companionErr) => {
+              console.warn('Companion load skipped:', companionErr);
+              return null;
+            }),
+          ]);
         setAssignments(cloudAssignments);
 
         const mergedCompanion = mergeCompanionStates(snapshot.companion, cloudCompanion);
         setCompanion(mergedCompanion);
-
-        const localMemory = readCompanionMemory(nextUser.uid);
-        const guestMemory = readCompanionMemory(null);
-        const baseLocalMemory =
-          localMemory.updatedAt > 0 || localMemory.nickname || localMemory.preferences.length > 0
-            ? localMemory
-            : guestMemory;
-        const mergedMemory = mergeCompanionMemory(baseLocalMemory, cloudCompanionMemory);
-        writeCompanionMemory(mergedMemory, { uid: nextUser.uid, skipCloudSync: true });
 
         const mergedDecksMap = new Map<string, VocabDeck>();
         for (const d of cloudDecks) {
@@ -538,23 +473,12 @@ export default function App() {
         const companionNeedsSync =
           !cloudCompanion ||
           JSON.stringify(mergedCompanion) !== JSON.stringify(cloudCompanion);
-        const memoryHasContent =
-          Boolean(mergedMemory.nickname) ||
-          mergedMemory.preferences.length > 0 ||
-          mergedMemory.chatTurns > 0;
-        const memoryNeedsSync =
-          memoryHasContent &&
-          (!cloudCompanionMemory ||
-            JSON.stringify(mergedMemory) !== JSON.stringify(cloudCompanionMemory));
 
         const pushResults = await Promise.allSettled([
           ...decksToUpload.map((deck) => saveCustomDeckToCloud(nextUser.uid, deck)),
           ...progressSyncPromises,
           ...(companionNeedsSync
             ? [syncCompanionStateToCloud(nextUser.uid, mergedCompanion)]
-            : []),
-          ...(memoryNeedsSync
-            ? [syncCompanionMemoryToCloud(nextUser.uid, mergedMemory)]
             : []),
         ]);
         const failedPush = pushResults.find(
@@ -874,117 +798,6 @@ export default function App() {
       cancelled = true;
     };
   }, [canAccessSelectedClass, selectedClassId, role, user]);
-
-  const refreshClassLeaderboard = useCallback(async (classId: string) => {
-    if (!classId || !auth.currentUser || !auth.currentUser.emailVerified) {
-      setLeaderboardEntries([]);
-      setLeaderboardPermissionDenied(false);
-      setLeaderboardLoading(false);
-      return;
-    }
-    setLeaderboardLoading(true);
-    try {
-      const res = await loadClassLeaderboard(classId);
-      setLeaderboardEntries(res.entries);
-      setLeaderboardPermissionDenied(res.permissionDenied);
-    } catch (err) {
-      console.error('Failed to load class leaderboard:', err);
-    } finally {
-      setLeaderboardLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!canAccessSelectedClass || !selectedClassId) {
-      setLeaderboardEntries([]);
-      setLeaderboardPermissionDenied(false);
-      setLeaderboardLoading(false);
-      return;
-    }
-    void refreshClassLeaderboard(selectedClassId);
-  }, [canAccessSelectedClass, selectedClassId, refreshClassLeaderboard]);
-
-  const masteredWordsCount = useMemo(
-    () => Object.values(masteryMap).filter(Boolean).length,
-    [masteryMap]
-  );
-
-  const syncLeaderboardClassIds = useMemo(() => {
-    if (role === 'teacher') {
-      return teacherClasses.map((c) => c.id);
-    }
-    return studentMemberships
-      .filter((m) => m.status === 'active')
-      .map((m) => m.classId);
-  }, [role, teacherClasses, studentMemberships]);
-
-  const syncLeaderboardClassIdsKey = syncLeaderboardClassIds.join(',');
-
-  useEffect(() => {
-    if (!authReady || !user || !user.emailVerified || syncing || !syncLeaderboardClassIdsKey) {
-      return;
-    }
-    const targetClassIds = syncLeaderboardClassIdsKey.split(',').filter(Boolean);
-    if (targetClassIds.length === 0) return;
-
-    const level = getCompanionStage(companion.xp).stage.level;
-    const streakInfo = getEffectiveStreakInfo(companion);
-    const displayStreak = streakInfo.displayStreak;
-    const bestStreak = Math.max(companion.bestStreak, displayStreak);
-    const studentName = user.displayName || 'Học sinh';
-
-    const sig = [
-      user.uid,
-      syncLeaderboardClassIdsKey,
-      studentName,
-      companion.companionType,
-      companion.companionName,
-      companion.xp,
-      level,
-      displayStreak,
-      bestStreak,
-      masteredWordsCount,
-    ].join('|');
-
-    if (lastSyncedLeaderboardSigRef.current === sig) return;
-
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      lastSyncedLeaderboardSigRef.current = sig;
-      void syncStudentClassLeaderboard(user, targetClassIds, {
-        studentName,
-        companionType: companion.companionType,
-        companionName: companion.companionName,
-        xp: companion.xp,
-        level,
-        streak: displayStreak,
-        bestStreak,
-        masteredWordsCount,
-      })
-        .then(() => {
-          if (!cancelled && selectedClassId && targetClassIds.includes(selectedClassId)) {
-            void refreshClassLeaderboard(selectedClassId);
-          }
-        })
-        .catch((err) => {
-          console.error('Leaderboard sync failed:', err);
-        });
-    }, 1200);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [
-    authReady,
-    user,
-    syncing,
-    syncLeaderboardClassIdsKey,
-    companion,
-    masteredWordsCount,
-    selectedClassId,
-    refreshClassLeaderboard,
-  ]);
 
   useEffect(() => {
     const code = route.joinCode;
@@ -1351,8 +1164,7 @@ export default function App() {
     const keepOverride =
       deck.id.startsWith('lesson-') ||
       deck.id.startsWith('srs-review-') ||
-      deck.id.startsWith('weak-review-') ||
-      deck.id.startsWith('bubo-arena-');
+      deck.id.startsWith('weak-review-');
     setStudyOverrideDeck(keepOverride ? deck : null);
     setLastDeckId(deck.id);
     if (user && user.emailVerified) {
@@ -1555,31 +1367,6 @@ export default function App() {
     }
   };
 
-  const recordCompletedStudyMilestone = useCallback(
-    (completeActivePlan = false) => {
-      const currentSession = readTutorSession();
-      const nextCompleted = currentSession.completedSessions + 1;
-      const nextSession = {
-        ...currentSession,
-        plan: completeActivePlan ? null : currentSession.plan,
-        stepIndex: completeActivePlan ? 0 : currentSession.stepIndex,
-        completedSessions: nextCompleted,
-        lastCompletedAt: Date.now(),
-        swap34: completeActivePlan ? false : currentSession.swap34,
-        teaseBucket: completeActivePlan ? [] : currentSession.teaseBucket,
-      };
-      writeTutorSession(nextSession);
-
-      const milestone = detectUnnotifiedSpeciesUnlock(nextCompleted);
-      if (milestone) {
-        markSpeciesUnlockNotified(milestone.species);
-        emitSpeciesUnlockMilestone(milestone);
-        emitAssistantPulse('dance', milestone.message, 15, 'levelup');
-      }
-    },
-    [emitAssistantPulse]
-  );
-
   const rewardCompanion = useCallback(
     (options: {
       xpAmount: number;
@@ -1590,12 +1377,10 @@ export default function App() {
       setCompanion((prev) => {
         const { nextState, xpEarned, leveledUpTo } = applyStudyReward(prev, options);
         if (leveledUpTo) {
-          emitPetLevelUp(leveledUpTo, nextState.companionName);
           emitAssistantPulse(
             'dance',
             `Tuyệt vời! Bạn vừa thăng lên Cấp ${leveledUpTo}!`,
-            25,
-            'levelup'
+            25
           );
         } else if (xpEarned > 0) {
           emitAssistantPulse(
@@ -1616,40 +1401,14 @@ export default function App() {
   );
 
   const rewardVocabMastery = useCallback(
-    (
-      deck: VocabDeck,
-      newlyMasteredItemId: string | null,
-      nextMastery: Record<string, boolean>,
-      options?: { celebrateOnAllMastered?: boolean }
-    ) => {
+    (deck: VocabDeck, newlyMasteredItemId: string | null, nextMastery: Record<string, boolean>) => {
       const todayKey = getLocalDateKey();
       const allMastered =
         deck.items.length > 0 && deck.items.every((item) => nextMastery[item.id]);
 
-      if (options?.celebrateOnAllMastered && allMastered && newlyMasteredItemId) {
-        emitDeckCelebration({
-          deckTitle: deck.title,
-          score: deck.items.length,
-          total: deck.items.length,
-          isPerfect: true,
-          headline: 'Hoàn thành xuất sắc 100%!',
-          subtitle: 'Xuất sắc! Bạn đã thuộc 100% từ vựng trong bộ này!',
-        });
-      }
-
-      const isFirstDeckComplete =
-        allMastered && !companion.rewardedTaskIds.includes(`deck-complete-${deck.id}`);
-      if (isFirstDeckComplete) {
-        recordCompletedStudyMilestone(deck.id === 'bubo-tutor-session');
-      }
-
       setCompanion((prev) => {
         let working = prev;
         let changed = false;
-        let maxLeveledUpTo: number | null = null;
-        const deckCompleteId = `deck-complete-${deck.id}`;
-        const willCelebrateDeckComplete =
-          allMastered && !working.rewardedTaskIds.includes(deckCompleteId);
 
         if (newlyMasteredItemId) {
           const resWord = applyStudyReward(working, {
@@ -1659,7 +1418,6 @@ export default function App() {
           });
           working = resWord.nextState;
           changed = true;
-          if (resWord.leveledUpTo) maxLeveledUpTo = resWord.leveledUpTo;
           grantPetCareRewards({
             treats: 1,
             happinessDelta: 6,
@@ -1677,48 +1435,28 @@ export default function App() {
           });
           working = resDeckDay.nextState;
           changed = true;
-          if (resDeckDay.leveledUpTo) {
-            maxLeveledUpTo = Math.max(maxLeveledUpTo ?? 0, resDeckDay.leveledUpTo);
-          }
         }
 
-        if (willCelebrateDeckComplete) {
-          const resComplete = applyStudyReward(working, {
-            xpAmount: 30,
-            taskId: deckCompleteId,
-            countAsDailyTask: true,
-          });
-          working = resComplete.nextState;
-          changed = true;
-          if (resComplete.leveledUpTo) {
-            maxLeveledUpTo = Math.max(maxLeveledUpTo ?? 0, resComplete.leveledUpTo);
+        if (allMastered) {
+          const deckCompleteId = `deck-complete-${deck.id}`;
+          if (!working.rewardedTaskIds.includes(deckCompleteId)) {
+            const resComplete = applyStudyReward(working, {
+              xpAmount: 30,
+              taskId: deckCompleteId,
+              countAsDailyTask: true,
+            });
+            working = resComplete.nextState;
+            changed = true;
+            grantPetCareRewards({
+              treats: 2,
+              pats: 2,
+              dances: 1,
+              happinessDelta: 15,
+              satietyDelta: 10,
+              caption: 'Xong bộ từ! +2 Cho ăn, +2 Xoa đầu, +1 Nhảy!',
+              source: 'study',
+            });
           }
-          grantPetCareRewards({
-            treats: 2,
-            pats: 2,
-            dances: 1,
-            happinessDelta: 15,
-            satietyDelta: 10,
-            caption: 'Xong bộ từ! +2 Cho ăn, +2 Xoa đầu, +1 Nhảy!',
-            source: 'study',
-          });
-        }
-
-        if (maxLeveledUpTo) {
-          emitPetLevelUp(maxLeveledUpTo, working.companionName);
-          emitAssistantPulse(
-            'dance',
-            `Tuyệt vời! Bạn vừa thăng lên Cấp ${maxLeveledUpTo}!`,
-            25,
-            'levelup'
-          );
-        } else if (willCelebrateDeckComplete) {
-          emitAssistantPulse(
-            'dance',
-            `Xuất sắc! Hoàn thành 100% bộ từ "${deck.title}"!`,
-            25,
-            'deck_complete'
-          );
         }
 
         if (changed && user && user.emailVerified) {
@@ -1729,7 +1467,7 @@ export default function App() {
         return changed ? working : prev;
       });
     },
-    [user, companion.rewardedTaskIds, emitAssistantPulse, recordCompletedStudyMilestone]
+    [user]
   );
 
   const handleUpdateCompanionProfile = useCallback(
@@ -1772,17 +1510,13 @@ export default function App() {
         };
       });
       if (passed) {
-        const gramTaskId = `gram-${topicId}`;
-        if (!companion.rewardedTaskIds.includes(gramTaskId)) {
-          recordCompletedStudyMilestone(false);
-        }
         const earnedXp =
           typeof xpReward === 'number' && Number.isFinite(xpReward)
             ? Math.max(5, Math.min(200, Math.round(xpReward)))
             : 30;
         rewardCompanion({
           xpAmount: earnedXp,
-          taskId: gramTaskId,
+          taskId: `gram-${topicId}`,
           countAsDailyTask: true,
         });
         grantPetCareRewards({
@@ -1807,7 +1541,7 @@ export default function App() {
         });
       }
     },
-    [companion.rewardedTaskIds, recordCompletedStudyMilestone, rewardCompanion]
+    [rewardCompanion]
   );
 
   const handleResult = (itemId: string, isCorrect: boolean) => {
@@ -1905,31 +1639,12 @@ export default function App() {
     }
 
     pushDeckProgressIfSignedIn(activeDeck, nextMastery, nextBest);
-    if (activeDeck.items.length > 0) {
-      const isPerfect = scorePercent === 100;
-      emitDeckCelebration({
-        deckTitle: activeDeck.title,
-        score: correctItemIds.length,
-        total: activeDeck.items.length,
-        isPerfect,
-        headline: isPerfect ? 'Hoàn thành xuất sắc 100%!' : 'Hoàn thành bài Part 1!',
-        subtitle: isPerfect
-          ? `Xuất sắc! Hoàn thành 100% (${correctItemIds.length}/${activeDeck.items.length}) bài Part 1!`
-          : `Chúc mừng! Hoàn thành ${correctItemIds.length}/${activeDeck.items.length} từ (${scorePercent}%) bài Part 1!`,
-      });
-    }
-    rewardVocabMastery(activeDeck, firstNewMasteredId, nextMastery, {
-      celebrateOnAllMastered: false,
-    });
+    rewardVocabMastery(activeDeck, firstNewMasteredId, nextMastery);
 
     if (scorePercent >= 50) {
-      const part1TaskId = `part1-submit-${activeDeck.id}`;
-      if (!companion.rewardedTaskIds.includes(part1TaskId)) {
-        recordCompletedStudyMilestone(false);
-      }
       rewardCompanion({
         xpAmount: 25,
-        taskId: part1TaskId,
+        taskId: `part1-submit-${activeDeck.id}`,
         countAsDailyTask: true,
       });
       grantPetCareRewards({
@@ -1949,11 +1664,7 @@ export default function App() {
     }
   };
 
-  const handleMarkMastery = (
-    itemId: string,
-    mastered: boolean,
-    celebrateOnComplete = false
-  ) => {
+  const handleMarkMastery = (itemId: string, mastered: boolean) => {
     const wasMastered = Boolean(masteryMap[itemId]);
     const nextMastery = { ...masteryMap, [itemId]: mastered };
     setMasteryMap(nextMastery);
@@ -1964,16 +1675,14 @@ export default function App() {
       }
       pushDeckProgressIfSignedIn(activeDeck, nextMastery, bestScores[activeDeck.id] || 0);
       if (mastered) {
-        rewardVocabMastery(activeDeck, wasMastered ? null : itemId, nextMastery, {
-          celebrateOnAllMastered: celebrateOnComplete,
-        });
+        rewardVocabMastery(activeDeck, wasMastered ? null : itemId, nextMastery);
       }
     }
   };
 
   const handleToggleMastery = (itemId: string) => {
     const nextValue = !masteryMap[itemId];
-    handleMarkMastery(itemId, nextValue, true);
+    handleMarkMastery(itemId, nextValue);
   };
 
   const handleRefreshTeacherData = async (classesOverride?: Classroom[]) => {
@@ -2088,8 +1797,8 @@ export default function App() {
 
   const isTeacherAccount = Boolean(user && user.emailVerified && role === 'teacher');
   const returnHomeUrl = isTeacherAccount ? buildAdminUrl(false) : buildHomeUrl(false);
-  const returnHomeLabel = isTeacherAccount ? 'Cổng Giáo viên' : 'Về thế giới 3D';
-  const returnButtonText = isTeacherAccount ? 'Quay lại Cổng Giáo viên' : 'Về Thế giới 3D';
+  const returnHomeLabel = isTeacherAccount ? 'Cổng Giáo viên' : 'Trang chủ';
+  const returnButtonText = isTeacherAccount ? 'Quay lại Cổng Giáo viên' : 'Về Trang chủ';
 
   const activeReviewClassId = route.classId || selectedClassId;
   const activeReviewClassInfo = useMemo(() => {
@@ -2352,62 +2061,8 @@ export default function App() {
     }
   }, [assistantGuidance, selectedClassId]);
 
-  const openMinigameWithFallback = useCallback(
-    (gameId: SelectedMinigameId) => {
-      const bestExistingDeck =
-        (activeDeck && activeDeck.items.length >= 4 ? activeDeck : null) ||
-        (assistantGuidance.targetDeck && assistantGuidance.targetDeck.items.length >= 4
-          ? assistantGuidance.targetDeck
-          : null) ||
-        classScopedDecks.find((d) => d.id === lastDeckId && d.items.length >= 4) ||
-        classScopedDecks.find((d) => d.items.length >= 4) ||
-        null;
-
-      const fallbackItems =
-        assistantVocabPool.length >= 4 ? assistantVocabPool : DEFAULT_DECKS[0].items;
-      const chosenDeck: VocabDeck = bestExistingDeck || {
-        id: 'bubo-arena-vocab',
-        title: 'Đấu trường Từ vựng cùng Bubo',
-        subtitle: `${fallbackItems.length} từ vựng luyện tập`,
-        isCustom: true,
-        items: fallbackItems,
-      };
-
-      setRequestedMinigame({ id: gameId, nonce: Date.now() });
-      if (route.view === 'study' && activeDeck && activeDeck.id === chosenDeck.id) {
-        setMode('game');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-      openDeck(chosenDeck, 'game');
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      activeDeck,
-      assistantGuidance.targetDeck,
-      assistantVocabPool,
-      classScopedDecks,
-      lastDeckId,
-      route.view,
-    ]
-  );
-
-  const openMinigameRef = useRef(openMinigameWithFallback);
-  openMinigameRef.current = openMinigameWithFallback;
-
-  useEffect(() => {
-    const onSelectMinigame = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ gameId?: SelectedMinigameId }>).detail;
-      if (detail?.gameId) {
-        openMinigameRef.current(detail.gameId);
-      }
-    };
-    window.addEventListener(MINIGAME_SELECT_EVENT, onSelectMinigame);
-    return () => window.removeEventListener(MINIGAME_SELECT_EVENT, onSelectMinigame);
-  }, []);
-
   const handleAssistantNavAction = useCallback(
-    (target: AssistantNavTarget) => {
+    (target: import('./utils/petBridge').AssistantNavTarget) => {
       const targetDeck =
         assistantGuidance.targetDeck ||
         classScopedDecks.find((d) => d.id === lastDeckId) ||
@@ -2435,7 +2090,7 @@ export default function App() {
               if (route.view !== 'home') {
                 navigateTo(returnHomeUrl);
               }
-              setActiveHomeTab('games');
+              setActiveHomeTab(hasActiveSelectedClass ? 'games' : 'classroom');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             });
           }
@@ -2466,158 +2121,8 @@ export default function App() {
           navigateTo(buildReviewUrl('part2', undefined, false, selectedClassId || undefined));
           break;
         case 'minigame':
-          if (targetDeck && targetDeck.items.length >= 4) {
+          if (targetDeck) {
             openDeck(targetDeck, 'game');
-          } else {
-            openMinigameWithFallback('memory');
-          }
-          break;
-        case 'game-memory':
-          openMinigameWithFallback('memory');
-          break;
-        case 'game-boss':
-          openMinigameWithFallback('boss');
-          break;
-        case 'game-blitz':
-          openMinigameWithFallback('blitz');
-          break;
-        case 'game-rain':
-          openMinigameWithFallback('rain');
-          break;
-        case 'game-scramble':
-          openMinigameWithFallback('scramble');
-          break;
-        case 'error-drill': {
-          const pool = assistantVocabPool.length > 0 ? assistantVocabPool : DEFAULT_DECKS[0].items;
-          const drills = getErrorDrillItems(pool, 12);
-          if (drills.length > 0) {
-            const top = drills[0];
-            const drillDeck: VocabDeck = {
-              id: 'bubo-error-drill',
-              title: 'Luyện lại từ hay nhầm / hay sai',
-              subtitle: `${drills.length} từ cần khắc phục lỗi nhầm lẫn`,
-              isCustom: true,
-              items: drills.map((d) => d.item),
-            };
-            openDeck(drillDeck, 'typing');
-            emitAssistantPulse(
-              'think',
-              top.topConfusion
-                ? `Cùng sửa ngay cặp dễ nhầm "${top.item.en}" và "${top.topConfusion}" nhé!`
-                : `Cùng ôn kỹ ${drills.length} từ cậu hay nhầm gần đây nhé!`,
-              5
-            );
-          } else {
-            const fallbackPool = pickSrsPrioritizedPool(user?.uid, pool, 10);
-            if (fallbackPool.length > 0) {
-              openDeck(
-                {
-                  id: 'bubo-error-drill-fallback',
-                  title: 'Ôn tập từ vựng trọng tâm',
-                  subtitle: `${fallbackPool.length} từ cần củng cố`,
-                  isCustom: true,
-                  items: fallbackPool,
-                },
-                'typing'
-              );
-              emitAssistantPulse('cheer', 'Chưa ghi nhận lỗi nhầm nào — cùng ôn nhanh từ trọng tâm nhé!', 5);
-            } else {
-              handleAssistantGuidanceAction();
-            }
-          }
-          break;
-        }
-        case 'tutor-session': {
-          const pool = assistantVocabPool.length > 0 ? assistantVocabPool : DEFAULT_DECKS[0].items;
-          const inputs = collectPlanInputs({
-            uid: user?.uid,
-            poolItems: pool,
-            masteryMap,
-            patternBoost: topErrorPatternBoosts(3),
-          });
-          if (inputs.dueEntries.length > 0 || inputs.newItems.length > 0) {
-            const session = startSession(readTutorSession(), inputs, Date.now());
-            const plan = session.plan;
-            if (plan) {
-              const seen = new Set<string>();
-              const tutorItems: VocabItem[] = [];
-              for (const candidate of [plan.warmup.word, ...plan.newWords, ...plan.review.weakWords]) {
-                const k = normalizeSrsWordKey(candidate.en);
-                if (!k || seen.has(k)) continue;
-                seen.add(k);
-                tutorItems.push(candidate);
-              }
-              openDeck(
-                {
-                  id: 'bubo-tutor-session',
-                  title: 'Buổi học 5 bước cùng Gia sư',
-                  subtitle: `Khởi động "${plan.warmup.word.en}" + ${plan.newWords.length} từ mới`,
-                  isCustom: true,
-                  items: tutorItems,
-                },
-                'flashcards'
-              );
-              emitAssistantPulse(
-                'celebrate',
-                `Bắt đầu buổi học 5 bước! Khởi động với "${plan.warmup.word.en}" nhé!`,
-                7
-              );
-              break;
-            }
-          }
-          handleAssistantGuidanceAction();
-          break;
-        }
-        case 'streak-challenge': {
-          const pool = assistantVocabPool.length > 0 ? assistantVocabPool : DEFAULT_DECKS[0].items;
-          const challengeDeck: VocabDeck = targetDeck || {
-            id: 'bubo-streak-challenge',
-            title: 'Thử thách chuỗi 5 câu đúng',
-            subtitle: 'Đạt chuỗi 5 câu đúng liên tiếp để bật pháo hoa',
-            isCustom: true,
-            items: pickSrsPrioritizedPool(user?.uid, pool, 10),
-          };
-          openDeck(challengeDeck, 'typing');
-          emitAssistantPulse(
-            'cheer',
-            'Thử thách chuỗi 5 câu đúng! Trả lời chuẩn 5 từ liên tiếp để nổ pháo hoa nhé!',
-            6
-          );
-          break;
-        }
-        case 'srs-review': {
-          const srsPool = pickSrsPrioritizedPool(
-            user?.uid,
-            assistantVocabPool.length > 0 ? assistantVocabPool : DEFAULT_DECKS[0].items,
-            12
-          );
-          if (srsPool.length > 0) {
-            const srsDeck: VocabDeck = {
-              id: 'bubo-srs-review',
-              title: 'Ôn tập từ sắp quên (SRS)',
-              subtitle: `${srsPool.length} từ cần củng cố theo đường cong trí nhớ`,
-              isCustom: true,
-              items: srsPool,
-            };
-            openDeck(srsDeck, 'typing');
-            emitAssistantPulse('cheer', 'Cùng ôn ngay các từ sắp quên để nhớ lâu hơn nhé!', 6);
-          } else if (targetDeck) {
-            openDeck(targetDeck, 'typing');
-          } else {
-            handleAssistantGuidanceAction();
-          }
-          break;
-        }
-        case 'typing':
-          if (targetDeck) {
-            openDeck(targetDeck, 'typing');
-          } else {
-            handleAssistantGuidanceAction();
-          }
-          break;
-        case 'choice':
-          if (targetDeck) {
-            openDeck(targetDeck, 'choice');
           } else {
             handleAssistantGuidanceAction();
           }
@@ -2636,139 +2141,22 @@ export default function App() {
             handleAssistantGuidanceAction();
           }
           break;
-        case 'video':
-          if (targetDeck) {
-            openDeck(targetDeck, 'video');
-          } else {
-            handleAssistantGuidanceAction();
-          }
-          break;
-        case 'leaderboard-nudge':
-          void import('./utils/petBridge').then(({ setActiveHomeTab }) => {
-            if (route.view !== 'home') {
-              navigateTo(returnHomeUrl);
-            }
-            setActiveHomeTab('classroom');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          });
-          break;
-        case 'unlock-species-fox':
-          handleUpdateCompanionProfile('fox', 'Pip');
-          emitAssistantPulse('dance', 'Chào mừng Cáo Pip xuất hiện đồng hành cùng cậu!', 12, 'celebrate');
-          break;
-        case 'unlock-species-dragon':
-          handleUpdateCompanionProfile('dragon', 'Draco');
-          emitAssistantPulse('dance', 'Chào mừng Rồng nhỏ Draco xuất hiện đồng hành cùng cậu!', 15, 'celebrate');
-          break;
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       assistantGuidance.targetDeck,
       assistantGuidance.targetGrammarTopicId,
-      assistantVocabPool,
       classScopedDecks,
       effectiveGrammarTopics.length,
-      emitAssistantPulse,
       handleAssistantGuidanceAction,
-      handleUpdateCompanionProfile,
       hasActiveSelectedClass,
       lastDeckId,
-      openMinigameWithFallback,
       returnHomeUrl,
       role,
       route.view,
       selectedClassId,
-      user?.uid,
     ]
   );
-
-  const isFullPageAdmin = route.view === 'admin' || (route.view === 'home' && isTeacherAccount);
-
-  const persistent3DScene = !isFullPageAdmin ? (
-    <HomePage
-      builtInDecks={DEFAULT_DECKS}
-      customDecks={customDecks}
-      assignments={assignments}
-      teacherClasses={teacherClasses}
-      studentMemberships={studentMemberships}
-      selectedClassId={selectedClassId}
-      onSelectClassId={setSelectedClassId}
-      classLessons={classLessons}
-      classWorksheets={classWorksheets}
-      worksheetSubmissions={worksheetSubmissions}
-      classContentLoading={classContentLoading}
-      seedingClassCurriculum={seedingClassCurriculum}
-      onSeedClassCurriculum={handleSeedClassCurriculum}
-      routeJoinCode={route.joinCode}
-      pendingInvite={pendingInvite}
-      joinBusy={joinBusy}
-      joinError={joinError}
-      onJoinByCode={handleJoinByCode}
-      onConfirmPendingInvite={handleConfirmPendingInvite}
-      onDismissPendingInvite={handleDismissPendingInvite}
-      masteryMap={masteryMap}
-      bestScores={bestScores}
-      lastDeckId={lastDeckId}
-      companion={companion}
-      onUpdateCompanionProfile={handleUpdateCompanionProfile}
-      onQuickWarmupPractice={() =>
-        rewardCompanion({
-          xpAmount: 10,
-          taskId: `warmup-${getLocalDateKey()}`,
-          countAsDailyTask: true,
-        })
-      }
-      onAwardChallengeXp={(xpAmount, taskId) =>
-        rewardCompanion({ xpAmount, taskId, countAsDailyTask: false })
-      }
-      user={user}
-      role={role}
-      authReady={authReady}
-      authLoading={authLoading}
-      authError={authError}
-      syncing={syncing}
-      onSignIn={handleSignIn}
-      onSignOut={handleSignOut}
-      onOpenDeck={openDeck}
-      onOpenAssignment={openAssignment}
-      onOpenLesson={openLesson}
-      onOpenWorksheet={openWorksheet}
-      onOpenReview={(tab = 'full', level, classId, unitKey, lessonId) =>
-        navigateTo(
-          buildReviewUrl(
-            tab,
-            level,
-            false,
-            classId || selectedClassId,
-            unitKey,
-            lessonId,
-            role !== 'teacher'
-          )
-        )
-      }
-      grammarTopics={effectiveGrammarTopics}
-      grammarProgress={grammarProgress}
-      onOpenGrammar={(topicId, classId) =>
-        navigateTo(buildGrammarUrl(topicId, false, classId || selectedClassId))
-      }
-      onOpenAdmin={() => navigateTo(buildAdminUrl(false))}
-      onOpenAppUrl={(relativeUrl) => navigateTo(relativeUrl)}
-      classroomTasks={classroomEnabled ? classroomTasks : []}
-      classroomEnabled={classroomEnabled}
-      hasClassroomSync={classroomEnabled && Boolean(classroomAccessToken)}
-      classroomSyncBusy={classroomSyncBusy}
-      onConnectClassroomSync={classroomEnabled ? handleConnectClassroomSync : undefined}
-      autoJoinedBanner={autoJoinedBanner}
-      onDismissAutoJoinedBanner={() => setAutoJoinedBanner(null)}
-      srsRevision={srsRevision}
-      externalOverlayOpen={route.view !== 'home'}
-      leaderboardEntries={leaderboardEntries}
-      leaderboardLoading={leaderboardLoading}
-      leaderboardPermissionDenied={leaderboardPermissionDenied}
-      onRefreshLeaderboard={() => void refreshClassLeaderboard(selectedClassId)}
-    />
-  ) : null;
 
   const routeContent = (() => {
   if (route.view === 'home' && isTeacherAccount) {
@@ -2805,7 +2193,85 @@ export default function App() {
   }
 
   if (route.view === 'home') {
-    return null;
+    return (
+      <HomePage
+        builtInDecks={DEFAULT_DECKS}
+        customDecks={customDecks}
+        assignments={assignments}
+        teacherClasses={teacherClasses}
+        studentMemberships={studentMemberships}
+        selectedClassId={selectedClassId}
+        onSelectClassId={setSelectedClassId}
+        classLessons={classLessons}
+        classWorksheets={classWorksheets}
+        worksheetSubmissions={worksheetSubmissions}
+        classContentLoading={classContentLoading}
+        seedingClassCurriculum={seedingClassCurriculum}
+        onSeedClassCurriculum={handleSeedClassCurriculum}
+        routeJoinCode={route.joinCode}
+        pendingInvite={pendingInvite}
+        joinBusy={joinBusy}
+        joinError={joinError}
+        onJoinByCode={handleJoinByCode}
+        onConfirmPendingInvite={handleConfirmPendingInvite}
+        onDismissPendingInvite={handleDismissPendingInvite}
+        masteryMap={masteryMap}
+        bestScores={bestScores}
+        lastDeckId={lastDeckId}
+        companion={companion}
+        onUpdateCompanionProfile={handleUpdateCompanionProfile}
+        onQuickWarmupPractice={() =>
+          rewardCompanion({
+            xpAmount: 10,
+            taskId: `warmup-${getLocalDateKey()}`,
+            countAsDailyTask: true,
+          })
+        }
+        onAwardChallengeXp={(xpAmount, taskId) =>
+          rewardCompanion({ xpAmount, taskId, countAsDailyTask: false })
+        }
+        user={user}
+        role={role}
+        authReady={authReady}
+        authLoading={authLoading}
+        authError={authError}
+        syncing={syncing}
+        onSignIn={handleSignIn}
+        onSignOut={handleSignOut}
+        onOpenDeck={openDeck}
+        onOpenAssignment={openAssignment}
+        onOpenLesson={openLesson}
+        onOpenWorksheet={openWorksheet}
+        onOpenReview={(tab = 'full', level, classId, unitKey, lessonId) =>
+          navigateTo(
+            buildReviewUrl(
+              tab,
+              level,
+              false,
+              classId || selectedClassId,
+              unitKey,
+              lessonId,
+              role !== 'teacher'
+            )
+          )
+        }
+        grammarTopics={effectiveGrammarTopics}
+        grammarProgress={grammarProgress}
+        onOpenGrammar={(topicId, classId) =>
+          navigateTo(buildGrammarUrl(topicId, false, classId || selectedClassId))
+        }
+        onOpenAdmin={() => navigateTo(buildAdminUrl(false))}
+        onOpenAppUrl={(relativeUrl) => navigateTo(relativeUrl)}
+        classroomTasks={classroomEnabled ? classroomTasks : []}
+        classroomEnabled={classroomEnabled}
+        hasClassroomSync={classroomEnabled && Boolean(classroomAccessToken)}
+        classroomSyncBusy={classroomSyncBusy}
+        onConnectClassroomSync={classroomEnabled ? handleConnectClassroomSync : undefined}
+        autoJoinedBanner={autoJoinedBanner}
+        onDismissAutoJoinedBanner={() => setAutoJoinedBanner(null)}
+        srsRevision={srsRevision}
+      />
+    );
   }
 
   if (route.view === 'grammar') {
@@ -2895,7 +2361,7 @@ export default function App() {
   if (route.view === 'lesson') {
     if (!authReady || routeContentLoading) {
       return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2914,7 +2380,7 @@ export default function App() {
 
     if (!user || !user.emailVerified) {
       return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -2955,7 +2421,7 @@ export default function App() {
 
     if (routeContentError || !linkedLesson) {
       return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -3059,7 +2525,7 @@ export default function App() {
   if (route.view === 'worksheet') {
     if (!authReady || routeContentLoading) {
       return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -3078,7 +2544,7 @@ export default function App() {
 
     if (!user || !user.emailVerified) {
       return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -3119,7 +2585,7 @@ export default function App() {
 
     if (routeContentError || !linkedWorksheet) {
       return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
+        <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
           <Header
             mode={mode}
             onModeChange={setMode}
@@ -3180,26 +2646,12 @@ export default function App() {
               countAsDailyTask: true,
             });
             let nextState = baseReward.nextState;
-            let maxLeveledUpTo: number | null = baseReward.leveledUpTo ?? null;
             if (maxScore > 0 && wsScore / maxScore >= 0.8) {
-              const highRes = applyStudyReward(nextState, {
+              nextState = applyStudyReward(nextState, {
                 xpAmount: 15,
                 taskId: `ws-high-${ws.id}`,
                 countAsDailyTask: false,
-              });
-              nextState = highRes.nextState;
-              if (highRes.leveledUpTo) {
-                maxLeveledUpTo = Math.max(maxLeveledUpTo ?? 0, highRes.leveledUpTo);
-              }
-            }
-            if (maxLeveledUpTo) {
-              emitPetLevelUp(maxLeveledUpTo, nextState.companionName);
-              emitAssistantPulse(
-                'dance',
-                `Tuyệt vời! Bạn vừa thăng lên Cấp ${maxLeveledUpTo}!`,
-                25,
-                'levelup'
-              );
+              }).nextState;
             }
             if (user.emailVerified) {
               void syncCompanionStateToCloud(user.uid, nextState).catch((err) =>
@@ -3227,7 +2679,7 @@ export default function App() {
     (route.view === 'study' && route.classId && route.lessonId && (!authReady || routeContentLoading))
   ) {
     return (
-      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
         <Header
           mode={mode}
           onModeChange={setMode}
@@ -3246,7 +2698,7 @@ export default function App() {
 
   if (resolvedDeckResult.requiresAuth) {
     return (
-      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
         <Header
           mode={mode}
           onModeChange={setMode}
@@ -3287,7 +2739,7 @@ export default function App() {
 
   if (resolvedDeckResult.notFound || !activeDeck) {
     return (
-      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
         <Header
           mode={mode}
           onModeChange={setMode}
@@ -3326,10 +2778,9 @@ export default function App() {
   const showPart1SheetView = isPart1Assignment && mode === 'dictation' && part1View === 'sheet';
 
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#0F2744] atelier-paper-dots">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#EFF8FF] via-[#FFFDF7] to-[#FEF9EC] text-[#182945] atelier-paper-dots">
       <Header
         mode={mode}
-        streak={streak}
         onModeChange={(nextMode) => setMode(nextMode)}
         onRestart={() => resetSession(null)}
         onGoHome={() => navigateTo(returnHomeUrl)}
@@ -3490,7 +2941,6 @@ export default function App() {
 
             {mode === 'flashcards' && (
               <FlashcardDeck
-                deckTitle={activeDeck.title}
                 items={orderedItems}
                 currentIndex={currentIndex}
                 direction={direction}
@@ -3524,9 +2974,6 @@ export default function App() {
               <GameHub
                 items={activeDeck.items}
                 deckTitle={activeDeck.title}
-                uid={user?.uid}
-                initialGame={requestedMinigame?.id ?? null}
-                launchNonce={requestedMinigame?.nonce}
               />
             )}
           </div>
@@ -3613,38 +3060,9 @@ export default function App() {
       ? orderedItems[Math.min(currentIndex, orderedItems.length - 1)] || null
       : null;
 
-  const leaderboardNudge = useMemo(() => {
-    if (!user || leaderboardEntries.length < 2) return null;
-    const summary = buildLeaderboardSummary(leaderboardEntries, user.uid, 'xp');
-    if (!summary.currentEntry) return null;
-    return {
-      rank: summary.currentEntry.rank,
-      total: summary.totalParticipants,
-      gapToAbove: summary.gapToAbove,
-      aboveStudentName: summary.aboveStudentName,
-      metric: 'xp' as const,
-    };
-  }, [leaderboardEntries, user]);
-
   return (
     <>
-      {persistent3DScene}
-      {isFullPageAdmin
-        ? routeContent
-        : routeContent && (
-            <div className="fixed inset-0 z-30 bg-[#0F2744]/45 p-2 sm:p-4 lg:p-5 flex items-center justify-center">
-              <div
-                role="dialog"
-                aria-modal="true"
-                aria-label="Không gian học tập trên nền 3D"
-                className="relative w-full max-w-[1320px] h-[calc(100dvh-1rem)] sm:h-[calc(100dvh-2.5rem)] bg-[#FFFDF7] border-2 border-[#BAE6FD] rounded-3xl shadow-2xl overflow-hidden flex flex-col atelier-card-enter"
-              >
-                <div className="flex-1 overflow-y-auto [&>.min-h-screen]:min-h-full">
-                  {routeContent}
-                </div>
-              </div>
-            </div>
-          )}
+      {routeContent}
       <VirtualAssistant3D
         routeView={route.view}
         mode={mode}
@@ -3658,7 +3076,6 @@ export default function App() {
         score={score}
         streak={streak}
         pulse={assistantPulse}
-        leaderboardNudge={leaderboardNudge}
         onTriggerGuidanceAction={handleAssistantGuidanceAction}
         onNavigateAction={handleAssistantNavAction}
         onSpeakWord={(text) => speakEnglish(text)}
@@ -3668,7 +3085,6 @@ export default function App() {
         }
         onGoHome={() => navigateTo(returnHomeUrl)}
       />
-      <FireworksCelebration />
     </>
   );
 }

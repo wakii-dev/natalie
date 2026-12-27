@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
@@ -10,18 +10,12 @@ import {
   RotateCcw,
   Shuffle,
   SkipForward,
-  Sparkles,
   Trophy,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { recordVocabSignal } from '../utils/companion';
-import {
-  ASSISTANT_COACH_COMMAND_EVENT,
-  AssistantCoachCommandDetail,
-  emitLiveActivityEvent,
-} from '../utils/petBridge';
+import { emitLiveActivityEvent } from '../utils/petBridge';
 import { speakEnglish } from '../utils/speech';
 import { ExampleSentence } from './ExampleSentence';
 import {
@@ -30,10 +24,8 @@ import {
   playMissLetterFx,
   playVictoryFx,
 } from '../utils/soundFx';
-import { pickSrsPrioritizedPool, recordSrsReview } from '../utils/vocabSrs';
 
 interface WordScrambleGameProps {
-  uid?: string;
   items: VocabItem[];
   deckTitle: string;
 }
@@ -100,7 +92,7 @@ function buildScrambleChallenge(rawEn: string): ScrambleChallenge {
   };
 }
 
-export function WordScrambleGame({ uid, items, deckTitle }: WordScrambleGameProps) {
+export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [roundOption, setRoundOption] = useState<RoundCountOption>(8);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
@@ -113,7 +105,6 @@ export function WordScrambleGame({ uid, items, deckTitle }: WordScrambleGameProp
   const [lockedIndices, setLockedIndices] = useState<number[]>([]);
   const [wrongShake, setWrongShake] = useState<boolean>(false);
   const [hadMistakeThisRound, setHadMistakeThisRound] = useState<boolean>(false);
-  const [buboAssistLeft, setBuboAssistLeft] = useState<number>(1);
 
   const [score, setScore] = useState<number>(0);
   const [streak, setStreak] = useState<number>(0);
@@ -150,7 +141,7 @@ export function WordScrambleGame({ uid, items, deckTitle }: WordScrambleGameProp
     });
   }, [gameState, deckTitle]);
 
-  const setupRound = (list: VocabItem[], idx: number, hasBuboAssist = buboAssistLeft > 0) => {
+  const setupRound = (list: VocabItem[], idx: number) => {
     const item = list[idx];
     if (!item) return;
     const ch = buildScrambleChallenge(item.en);
@@ -176,9 +167,6 @@ export function WordScrambleGame({ uid, items, deckTitle }: WordScrambleGameProp
       jumpSpin: idx === 0,
       word: { en: item.en, vi: item.vi, example: item.example },
       progressLabel: `Câu ${idx + 1}/${list.length}`,
-      assistKind: 'reveal-tile',
-      assistLabel: hasBuboAssist ? 'Bubo xếp giúp 1 ô' : 'Đã dùng trợ giúp',
-      assistReady: hasBuboAssist,
       message:
         idx === 0
           ? `Bắt đầu! Xếp tiếng Anh cho nghĩa "${item.vi}" nào!`
@@ -187,9 +175,12 @@ export function WordScrambleGame({ uid, items, deckTitle }: WordScrambleGameProp
   };
 
   const startGame = (count: RoundCountOption = roundOption) => {
-    const rawPool = usablePool.length > 0 ? usablePool : items;
-    const targetLen = Math.min(count, rawPool.length);
-    const chosen = pickSrsPrioritizedPool(uid, rawPool, targetLen);
+    const pool = shuffleList(usablePool.length > 0 ? usablePool : items);
+    const chosen: VocabItem[] = [];
+    const targetLen = Math.min(count, pool.length);
+    for (let i = 0; i < targetLen; i += 1) {
+      chosen.push(pool[i]);
+    }
 
     setRoundOption(count);
     setRoundItems(chosen);
@@ -198,9 +189,8 @@ export function WordScrambleGame({ uid, items, deckTitle }: WordScrambleGameProp
     setMaxStreak(0);
     setCleanSolves(0);
     setSolvedTotal(0);
-    setBuboAssistLeft(1);
     setGameState('PLAYING');
-    setupRound(chosen, 0, true);
+    setupRound(chosen, 0);
   };
 
   const evaluatePlacement = (
@@ -225,9 +215,6 @@ export function WordScrambleGame({ uid, items, deckTitle }: WordScrambleGameProp
       const bonus = mistakeFlag ? 0 : 40;
       const gained = 100 + (nextStreak - 1) * 20 + bonus;
       const nextScore = score + gained;
-
-      recordVocabSignal(uid, item, !mistakeFlag, 'typing');
-      recordSrsReview(uid, item, mistakeFlag ? 3 : 5);
 
       setStreak(nextStreak);
       setMaxStreak((prev) => Math.max(prev, nextStreak));
@@ -334,18 +321,18 @@ export function WordScrambleGame({ uid, items, deckTitle }: WordScrambleGameProp
     setTrayTiles((prev) => shuffleList(prev));
   };
 
-  const handleHintOneSlot = useCallback((freeByBubo = false) => {
+  const handleHintOneSlot = () => {
     if (gameState !== 'PLAYING' || !challenge || !currentItem) return;
-    if (freeByBubo && buboAssistLeft <= 0) return;
-
+    // Find first slot that doesn't hold the right token yet
     const targetIdx = challenge.targetTokens.findIndex((expectedText, idx) => {
-      const uidVal = placedTileUids[idx];
-      const currentTile = trayTiles.find((t) => t.uid === uidVal);
+      const uid = placedTileUids[idx];
+      const currentTile = trayTiles.find((t) => t.uid === uid);
       return !currentTile || currentTile.text.toLowerCase() !== expectedText.toLowerCase();
     });
     if (targetIdx === -1) return;
 
     const expectedText = challenge.targetTokens[targetIdx];
+    // Find an unplaced or unlocked matching tile
     const matchingTile = trayTiles.find((t) => {
       if (t.text.toLowerCase() !== expectedText.toLowerCase()) return false;
       const existingSlot = placedTileUids.indexOf(t.uid);
@@ -360,59 +347,19 @@ export function WordScrambleGame({ uid, items, deckTitle }: WordScrambleGameProp
     }
     nextPlaced[targetIdx] = matchingTile.uid;
 
-    if (freeByBubo) {
-      setBuboAssistLeft((prev) => Math.max(0, prev - 1));
-      setStatusBanner(`Bubo vừa xếp giúp ô số ${targetIdx + 1} miễn phí!`);
-    } else {
-      setScore((prev) => Math.max(0, prev - 25));
-      setHadMistakeThisRound(true);
-    }
+    setScore((prev) => Math.max(0, prev - 25));
+    setHadMistakeThisRound(true);
     setLockedIndices((prev) => (prev.includes(targetIdx) ? prev : [...prev, targetIdx]));
     setPlacedTileUids(nextPlaced);
     if (soundEnabled) playFlipCardFx();
 
-    evaluatePlacement(
-      nextPlaced,
-      trayTiles,
-      challenge,
-      currentItem,
-      freeByBubo ? hadMistakeThisRound : true
-    );
-  }, [
-    gameState,
-    challenge,
-    currentItem,
-    buboAssistLeft,
-    placedTileUids,
-    trayTiles,
-    lockedIndices,
-    soundEnabled,
-    hadMistakeThisRound,
-  ]);
-
-  useEffect(() => {
-    const onCoachCmd = (ev: Event) => {
-      const detail = (ev as CustomEvent<AssistantCoachCommandDetail>).detail;
-      if (!detail) return;
-      if (gameState === 'PLAYING' && (detail.command === 'powerup' || detail.command === 'hint')) {
-        if (buboAssistLeft > 0) handleHintOneSlot(true);
-        else handleHintOneSlot(false);
-      } else if (gameState === 'PLAYING' && detail.command === 'speak-slow' && currentItem) {
-        speakEnglish(currentItem.en, 0.7);
-      } else if (gameState === 'ROUND_SOLVED' && detail.command === 'next') {
-        handleNextRound();
-      }
-    };
-    window.addEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
-    return () => window.removeEventListener(ASSISTANT_COACH_COMMAND_EVENT, onCoachCmd);
-  });
+    evaluatePlacement(nextPlaced, trayTiles, challenge, currentItem, true);
+  };
 
   const handleSkipRound = () => {
     if (gameState !== 'PLAYING' || !challenge || !currentItem) return;
     setStreak(0);
     setHadMistakeThisRound(true);
-    recordVocabSignal(uid, currentItem, false, 'typing');
-    recordSrsReview(uid, currentItem, 1);
     const taken = new Set<string>();
     const orderedUids = challenge.targetTokens.map((token) => {
       const expected = token.toLowerCase();
@@ -471,7 +418,7 @@ export function WordScrambleGame({ uid, items, deckTitle }: WordScrambleGameProp
       return;
     }
     setGameState('PLAYING');
-    setupRound(roundItems, roundIndex + 1, buboAssistLeft > 0);
+    setupRound(roundItems, roundIndex + 1);
   };
 
   useEffect(() => {
@@ -753,20 +700,11 @@ export function WordScrambleGame({ uid, items, deckTitle }: WordScrambleGameProp
               <>
                 <button
                   type="button"
-                  onClick={() => handleHintOneSlot(false)}
+                  onClick={handleHintOneSlot}
                   className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 rounded-lg transition-colors"
                 >
                   <Lightbulb className="w-3.5 h-3.5" />
                   Gợi ý 1 ô (-25đ)
-                </button>
-                <button
-                  type="button"
-                  disabled={buboAssistLeft <= 0}
-                  onClick={() => handleHintOneSlot(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-slate-950 bg-amber-300 hover:bg-amber-200 disabled:opacity-45 rounded-lg transition-colors"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Bubo xếp giúp ({buboAssistLeft})
                 </button>
                 <button
                   type="button"
